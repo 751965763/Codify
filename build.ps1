@@ -24,7 +24,11 @@ Set-Location $ROOT
 Write-Host "==> [1/2] 构建前端 (web-naive) ..."
 Set-Location frontend
 corepack enable
-pnpm install
+# PS5.1 坑（与下方 mvnw 同源）：本脚本 $ErrorActionPreference=Stop，
+# pnpm / vite 会把警告写到 stderr；当调用链输出被重定向（如 build.ps1 *> log）时，
+# stderr 被包成 ErrorRecord，首条警告即抛异常中断脚本 → 后续 Maven 打包不会执行。
+# 用 cmd 层合并 2>&1，PowerShell 只见纯文本流，退出码为真实值。
+& cmd /c "pnpm install 2>&1"
 if ($LASTEXITCODE -ne 0) { Write-Error "pnpm install 失败"; exit 1 }
 Set-Location apps\web-naive
 
@@ -36,7 +40,8 @@ if (Test-Path $distDir) {
     Move-Item -Force $distDir $staleDist
     Write-Host "    旧 dist 已移至 $staleDist（可手动清理）"
 }
-npx vite build
+# 同上：vite 会输出 [PLUGIN_TIMINGS] / chunk 体积警告到 stderr，裸调用会被中断
+& cmd /c "npx vite build 2>&1"
 if ($LASTEXITCODE -ne 0) { Write-Error "vite build 失败"; exit 1 }
 if (-not (Test-Path (Join-Path $distDir "index.html"))) { Write-Error "vite build 后未找到 dist/index.html，产物异常"; exit 1 }
 Set-Location $ROOT

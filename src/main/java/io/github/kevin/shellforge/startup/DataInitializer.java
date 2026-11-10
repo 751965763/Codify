@@ -299,7 +299,11 @@ public class DataInitializer implements ApplicationRunner {
                     chapterModuleId, 10, now);
 
             // (3) 补全 Dashboard 模块+菜单（backend 模式必需）
-            Long dashboardModuleId = ensureModule("Dashboard", "lucide:dashboard", 1, now);
+            Long dashboardModuleId = ensureModule("Dashboard", "lucide:layout-dashboard", 1, now);
+            // 修正历史错误图标名：lucide 集合里不存在 dashboard，正确名为 layout-dashboard。
+            // ensureModule 只在不存在时插入，不会更新既有记录的 module_icon，故需单独幂等修正。
+            jdbcTemplate.update("UPDATE sys_menu SET module_icon = 'lucide:layout-dashboard' "
+                    + "WHERE module_name = 'Dashboard' AND parent_id IS NULL AND menu_path IS NULL");
             ensureMenuNode("分析页", "/dashboard/analytics", "dashboard/analytics/index",
                     dashboardModuleId, 10, now);
             ensureMenuNode("工作台", "/dashboard/workspace", "dashboard/workspace/index",

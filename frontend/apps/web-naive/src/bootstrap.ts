@@ -15,6 +15,9 @@ import { $t, setupI18n } from '#/locales';
 // 解决多数页面（除首屏主机列表外）按钮/表格无样式问题
 import './preload-naive';
 
+// 离线图标集：必须在任何图标渲染前注册，否则图标会走外网 CDN 请求
+import './icons-offline';
+
 import { initComponentAdapter } from './adapter/component';
 import { setupNaiveGlobalComponents } from './adapter/naive-components';
 import { initSetupVbenForm } from './adapter/form';
