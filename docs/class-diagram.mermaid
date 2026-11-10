@@ -1,0 +1,33 @@
+classDiagram
+    class Exam {Long id; String name; LocalDateTime startTime; LocalDateTime endTime; Integer durationMin; String status; Integer totalScore}
+    class ExamQuestionRef {Long id; Long examId; Long questionId; Integer sortNo; Integer score; String snapshot}
+    class ExamOrg {Long id; Long examId; Long orgId}
+    class ExamHost {Long id; Long examId; Long hostId}
+    class ExamQuestion {Long id; String title; String referenceAnswer; String questionType; String objectiveContent; Integer score; String visibleScope}
+    class ExamSession {Long id; Long examId; Long userId; LocalDateTime enterTime; LocalDateTime deadline; String status; Integer totalScore; String reviewStatus}
+    class ExamAnswer {Long id; Long sessionId; Long questionRefId; String answerContent; Integer autoScore; Integer manualScore; Integer finalScore; Long recordId}
+    class ExamRecord {Long id; Long questionId; Long userId; Long hostId; Long practiceSessionId; Long examAnswerId; Integer score; Integer manualScore; String status}
+    class ScoreAdjustLog {Long id; String targetType; Long targetId; Integer oldScore; Integer newScore; Long operatorId}
+    class ExamService {+create(ExamSaveRequest) ExamDTO; +publish(examId, orgIds, hostIds); +pageForTeacher(q) IPage; +listForStudent() List~ExamVO~}
+    class ExamSessionService {+enter(examId, userId) ExamSessionDTO; +saveObjectiveAnswer(sessionId, answerId, keys); +submit(sessionId, userId); +review(ReviewRequest); +myResult(sessionId, userId)}
+    class ExamGradeService {+grade(GradeRequest) GradeResultDTO; +gradeInternal(record, commands) GradeResultDTO}
+    class ExamAccessService {+isHostAllowedForUser(userId, hostId) boolean; +listExamHosts(examId) List~HostDTO~}
+    class ExamRecordService {+searchTeacher(ExamRecordQuery) IPage; +adjustScore(recordId, score, comment); +listAdjustLogs(recordId); +regrade(recordId)}
+    class HostHandshakeInterceptor {+beforeHandshake(...) boolean}
+    Exam "1" --> "*" ExamQuestionRef
+    Exam "1" --> "*" ExamOrg
+    Exam "1" --> "*" ExamHost
+    ExamQuestionRef "*" --> "1" ExamQuestion : questionId（含快照）
+    ExamSession "*" --> "1" Exam
+    ExamAnswer "*" --> "1" ExamSession
+    ExamAnswer "*" --> "1" ExamQuestionRef
+    ExamAnswer "1" --> "0..1" ExamRecord : recordId（上机题作答凭证）
+    ExamRecord "*" --> "1" ExamQuestion
+    ExamService ..> ExamQuestionRef
+    ExamSessionService ..> ExamGradeService : 交卷判分/建议分
+    ExamSessionService ..> ScoreAdjustLog : 批阅留痕
+    ExamRecordService ..> ScoreAdjustLog : 改分留痕
+    ExamRecordService ..> ExamGradeService : regrade（P1）
+    HostHandshakeInterceptor ..> ExamAccessService
+    ExamAccessService ..> ExamSession : 进行中判定
+    ExamAccessService ..> ExamHost

@@ -1,0 +1,181 @@
+src/bootstrap.ts(76,45): error TS2339: Property 'primaryColor' does not exist on type 'ThemePreferences'.
+src/store/auth.ts(10,30): error TS2307: Cannot find module 'ant-design-vue' or its corresponding type declarations.
+src/store/terminal-manager.ts(3,25): error TS2307: Cannot find module 'ant-design-vue' or its corresponding type declarations.
+src/store/terminal-manager.ts(4,31): error TS2307: Cannot find module '@xterm/xterm' or its corresponding type declarations.
+src/store/terminal-manager.ts(94,9): error TS18048: 'tab' is possibly 'undefined'.
+src/store/terminal-manager.ts(99,9): error TS18048: 'tab' is possibly 'undefined'.
+src/utils/export.ts(8,1): error TS6133: 'dayjs' is declared but its value is never read.
+src/utils/export.ts(8,19): error TS2307: Cannot find module 'dayjs' or its corresponding type declarations.
+src/utils/terminal-command.ts(1,31): error TS2307: Cannot find module '@xterm/xterm' or its corresponding type declarations.
+src/views/shellforge/ai-config/index.vue(3,10): error TS2614: Module '"naive-ui"' has no exported member 'message'. Did you mean to use 'import message from "naive-ui"' instead?
+src/views/shellforge/ai-config/index.vue(37,42): error TS2339: Property 'timeoutSeconds' does not exist on type 'AiConfigVO'.
+src/views/shellforge/ai-config/index.vue(103,7): error TS2353: Object literal may only specify known properties, and 'timeoutSeconds' does not exist in type 'AiConfigSaveRequest'.
+src/views/shellforge/components/QuestionPane.vue(2,20): error TS6133: 'watch' is declared but its value is never read.
+src/views/shellforge/components/QuestionPane.vue(3,24): error TS2307: Cannot find module 'marked' or its corresponding type declarations.
+src/views/shellforge/components/TerminalPane.vue(3,26): error TS2307: Cannot find module '@xterm/xterm' or its corresponding type declarations.
+src/views/shellforge/components/TerminalPane.vue(4,26): error TS2307: Cannot find module '@xterm/addon-fit' or its corresponding type declarations.
+src/views/shellforge/components/TerminalPane.vue(113,16): error TS7006: Parameter 'data' implicitly has an 'any' type.
+src/views/shellforge/exam-list/index.vue(4,10): error TS2614: Module '"naive-ui"' has no exported member 'message'. Did you mean to use 'import message from "naive-ui"' instead?
+src/views/shellforge/exam-list/index.vue(5,1): error TS6133: 'any' is declared but its value is never read.
+src/views/shellforge/exam-list/index.vue(5,15): error TS2614: Module '"naive-ui"' has no exported member 'any'. Did you mean to use 'import any from "naive-ui"' instead?
+src/views/shellforge/exam-question/index.vue(3,25): error TS2614: Module '"naive-ui"' has no exported member 'any'. Did you mean to use 'import any from "naive-ui"' instead?
+src/views/shellforge/exam-question/index.vue(3,25): error TS6196: 'any' is declared but never used.
+src/views/shellforge/exam-question/index.vue(4,18): error TS2614: Module '"naive-ui"' has no exported member 'message'. Did you mean to use 'import message from "naive-ui"' instead?
+src/views/shellforge/exam-question/index.vue(7,19): error TS2307: Cannot find module 'dayjs' or its corresponding type declarations.
+src/views/shellforge/exam-question/index.vue(10,8): error TS6133: 'Difficulty' is declared but its value is never read.
+src/views/shellforge/exam-question/index.vue(205,18): error TS2339: Property 'clearValidate' does not exist on type '{ validate: FormValidate; restoreValidation: () => void; invalidateLabelWidth: () => void; }'.
+src/views/shellforge/exam-question/index.vue(284,3): error TS2304: Cannot find name 'Modal'.
+src/views/shellforge/exam-question/index.vue(369,16): error TS7006: Parameter 'value' implicitly has an 'any' type.
+src/views/shellforge/exam-record/index.vue(3,1): error TS6133: 'any' is declared but its value is never read.
+src/views/shellforge/exam-record/index.vue(3,15): error TS2614: Module '"naive-ui"' has no exported member 'any'. Did you mean to use 'import any from "naive-ui"' instead?
+src/views/shellforge/exam-record/index.vue(5,19): error TS2307: Cannot find module 'dayjs' or its corresponding type declarations.
+src/views/shellforge/exercise/index.vue(5,31): error TS2307: Cannot find module '@xterm/xterm' or its corresponding type declarations.
+src/views/shellforge/host/form-modal.vue(3,10): error TS6133: 'NButton' is declared but its value is never read.
+src/views/shellforge/host/list.vue(2,20): error TS6133: 'h' is declared but its value is never read.
+src/views/shellforge/host/list.vue(6,52): error TS2614: Module '"naive-ui"' has no exported member 'NSegmented'. Did you mean to use 'import NSegmented from "naive-ui"' instead?
+src/views/shellforge/host/list.vue(16,19): error TS2307: Cannot find module 'dayjs' or its corresponding type declarations.
+src/views/shellforge/host/list.vue(20,3): error TS6133: 'FolderIcon' is declared but its value is never read.
+src/views/shellforge/host/list.vue(20,15): error TS6133: 'GridIcon' is declared but its value is never read.
+src/views/shellforge/host/list.vue(20,25): error TS6133: 'ListIcon' is declared but its value is never read.
+src/views/shellforge/host/list.vue(20,35): error TS6133: 'DownloadIcon' is declared but its value is never read.
+src/views/shellforge/host/list.vue(175,10): error TS6133: 'openAddChildGroup' is declared but its value is never read.
+src/views/shellforge/host/list.vue(182,10): error TS6133: 'openEditGroup' is declared but its value is never read.
+src/views/shellforge/host/list.vue(231,10): error TS6133: 'handleDeleteGroup' is declared but its value is never read.
+src/views/shellforge/host/list.vue(408,9): error TS2322: Type 'string' is not assignable to type 'CreateRowKey<any>'.
+src/views/shellforge/operation-log/index.vue(3,1): error TS6133: 'any' is declared but its value is never read.
+src/views/shellforge/operation-log/index.vue(3,15): error TS2614: Module '"naive-ui"' has no exported member 'any'. Did you mean to use 'import any from "naive-ui"' instead?
+src/views/shellforge/operation-log/index.vue(7,3): error TS2614: Module '"naive-ui"' has no exported member 'message'. Did you mean to use 'import message from "naive-ui"' instead?
+src/views/shellforge/operation-log/index.vue(15,1): error TS6133: 'dayjs' is declared but its value is never read.
+src/views/shellforge/operation-log/index.vue(15,19): error TS2307: Cannot find module 'dayjs' or its corresponding type declarations.
+src/views/shellforge/operation-log/index.vue(17,7): error TS6133: 'hasAccessByCodes' is declared but its value is never read.
+src/views/shellforge/operation-log/index.vue(132,3): error TS2304: Cannot find name 'Modal'.
+src/views/shellforge/operation-log/index.vue(169,17): error TS2345: Argument of type 'SysOperationLogDTO[]' is not assignable to parameter of type 'ExportOptions<Record<string, any>>'.
+  Type 'SysOperationLogDTO[]' is missing the following properties from type 'ExportOptions<Record<string, any>>': filename, columns, data
+src/views/shellforge/operation-log/index.vue(187,17): error TS2769: No overload matches this call.
+  The last overload gave the following error.
+    Type 'string' has no properties in common with type 'TagColor'.
+src/views/shellforge/operation-log/index.vue(198,17): error TS2769: No overload matches this call.
+  The last overload gave the following error.
+    Type 'string' has no properties in common with type 'TagColor'.
+src/views/shellforge/operation-log/index.vue(214,14): error TS2304: Cannot find name 'EyeOutlined'.
+src/views/shellforge/operation-log/index.vue(308,21): error TS2559: Type 'string' has no properties in common with type 'TagColor'.
+src/views/shellforge/operation-log/index.vue(316,21): error TS2559: Type 'string' has no properties in common with type 'TagColor'.
+src/views/shellforge/quick-command/index.vue(9,19): error TS2307: Cannot find module 'dayjs' or its corresponding type declarations.
+src/views/shellforge/quick-command/index.vue(33,7): error TS2532: Object is possibly 'undefined'.
+src/views/shellforge/quick-command/index.vue(35,31): error TS2532: Object is possibly 'undefined'.
+src/views/shellforge/quick-command/index.vue(65,23): error TS2339: Property 'clearValidate' does not exist on type '{ validate: FormValidate; restoreValidation: () => void; invalidateLabelWidth: () => void; }'.
+src/views/shellforge/quick-command/index.vue(127,5): error TS2353: Object literal may only specify known properties, and 'okText' does not exist in type '{ icon?: (() => VNodeChild) | undefined; title?: string | (() => VNodeChild) | undefined; type?: "default" | "error" | "success" | "warning" | "info" | undefined; ... 33 more ...; style?: string | ... 1 more ... | undefined; }'.
+src/views/shellforge/quick-command/index.vue(223,21): error TS2339: Property 'clearValidate' does not exist on type '{ validate: FormValidate; restoreValidation: () => void; invalidateLabelWidth: () => void; }'.
+src/views/shellforge/quick-command/index.vue(293,5): error TS2353: Object literal may only specify known properties, and 'okText' does not exist in type '{ icon?: (() => VNodeChild) | undefined; title?: string | (() => VNodeChild) | undefined; type?: "default" | "error" | "success" | "warning" | "info" | undefined; ... 33 more ...; style?: string | ... 1 more ... | undefined; }'.
+src/views/shellforge/quick-command/index.vue(375,22): error TS7031: Binding element 'key' implicitly has an 'any' type.
+src/views/system/ai-config/index.vue(3,10): error TS2614: Module '"naive-ui"' has no exported member 'message'. Did you mean to use 'import message from "naive-ui"' instead?
+src/views/system/ai-config/index.vue(37,42): error TS2339: Property 'timeoutSeconds' does not exist on type 'AiConfigVO'.
+src/views/system/ai-config/index.vue(103,7): error TS2353: Object literal may only specify known properties, and 'timeoutSeconds' does not exist in type 'AiConfigSaveRequest'.
+src/views/system/card/index.vue(5,18): error TS2614: Module '"naive-ui"' has no exported member 'message'. Did you mean to use 'import message from "naive-ui"' instead?
+src/views/system/card/index.vue(7,19): error TS2307: Cannot find module 'dayjs' or its corresponding type declarations.
+src/views/system/card/index.vue(128,18): error TS2339: Property 'clearValidate' does not exist on type '{ validate: FormValidate; restoreValidation: () => void; invalidateLabelWidth: () => void; }'.
+src/views/system/card/index.vue(187,3): error TS2304: Cannot find name 'Modal'.
+src/views/system/card/index.vue(439,8): error TS2322: Type 'null' is not assignable to type '(() => VNodeChild) | undefined'.
+src/views/system/knowledge-point/index.vue(4,18): error TS2614: Module '"naive-ui"' has no exported member 'message'. Did you mean to use 'import message from "naive-ui"' instead?
+src/views/system/knowledge-point/index.vue(6,19): error TS2307: Cannot find module 'dayjs' or its corresponding type declarations.
+src/views/system/knowledge-point/index.vue(72,18): error TS2339: Property 'clearValidate' does not exist on type '{ validate: FormValidate; restoreValidation: () => void; invalidateLabelWidth: () => void; }'.
+src/views/system/knowledge-point/index.vue(123,3): error TS2304: Cannot find name 'Modal'.
+src/views/system/menu/index.vue(10,18): error TS2614: Module '"naive-ui"' has no exported member 'message'. Did you mean to use 'import message from "naive-ui"' instead?
+src/views/system/menu/index.vue(10,27): error TS2724: '"naive-ui"' has no exported member named 'TreeSelect'. Did you mean 'NTreeSelect'?
+src/views/system/menu/index.vue(10,27): error TS6133: 'TreeSelect' is declared but its value is never read.
+src/views/system/menu/index.vue(16,3): error TS18004: No value exists in scope for the shorthand property 'AppstoreOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(17,3): error TS18004: No value exists in scope for the shorthand property 'ApiOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(18,3): error TS18004: No value exists in scope for the shorthand property 'BankOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(19,3): error TS18004: No value exists in scope for the shorthand property 'BarChartOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(20,3): error TS18004: No value exists in scope for the shorthand property 'BellOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(21,3): error TS18004: No value exists in scope for the shorthand property 'BookOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(22,3): error TS18004: No value exists in scope for the shorthand property 'BuildOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(23,3): error TS18004: No value exists in scope for the shorthand property 'BulbOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(24,3): error TS18004: No value exists in scope for the shorthand property 'CalendarOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(25,3): error TS18004: No value exists in scope for the shorthand property 'CameraOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(26,3): error TS18004: No value exists in scope for the shorthand property 'CarOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(27,3): error TS18004: No value exists in scope for the shorthand property 'CloudOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(28,3): error TS18004: No value exists in scope for the shorthand property 'ClusterOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(29,3): error TS18004: No value exists in scope for the shorthand property 'CodeOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(30,3): error TS18004: No value exists in scope for the shorthand property 'CompassOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(31,3): error TS18004: No value exists in scope for the shorthand property 'ControlOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(32,3): error TS18004: No value exists in scope for the shorthand property 'CrownOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(33,3): error TS18004: No value exists in scope for the shorthand property 'CustomerServiceOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(34,3): error TS18004: No value exists in scope for the shorthand property 'DashboardOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(35,3): error TS18004: No value exists in scope for the shorthand property 'DatabaseOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(36,3): error TS18004: No value exists in scope for the shorthand property 'DesktopOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(37,3): error TS18004: No value exists in scope for the shorthand property 'ExperimentOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(38,3): error TS18004: No value exists in scope for the shorthand property 'FileOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(39,3): error TS18004: No value exists in scope for the shorthand property 'FireOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(40,3): error TS18004: No value exists in scope for the shorthand property 'FlagOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(41,3): error TS18004: No value exists in scope for the shorthand property 'FrownOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(42,3): error TS18004: No value exists in scope for the shorthand property 'GiftOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(43,3): error TS18004: No value exists in scope for the shorthand property 'GlobalOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(44,3): error TS18004: No value exists in scope for the shorthand property 'HeartOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(45,3): error TS18004: No value exists in scope for the shorthand property 'HomeOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(46,3): error TS18004: No value exists in scope for the shorthand property 'KeyOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(47,3): error TS18004: No value exists in scope for the shorthand property 'LaptopOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(48,3): error TS18004: No value exists in scope for the shorthand property 'LayoutOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(49,3): error TS18004: No value exists in scope for the shorthand property 'LikeOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(50,3): error TS18004: No value exists in scope for the shorthand property 'LineChartOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(51,3): error TS18004: No value exists in scope for the shorthand property 'LinkOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(52,3): error TS18004: No value exists in scope for the shorthand property 'LockOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(53,3): error TS18004: No value exists in scope for the shorthand property 'MailOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(54,3): error TS18004: No value exists in scope for the shorthand property 'MessageOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(55,3): error TS18004: No value exists in scope for the shorthand property 'MobileOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(56,3): error TS18004: No value exists in scope for the shorthand property 'MonitorOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(57,3): error TS18004: No value exists in scope for the shorthand property 'NotificationOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(58,3): error TS18004: No value exists in scope for the shorthand property 'PieChartOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(59,3): error TS18004: No value exists in scope for the shorthand property 'ProfileOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(60,3): error TS18004: No value exists in scope for the shorthand property 'ProjectOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(61,3): error TS18004: No value exists in scope for the shorthand property 'ReadOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(62,3): error TS18004: No value exists in scope for the shorthand property 'RocketOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(63,3): error TS18004: No value exists in scope for the shorthand property 'SafetyOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(64,3): error TS18004: No value exists in scope for the shorthand property 'SaveOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(65,3): error TS18004: No value exists in scope for the shorthand property 'SearchOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(66,3): error TS18004: No value exists in scope for the shorthand property 'SecurityScanOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(67,3): error TS18004: No value exists in scope for the shorthand property 'SettingOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(68,3): error TS18004: No value exists in scope for the shorthand property 'ShopOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(69,3): error TS18004: No value exists in scope for the shorthand property 'SkinOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(70,3): error TS18004: No value exists in scope for the shorthand property 'SmileOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(71,3): error TS18004: No value exists in scope for the shorthand property 'SolutionOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(72,3): error TS18004: No value exists in scope for the shorthand property 'StarOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(73,3): error TS18004: No value exists in scope for the shorthand property 'SwitcherOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(74,3): error TS18004: No value exists in scope for the shorthand property 'TableOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(75,3): error TS18004: No value exists in scope for the shorthand property 'TagOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(76,3): error TS18004: No value exists in scope for the shorthand property 'TeamOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(77,3): error TS18004: No value exists in scope for the shorthand property 'ThunderboltOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(78,3): error TS18004: No value exists in scope for the shorthand property 'ToolOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(79,3): error TS18004: No value exists in scope for the shorthand property 'TrophyOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(80,3): error TS18004: No value exists in scope for the shorthand property 'UngroupOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(81,3): error TS18004: No value exists in scope for the shorthand property 'UnlockOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(82,3): error TS18004: No value exists in scope for the shorthand property 'UserOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(83,3): error TS18004: No value exists in scope for the shorthand property 'VideoCameraOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(84,3): error TS18004: No value exists in scope for the shorthand property 'WalletOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(85,3): error TS18004: No value exists in scope for the shorthand property 'WifiOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(86,3): error TS18004: No value exists in scope for the shorthand property 'WindowsOutlined'. Either declare one or provide an initializer.
+src/views/system/menu/index.vue(180,18): error TS2339: Property 'clearValidate' does not exist on type '{ validate: FormValidate; restoreValidation: () => void; invalidateLabelWidth: () => void; }'.
+src/views/system/menu/index.vue(303,3): error TS2304: Cannot find name 'Modal'.
+src/views/system/menu/index.vue(319,7): error TS6133: 'moduleRules' is declared but its value is never read.
+src/views/system/menu/index.vue(374,47): error TS2339: Property 'AppstoreOutlined' does not exist on type '{ openCreateModule: () => void; loading: boolean; treeData: any[]; selectedKeys: string[]; handleSelect: (_keys: string[], event: any) => void; renderIcon: (iconName?: string | undefined) => any; ... 40 more ...; $motions?: MotionInstanceBindings<...> | undefined; }'.
+src/views/system/menu/index.vue(375,21): error TS2339: Property 'MenuOutlined' does not exist on type '{ openCreateModule: () => void; loading: boolean; treeData: any[]; selectedKeys: string[]; handleSelect: (_keys: string[], event: any) => void; renderIcon: (iconName?: string | undefined) => any; ... 40 more ...; $motions?: MotionInstanceBindings<...> | undefined; }'.
+src/views/system/organization/index.vue(4,18): error TS2614: Module '"naive-ui"' has no exported member 'message'. Did you mean to use 'import message from "naive-ui"' instead?
+src/views/system/organization/index.vue(6,19): error TS2307: Cannot find module 'dayjs' or its corresponding type declarations.
+src/views/system/organization/index.vue(75,18): error TS2339: Property 'clearValidate' does not exist on type '{ validate: FormValidate; restoreValidation: () => void; invalidateLabelWidth: () => void; }'.
+src/views/system/organization/index.vue(132,3): error TS2304: Cannot find name 'Modal'.
+src/views/system/permission/index.vue(11,18): error TS2614: Module '"naive-ui"' has no exported member 'message'. Did you mean to use 'import message from "naive-ui"' instead?
+src/views/system/permission/index.vue(13,19): error TS2307: Cannot find module 'dayjs' or its corresponding type declarations.
+src/views/system/permission/index.vue(167,18): error TS2339: Property 'clearValidate' does not exist on type '{ validate: FormValidate; restoreValidation: () => void; invalidateLabelWidth: () => void; }'.
+src/views/system/permission/index.vue(230,3): error TS2304: Cannot find name 'Modal'.
+src/views/system/permission/index.vue(332,45): error TS2339: Property 'AppstoreOutlined' does not exist on type '{ menuLoading: boolean; menuTreeData: any[]; selectedKeys: string[]; handleMenuSelect: (_keys: string[], event: any) => void; selectedMenuName: string; total: number; keyword: string; handleSearch: () => void; ... 44 more ...; $motions?: MotionInstanceBindings<...> | undefined; }'.
+src/views/system/permission/index.vue(332,64): error TS2339: Property 'MenuOutlined' does not exist on type '{ menuLoading: boolean; menuTreeData: any[]; selectedKeys: string[]; handleMenuSelect: (_keys: string[], event: any) => void; selectedMenuName: string; total: number; keyword: string; handleSearch: () => void; ... 44 more ...; $motions?: MotionInstanceBindings<...> | undefined; }'.
+src/views/system/rank/index.vue(3,10): error TS2614: Module '"naive-ui"' has no exported member 'message'. Did you mean to use 'import message from "naive-ui"' instead?
+src/views/system/rank/index.vue(5,19): error TS2307: Cannot find module 'dayjs' or its corresponding type declarations.
+src/views/system/role/index.vue(4,18): error TS2614: Module '"naive-ui"' has no exported member 'message'. Did you mean to use 'import message from "naive-ui"' instead?
+src/views/system/role/index.vue(6,19): error TS2307: Cannot find module 'dayjs' or its corresponding type declarations.
+src/views/system/role/index.vue(78,18): error TS2339: Property 'clearValidate' does not exist on type '{ validate: FormValidate; restoreValidation: () => void; invalidateLabelWidth: () => void; }'.
+src/views/system/role/index.vue(195,3): error TS2304: Cannot find name 'Modal'.
+src/views/system/user/index.vue(9,19): error TS2307: Cannot find module 'dayjs' or its corresponding type declarations.
+src/views/system/user/index.vue(129,18): error TS2339: Property 'clearValidate' does not exist on type '{ validate: FormValidate; restoreValidation: () => void; invalidateLabelWidth: () => void; }'.
+src/views/system/user/index.vue(229,5): error TS2353: Object literal may only specify known properties, and 'okText' does not exist in type '{ icon?: (() => VNodeChild) | undefined; title?: string | (() => VNodeChild) | undefined; type?: "default" | "error" | "success" | "warning" | "info" | undefined; ... 33 more ...; style?: string | ... 1 more ... | undefined; }'.
+src/views/system/user/index.vue(255,5): error TS2353: Object literal may only specify known properties, and 'okText' does not exist in type '{ icon?: (() => VNodeChild) | undefined; title?: string | (() => VNodeChild) | undefined; type?: "default" | "error" | "success" | "warning" | "info" | undefined; ... 33 more ...; style?: string | ... 1 more ... | undefined; }'.

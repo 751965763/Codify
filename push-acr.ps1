@@ -1,0 +1,142 @@
+﻿<#
+.SYNOPSIS
+    把本地 ShellForge 三个容器提交为镜像，推送到阿里云 ACR 公开仓库。
+
+.DESCRIPTION
+    仓库：registry.cn-hangzhou.aliyuncs.com/hbcit_linux/
+    镜像：shellforge-app / shellforge-nginx / shellforge-mysql
+    历史 v1.0 推送记录见 .workbuddy/memory/2026-09-15.md。
+
+    重要：dist / jar 是 COPY 进镜像的，不是挂载卷。若上次只跑了
+    docker compose up -d（无 --build），容器仍是旧镜像，直接 commit 会把旧代码推上去。
+    因此本脚本默认先重建产物与镜像并重启容器，再做 commit + push。
+
+    凭据已存于 Docker Desktop credential store（AllanFeng），通常无需 docker login。
+
+    注意：docker commit 不捕获命名卷 mysql-data / app-upload，
+    业务数据迁移需另用 deploy/SQL/2data.sql（mysqldump）。
+
+.PARAMETER Tag
+    镜像标签，默认 v1.0（与 deploy/docker-compose.yml 一致，推送即生效）。
+    如需保留旧版本，用 -Tag v1.1 并同步修改 deploy/docker-compose.yml 的三个 image。
+
+.PARAMETER SkipRebuild
+    跳过 build.ps1 与 compose up -d --build，直接提交当前运行中的容器。
+    仅在确认容器已是最新镜像时使用。
+
+.PARAMETER ExcludeMysql
+    不推送 mysql 镜像（约 1.1GB，内容基本不变时省时）。
+
+.EXAMPLE
+    .\push-acr.ps1
+    .\push-acr.ps1 -SkipRebuild
+    .\push-acr.ps1 -Tag v1.1 -ExcludeMysql
+#>
+[CmdletBinding()]
+param(
+    [string]$Tag = "v1.0",
+    [switch]$SkipRebuild,
+    [switch]$ExcludeMysql
+)
+
+# 不能用 Stop：PowerShell 5.1 会把 native 命令的 stderr 包装成 NativeCommandError
+$ErrorActionPreference = "Continue"
+
+$ROOT = $PSScriptRoot
+if (-not $ROOT) { $ROOT = (Get-Location).Path }
+Set-Location $ROOT
+
+# Docker 凭据按 registry 主机名存储（不含命名空间），docker login 也用主机名
+$REG_HOST = "registry.cn-hangzhou.aliyuncs.com"
+$REG = "$REG_HOST/hbcit_linux"
+$CONTAINERS = @(
+    @{ Name = "shellforge-app";   Repo = "shellforge-app" },
+    @{ Name = "shellforge-nginx"; Repo = "shellforge-nginx" },
+    @{ Name = "shellforge-mysql"; Repo = "shellforge-mysql" }
+)
+
+function Write-Step([string]$msg) {
+    Write-Host ""
+    Write-Host "==> $msg" -ForegroundColor Cyan
+}
+function Assert-Exit([string]$what) {
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "失败：$what (exit code $LASTEXITCODE)" -ForegroundColor Red
+        exit 1
+    }
+}
+
+Write-Host "ShellForge -> 阿里云 ACR 公开仓库 | tag=$Tag | registry=$REG" -ForegroundColor Green
+
+# ---------------------------------------------------------------- [1/5]
+Write-Step "[1/5] 检查 Docker daemon"
+docker info 1>$null
+Assert-Exit "Docker 未就绪，请先启动 Docker Desktop，等鲸鱼图标稳定后重试"
+
+# ---------------------------------------------------------------- [2/5]
+Write-Step "[2/5] 检查 ACR 登录凭据"
+$helper = Get-Command docker-credential-desktop.exe -ErrorAction SilentlyContinue
+if ($helper) {
+    $cred = (& $helper.Source list 2>$null | Out-String)
+    if ($cred -match [regex]::Escape($REG_HOST)) {
+        Write-Host "    凭据已就绪（Docker Desktop credential store）"
+    } else {
+        Write-Host "    警告：凭据列表中没有 $REG_HOST，push 可能失败；请先执行" -ForegroundColor Yellow
+        Write-Host "        docker login --username=AllanFeng $REG_HOST" -ForegroundColor Yellow
+    }
+} else {
+    Write-Host "    未找到 credential helper，跳过检查（push 若报 unauthorized 请手动 docker login）" -ForegroundColor Yellow
+}
+
+# ---------------------------------------------------------------- [3/5]
+Write-Step "[3/5] 重建产物与容器（保证推上去的是最新代码）"
+if ($SkipRebuild) {
+    Write-Host "    跳过重建（-SkipRebuild），直接提交当前运行中的容器" -ForegroundColor Yellow
+} else {
+    $buildScript = Join-Path $ROOT "build.ps1"
+    if (-not (Test-Path $buildScript)) {
+        Write-Host "未找到 $buildScript" -ForegroundColor Red
+        exit 1
+    }
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $buildScript
+    Assert-Exit "build.ps1 构建失败"
+    # --build 是关键：不重建镜像，容器仍用旧的 dist / jar
+    docker compose up -d --build
+    Assert-Exit "docker compose up -d --build"
+}
+
+# ---------------------------------------------------------------- [4/5]
+Write-Step "[4/5] 校验三个容器都在运行"
+foreach ($c in $CONTAINERS) {
+    if ($ExcludeMysql -and $c.Name -eq "shellforge-mysql") { continue }
+    $name = $c.Name
+    # 关键：不要用 Select-Object -First 1 截断 native 命令输出。
+    # PowerShell 会提前关闭管道使 docker 进程异常退出，$LASTEXITCODE 变成 -1，
+    # 于是「明明返回 true」也被判为未运行（2026-11-08 实证）。
+    # 这里只依据输出值判断，不依赖 $LASTEXITCODE。
+    $state = docker inspect --format '{{.State.Running}}' $name 2>$null
+    if ($state -ne "true") {
+        Write-Host "容器 $name 不存在或未运行，请先执行 docker compose up -d --build" -ForegroundColor Red
+        exit 1
+    }
+    Write-Host "    $name OK (running)"
+}
+
+# ---------------------------------------------------------------- [5/5]
+Write-Step "[5/5] docker commit + docker push"
+foreach ($c in $CONTAINERS) {
+    if ($ExcludeMysql -and $c.Name -eq "shellforge-mysql") { continue }
+    $name = $c.Name
+    $target = "$REG/$($c.Repo):$Tag"
+    Write-Host "---- $name -> $target"
+    docker commit $name $target
+    Assert-Exit "docker commit $name"
+    docker push $target
+    Assert-Exit "docker push $target"
+}
+
+Write-Host ""
+Write-Host "完成。三镜像已推送到 $REG（tag=$Tag）。" -ForegroundColor Green
+Write-Host "目标服务器更新（同名 tag 被覆盖，必须显式 pull）：" -ForegroundColor Green
+Write-Host "    cd deploy && docker compose pull && docker compose up -d"
+Write-Host "提示：docker commit 不含 mysql-data / app-upload 卷数据；业务数据迁移用 deploy/SQL/2data.sql。"

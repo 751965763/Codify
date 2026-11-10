@@ -1,0 +1,14 @@
+# ==============================================================================
+# ShellForge 前端 nginx 镜像（前后端分离部署：静态产物由 nginx 直接提供）
+# ------------------------------------------------------------------------------
+# 说明：
+#   - 前端构建产物 frontend/apps/web-naive/dist 由 build.ps1 / build.sh 在宿主机生成，
+#     本镜像仅负责 COPY 进 nginx 并对外提供静态服务。
+#   - 反向代理 /api、/ws、/uploads 到后端 app 容器（同 compose 网络内通过服务名访问），
+#     代理规则见 deploy/nginx/nginx.conf。
+# ==============================================================================
+
+FROM nginx:1.27-alpine
+COPY deploy/nginx/nginx.conf /etc/nginx/conf.d/default.conf
+COPY frontend/apps/web-naive/dist /usr/share/nginx/html
+EXPOSE 80

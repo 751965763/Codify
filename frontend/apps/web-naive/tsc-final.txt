@@ -1,0 +1,12 @@
+src/views/shellforge/exam-question/index.vue(288,5): error TS1136: Property assignment expected.
+src/views/shellforge/operation-log/index.vue(136,5): error TS1136: Property assignment expected.
+src/views/shellforge/quick-command/index.vue(128,5): error TS1136: Property assignment expected.
+src/views/shellforge/quick-command/index.vue(294,5): error TS1136: Property assignment expected.
+src/views/system/card/index.vue(191,5): error TS1136: Property assignment expected.
+src/views/system/knowledge-point/index.vue(127,5): error TS1136: Property assignment expected.
+src/views/system/menu/index.vue(307,5): error TS1136: Property assignment expected.
+src/views/system/organization/index.vue(138,5): error TS1136: Property assignment expected.
+src/views/system/permission/index.vue(234,5): error TS1136: Property assignment expected.
+src/views/system/role/index.vue(199,5): error TS1136: Property assignment expected.
+src/views/system/user/index.vue(230,5): error TS1136: Property assignment expected.
+src/views/system/user/index.vue(256,5): error TS1136: Property assignment expected.

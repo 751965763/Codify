@@ -1,0 +1,29 @@
+sequenceDiagram
+    actor S as 学生
+    participant FE as 考试作答页(exam-taking/index.vue)
+    participant API as ExamSessionController/Service
+    participant WS as HostHandshakeInterceptor+SSH
+    participant Grade as ExamGradeService
+    S->>FE: 打开 /exam-taking/:examId
+    FE->>API: POST /api/exams/{examId}/enter
+    API->>API: 校验状态/组织/未交卷；创建或恢复 exam_session(deadline=min(end,enter+时长))
+    API->>API: 批量生成 exam_answer(UNANSWERED)
+    API-->>FE: 题目列表(题型/分值, 无答案) + deadline
+    loop 每道上机题
+        FE->>API: GET /api/exams/{examId}/hosts
+        FE->>API: POST /api/exam-records/start {questionId, hostId, examAnswerId}
+        API-->>FE: exam_record(IN_PROGRESS)
+        FE->>WS: connectTerminal(hostId) 握手
+        WS->>WS: token+ssh:connect+host存在 → isHostAllowedForUser(userId,hostId)
+        WS-->>FE: 终端就绪(TerminalPane)
+        FE->>API: PUT answers/{id} {recordId, hostIds[]} 标记已作答
+    end
+    loop 每道客观题
+        FE->>API: PUT answers/{id} {selectedKeys}
+    end
+    S->>FE: 交卷(或倒计时归零自动交卷)
+    FE->>API: POST /api/exam-sessions/{id}/submit
+    API->>API: 客观题对 correctKeys 判分 → auto_score
+    API->>Grade: 逐上机题 gradeInternal(record) → 建议分
+    API->>API: status=SUBMITTED, total_score=Σfinal_score
+    API-->>FE: 交卷成功(锁定答卷)

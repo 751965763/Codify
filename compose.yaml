@@ -1,0 +1,77 @@
+services:
+  mysql:
+    image: mysql:8
+    container_name: shellforge-mysql
+    environment:
+      MYSQL_DATABASE: shellforge
+      MYSQL_ROOT_PASSWORD: ${SHELLFORGE_DB_PASSWORD:-shellforge123}
+      TZ: Asia/Shanghai
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      # 方案 A：仅挂建表脚本；种子由 DataInitializer 注入（不挂 2insert.sql）
+      - ./SQL/1create_table.sql:/docker-entrypoint-initdb.d/1create_table.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-p${SHELLFORGE_DB_PASSWORD:-shellforge123}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [shellforge-net]
+    restart: unless-stopped
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: shellforge-app
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      # 时区必须与 mysql/前端一致：不设则 eclipse-temurin 默认 UTC，
+      # LocalDateTime.now() 全部偏 8 小时 → deadline 偏移 → 学生进考试即被前端倒计时判超时自动交卷
+      TZ: Asia/Shanghai
+      SHELLFORGE_DB_HOST: mysql
+      SHELLFORGE_DB_PORT: 3306
+      SHELLFORGE_DB_NAME: shellforge
+      SHELLFORGE_DB_USER: root
+      SHELLFORGE_DB_PASSWORD: ${SHELLFORGE_DB_PASSWORD:-shellforge123}
+      SHELLFORGE_SA_JWT_SECRET: ${SHELLFORGE_SA_JWT_SECRET:-pleaseReplaceWithAStrongSecretAtLeast32Chars!!}
+      SHELLFORGE_SECURITY_AES_KEY: ${SHELLFORGE_SECURITY_AES_KEY:-GITPadhjsotJDYZHA21h2Bz11Y9DMcJYNybwkGJAJhI=}
+      SHELLFORGE_DATA_INIT: "true"
+      # JVM 内存：堆上限加大到 3G（前后端分离后后端专注 API，内存余量充足）
+      # user.timezone 双保险：即使 TZ 环境变量未生效也强制 JVM 默认时区
+      JAVA_OPTS: "-Xms512m -Xmx3g -XX:+UseG1GC -Duser.timezone=Asia/Shanghai"
+    # 前后端分离部署：外部流量统一走 nginx:80，app 不再对宿主机暴露 8080。
+    # 如需临时调试后端，可放开下面注释（仅本机访问）：
+    # ports:
+    #   - "127.0.0.1:8080:8080"
+    volumes:
+      # 持久化用户上传图片（容器内 Spring 映射 /uploads/** -> file:target/upload/），
+      # 避免重建容器后上传文件丢失
+      - app-upload:/app/target/upload
+    dns:
+      - 8.8.8.8
+      - 114.114.114.114
+    networks: [shellforge-net]
+    restart: unless-stopped
+
+  # 前端 nginx：直接提供 SPA 静态产物，并反向代理 /api、/ws、/uploads 到 app
+  nginx:
+    build:
+      context: .
+      dockerfile: Dockerfile.nginx
+    container_name: shellforge-nginx
+    depends_on: [app]
+    ports:
+      - "80:80"
+    networks: [shellforge-net]
+    restart: unless-stopped
+
+volumes:
+  mysql-data:
+  app-upload:
+
+networks:
+  shellforge-net:

@@ -1,0 +1,75 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: shellforge
+  # multipart 上传上限：Spring Boot 默认 max-file-size=1MB，题目图片 >1MB 会在
+  # 进入 Controller 前抛 MaxUploadSizeExceededException；10MB 与 UploadController
+  # 内的文件大小检查对齐，15MB 留出整个请求（含表单字段）的余量（nginx 侧 client_max_body_size 同步为 15m）
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 15MB
+  # 代码生成专用模板引擎仅做源码字符串渲染，关闭 MVC 视图解析器，避免与现有视图冲突
+  thymeleaf:
+    enabled: false
+  freemarker:
+    enabled: false
+  docker:
+    compose:
+      # 关闭 Spring Boot Docker Compose 自动集成：
+      # 项目根目录存在 compose.yaml，在本地（如 IntelliJ IDEA）无 Docker daemon 启动时
+      # 会自动拉起容器并因连接失败导致应用崩溃。仅关闭该集成，不改动依赖与业务代码。
+      enabled: false
+  datasource:
+    url: jdbc:mysql://${SHELLFORGE_DB_HOST:localhost}:${SHELLFORGE_DB_PORT:3306}/${SHELLFORGE_DB_NAME:shellforge}?useUnicode=true&characterEncoding=UTF-8&serverTimezone=UTC&useSSL=false&allowPublicKeyRetrieval=true
+    username: ${SHELLFORGE_DB_USER:root}
+    password: ${SHELLFORGE_DB_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+
+mybatis-plus:
+  mapper-locations: classpath*:/mapper/**/*.xml
+  global-config:
+    db-config:
+      id-type: auto
+  configuration:
+    map-underscore-to-camel-case: true
+
+shellforge:
+  codegen:
+    output:
+      # 生成物写盘基址（相对/绝对路径均可）；默认项目根，单测可覆盖为临时目录
+      base-dir: .
+  security:
+    # AES-256-GCM 密钥，Base64 编码的 32 字节。可通过环境变量 SHELLFORGE_SECURITY_AES_KEY 覆盖。
+    aes-key: ${SHELLFORGE_SECURITY_AES_KEY:GITPadhjsotJDYZHA21h2Bz11Y9DMcJYNybwkGJAJhI=}
+  ssh:
+    # 默认关闭严格主机密钥校验（可做配置项）
+    strict-host-key-checking: no
+  data-init:
+    # 启动数据初始化开关：false 时整体跳过 DataInitializer 种子（仍保留用户表非空判断的幂等逻辑）
+    enabled: ${SHELLFORGE_DATA_INIT:true}
+  # V15 远程文件管理（SFTP）：写操作仅允许在 writable-roots 下进行，浏览不受限
+  file-manager:
+    connect-timeout: 10000
+    channel-timeout: 5000
+    max-upload-size: 10485760       # 10MB，与 spring.servlet.multipart.max-file-size 对齐
+    max-download-size: 52428800     # 50MB
+    max-delete-entries: 1000
+    max-delete-depth: 20
+    writable-roots:
+      - /home
+      - /tmp
+      - /opt/shellforge
+
+sa-token:
+  token-name: Authorization
+  token-prefix: Bearer
+  token-style: jwt
+  jwt-secret: ${SHELLFORGE_SA_JWT_SECRET:pleaseReplaceWithAStrongSecretAtLeast32Chars!!}
+  timeout: 86400
+  active-timeout: -1
+  is-concurrent: true
+  is-share: false
+  auth-url: /api/auth/login

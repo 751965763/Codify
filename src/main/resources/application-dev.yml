@@ -1,0 +1,59 @@
+# =============================================================================
+# ShellForge 后端 — 开发环境配置 (dev profile)
+# 激活方式: --spring.profiles.active=dev
+# 目的: 本地 IDE / 命令行直接联调，不打包、不构建前端。
+#       前端用 Vite dev server (默认 5173) 跑，API 经 vite proxy 转发到 8080。
+# =============================================================================
+
+server:
+  port: 8080
+  # 开发期可开启热重载相关（Spring Boot DevTools 若已引入）
+  # devtools:
+  #   restart:
+  #     enabled: true
+
+spring:
+  # 覆盖主 application.yml 中的 datasource，便于本地切换库 / 账号
+  datasource:
+    url: jdbc:mysql://${SHELLFORGE_DB_HOST:localhost}:${SHELLFORGE_DB_PORT:3306}/${SHELLFORGE_DB_NAME:shellforge}?useUnicode=true&characterEncoding=UTF-8&serverTimezone=UTC&useSSL=false&allowPublicKeyRetrieval=true
+    username: ${SHELLFORGE_DB_USER:root}
+    password: ${SHELLFORGE_DB_PASSWORD:shellforge123}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+
+  # 关闭 Docker Compose 自动集成（本地无 daemon 时避免启动崩溃）
+  docker:
+    compose:
+      enabled: false
+  # 代码生成专用模板引擎仅做源码字符串渲染，关闭 MVC 视图解析器，避免与现有视图冲突
+  thymeleaf:
+    enabled: false
+  freemarker:
+    enabled: false
+# MyBatis-Plus 开发期可开 SQL 日志，方便排查
+mybatis-plus:
+  configuration:
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+    map-underscore-to-camel-case: true
+  global-config:
+    db-config:
+      id-type: auto
+
+shellforge:
+  security:
+    aes-key: ${SHELLFORGE_SECURITY_AES_KEY:GITPadhjsotJDYZHA21h2Bz11Y9DMcJYNybwkGJAJhI=}
+  ssh:
+    strict-host-key-checking: no
+  data-init:
+    # 本地首次启动建议 true（注入种子用户/菜单）；库已初始化后可设 false 加快启动
+    enabled: ${SHELLFORGE_DATA_INIT:true}
+
+sa-token:
+  token-name: Authorization
+  token-prefix: Bearer
+  token-style: jwt
+  jwt-secret: ${SHELLFORGE_SA_JWT_SECRET:pleaseReplaceWithAStrongSecretAtLeast32Chars!!}
+  timeout: 86400
+  active-timeout: -1
+  is-concurrent: true
+  is-share: false
+  auth-url: /api/auth/login

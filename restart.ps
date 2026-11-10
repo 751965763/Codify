@@ -1,0 +1,8 @@
+﻿# 兼容入口（按请求的 restart.ps 文件名保留）。
+# 注意：PowerShell 只把 .ps1 当作脚本，直接执行 .\restart.ps 会提示「无法识别」。
+# 推荐直接使用：.\restart.ps1
+# 若坚持用本文件名，请执行：
+#   powershell -NoProfile -ExecutionPolicy Bypass -File .\restart.ps [-SkipBuild] [-NoCache] [-StopOnly]
+# 实际逻辑全部在 restart.ps1，本文件仅转发参数。
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'restart.ps1') @args
+exit $LASTEXITCODE
