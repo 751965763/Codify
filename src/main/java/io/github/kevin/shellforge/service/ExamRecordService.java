@@ -91,4 +91,15 @@ public interface ExamRecordService {
     /** V14 完成练习：提交截图/命令行结果凭证并结束记录（学生端，仅需登录）。 */
     ExamRecordDTO finishPractice(Long recordId, Long userId,
                                   io.github.kevin.shellforge.web.dto.FinishPracticeRequest request);
+
+    // ==================== V16 新增：暂存练习（保存凭证不结束记录） ====================
+
+    /**
+     * V16 暂存练习：仅保存凭证（截图/命令行结果），不结束记录，学生可继续练习。
+     *
+     * <p>凭证校验口径与 {@link #finishPractice} 一致，但允许两者皆空（空 = 清空草稿）；
+     * 仅 IN_PROGRESS 状态可暂存，考试作答凭证不支持。
+     */
+    ExamRecordDTO saveDraft(Long recordId, Long userId,
+                            io.github.kevin.shellforge.web.dto.FinishPracticeRequest request);
 }

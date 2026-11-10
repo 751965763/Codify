@@ -74,6 +74,20 @@ public class ExamRecordServiceImpl implements ExamRecordService {
             throw new BusinessException(ApiCode.NOT_FOUND, "主机不存在: " + hostId);
         }
 
+        // V16：复用未完成的练习记录（暂存后重新进入练习页不再新建记录，凭证保留）
+        ExamRecord existing = examRecordMapper.selectOne(
+                new LambdaQueryWrapper<ExamRecord>()
+                        .eq(ExamRecord::getUserId, userId)
+                        .eq(ExamRecord::getQuestionId, questionId)
+                        .eq(ExamRecord::getHostId, hostId)
+                        .eq(ExamRecord::getStatus, "IN_PROGRESS")
+                        .orderByDesc(ExamRecord::getId)
+                        .last("LIMIT 1"));
+        if (existing != null) {
+            fillSubmitCredentials(existing);
+            return toDTO(existing);
+        }
+
         LocalDateTime now = LocalDateTime.now();
         // 若前端未传入 practiceSessionId，则自动创建/复用练习会话
         Long sessionId = practiceSessionId != null
@@ -196,6 +210,8 @@ public class ExamRecordServiceImpl implements ExamRecordService {
         if (record == null) {
             throw new BusinessException(ApiCode.NOT_FOUND, "练习记录不存在: " + id);
         }
+        // V16：submit_screenshot / submit_output 为 select=false 大字段，显式补查供教师批阅与学生回填
+        fillSubmitCredentials(record);
         // P1-2（越权修复）：非超管只能查看本人组织学生的记录
         checkRecordScope(record);
         // EXR-03：记录 + 主机名 + 用户/组织 + 会话时间 + score_detail（toDTO 已带评分明细）
@@ -497,51 +513,8 @@ public class ExamRecordServiceImpl implements ExamRecordService {
 
         // ---- 凭证处理 ----
         FinishPracticeRequest req = request != null ? request : new FinishPracticeRequest();
-        // 截图：过滤 null/空白后最多 MAX_SCREENSHOTS 张
-        List<String> urls = new ArrayList<>();
-        if (req.getScreenshots() != null) {
-            for (String s : req.getScreenshots()) {
-                if (s != null && !s.isBlank()) {
-                    urls.add(s.trim());
-                }
-            }
-        }
-        if (urls.size() > MAX_SCREENSHOTS) {
-            throw new BusinessException(ApiCode.VALIDATION_ERROR, "截图最多 3 张");
-        }
-        for (String url : urls) {
-            // 防外链注入；不含逗号以保证 String.join(",") 拼接后可解析
-            if (!url.startsWith("/uploads/")) {
-                throw new BusinessException(ApiCode.VALIDATION_ERROR, "截图 URL 必须以 /uploads/ 开头");
-            }
-            if (url.contains(",")) {
-                throw new BusinessException(ApiCode.VALIDATION_ERROR, "截图 URL 不能包含逗号");
-            }
-            if (url.length() > MAX_SCREENSHOT_URL_CHARS) {
-                throw new BusinessException(ApiCode.VALIDATION_ERROR,
-                        "截图 URL 过长（超过 " + MAX_SCREENSHOT_URL_CHARS + " 字符）");
-            }
-        }
-        // 无有效截图写空串（不用 null：LambdaUpdateWrapper 显式 set 空串才能覆盖旧值）
-        String screenshotCsv = urls.isEmpty() ? "" : String.join(",", urls);
-        // 兜底：CSV 总长不得超过列宽，避免未来放宽单 URL 限制后出现静默截断/写库失败
-        if (screenshotCsv.length() > MAX_SCREENSHOT_CSV_CHARS) {
-            throw new BusinessException(ApiCode.VALIDATION_ERROR,
-                    "截图地址总长超出限制，请减少截图数量后重试");
-        }
-
-        // 命令行结果：trim 后非空才采用，否则写空串
-        String output = "";
-        if (req.getCommandOutput() != null) {
-            String trimmed = req.getCommandOutput().trim();
-            if (!trimmed.isEmpty()) {
-                if (trimmed.length() > MAX_SUBMIT_OUTPUT_CHARS) {
-                    throw new BusinessException(ApiCode.VALIDATION_ERROR,
-                            "命令行结果过大（超过 " + MAX_SUBMIT_OUTPUT_CHARS + " 字符），请缩减后重试");
-                }
-                output = trimmed;
-            }
-        }
+        String screenshotCsv = normalizeScreenshots(req.getScreenshots());
+        String output = normalizeOutput(req.getCommandOutput());
 
         // 两类凭证至少提交一类
         if (screenshotCsv.isEmpty() && output.isEmpty()) {
@@ -599,5 +572,133 @@ public class ExamRecordServiceImpl implements ExamRecordService {
         record.setUpdatedAt(now);
 
         return toDTO(record);
+    }
+
+    /**
+     * V16 抽取：截图列表规范化与校验（finishPractice / saveDraft 共用，口径一致）。
+     *
+     * <p>过滤 null/空白后最多 {@link #MAX_SCREENSHOTS} 张；单 URL 必须 {@code /uploads/} 开头、
+     * 不含逗号（保证 CSV 可解析）且长度 ≤ {@link #MAX_SCREENSHOT_URL_CHARS}；
+     * CSV 总长 ≤ {@link #MAX_SCREENSHOT_CSV_CHARS} 兜底列宽。
+     * 无有效截图返回空串（不用 null：LambdaUpdateWrapper 显式 set 空串才能覆盖旧值）。
+     */
+    private String normalizeScreenshots(List<String> screenshots) {
+        List<String> urls = new ArrayList<>();
+        if (screenshots != null) {
+            for (String s : screenshots) {
+                if (s != null && !s.isBlank()) {
+                    urls.add(s.trim());
+                }
+            }
+        }
+        if (urls.size() > MAX_SCREENSHOTS) {
+            throw new BusinessException(ApiCode.VALIDATION_ERROR, "截图最多 3 张");
+        }
+        for (String url : urls) {
+            // 防外链注入；不含逗号以保证 String.join(",") 拼接后可解析
+            if (!url.startsWith("/uploads/")) {
+                throw new BusinessException(ApiCode.VALIDATION_ERROR, "截图 URL 必须以 /uploads/ 开头");
+            }
+            if (url.contains(",")) {
+                throw new BusinessException(ApiCode.VALIDATION_ERROR, "截图 URL 不能包含逗号");
+            }
+            if (url.length() > MAX_SCREENSHOT_URL_CHARS) {
+                throw new BusinessException(ApiCode.VALIDATION_ERROR,
+                        "截图 URL 过长（超过 " + MAX_SCREENSHOT_URL_CHARS + " 字符）");
+            }
+        }
+        String screenshotCsv = urls.isEmpty() ? "" : String.join(",", urls);
+        // 兜底：CSV 总长不得超过列宽，避免未来放宽单 URL 限制后出现静默截断/写库失败
+        if (screenshotCsv.length() > MAX_SCREENSHOT_CSV_CHARS) {
+            throw new BusinessException(ApiCode.VALIDATION_ERROR,
+                    "截图地址总长超出限制，请减少截图数量后重试");
+        }
+        return screenshotCsv;
+    }
+
+    /**
+     * V16 抽取：命令行结果规范化与校验（finishPractice / saveDraft 共用，口径一致）。
+     * trim 后非空才采用，超过 {@link #MAX_SUBMIT_OUTPUT_CHARS} 拒绝；空返回空串。
+     */
+    private String normalizeOutput(String commandOutput) {
+        String output = "";
+        if (commandOutput != null) {
+            String trimmed = commandOutput.trim();
+            if (!trimmed.isEmpty()) {
+                if (trimmed.length() > MAX_SUBMIT_OUTPUT_CHARS) {
+                    throw new BusinessException(ApiCode.VALIDATION_ERROR,
+                            "命令行结果过大（超过 " + MAX_SUBMIT_OUTPUT_CHARS + " 字符），请缩减后重试");
+                }
+                output = trimmed;
+            }
+        }
+        return output;
+    }
+
+    // ==================== V16 新增：暂存练习（保存凭证不结束记录） ====================
+
+    /**
+     * V16 暂存练习：仅保存凭证（截图/命令行结果），不结束记录，学生可继续练习。
+     *
+     * <p>与 {@link #finishPractice} 的差异：
+     * 凭证允许两者皆空（空 = 清空草稿）；仅 IN_PROGRESS 可暂存；
+     * 只 set 凭证两字段 + updatedAt，绝不动 status/endTime/durationSec/finishTime。
+     */
+    @Override
+    @Transactional
+    public ExamRecordDTO saveDraft(Long recordId, Long userId, FinishPracticeRequest request) {
+        ExamRecord record = examRecordMapper.selectById(recordId);
+        if (record == null) {
+            throw new BusinessException(ApiCode.NOT_FOUND, "练习记录不存在: " + recordId);
+        }
+        // 归属校验：仅记录本人可暂存（防越权覆盖他人草稿）
+        if (userId == null || record.getUserId() == null || !record.getUserId().equals(userId)) {
+            throw new BusinessException(ApiCode.FORBIDDEN, "无权操作该练习记录");
+        }
+        // 考试作答凭证不支持暂存（练习页创建的记录 exam_answer_id 为 null）
+        if (record.getExamAnswerId() != null) {
+            throw new BusinessException(ApiCode.VALIDATION_ERROR, "考试作答凭证不支持暂存");
+        }
+        // 已提交/已废弃不可暂存
+        if (!"IN_PROGRESS".equals(record.getStatus())) {
+            throw new BusinessException(ApiCode.VALIDATION_ERROR, "练习已提交，不能暂存");
+        }
+
+        // 凭证校验与 finishPractice 同口径，但允许两者皆空（空 = 清空草稿）
+        FinishPracticeRequest req = request != null ? request : new FinishPracticeRequest();
+        String screenshotCsv = normalizeScreenshots(req.getScreenshots());
+        String output = normalizeOutput(req.getCommandOutput());
+
+        LocalDateTime now = LocalDateTime.now();
+        // 落库：LambdaUpdateWrapper 显式 set（select=false 字段 + 空串覆盖旧值需要显式 set），
+        // 只动凭证与 updatedAt，保持 status/endTime/durationSec/finishTime 不变。
+        LambdaUpdateWrapper<ExamRecord> update = new LambdaUpdateWrapper<ExamRecord>()
+                .eq(ExamRecord::getId, recordId)
+                .set(ExamRecord::getSubmitScreenshot, screenshotCsv)
+                .set(ExamRecord::getSubmitOutput, output)
+                .set(ExamRecord::getUpdatedAt, now);
+        examRecordMapper.update(null, update);
+
+        record.setSubmitScreenshot(screenshotCsv);
+        record.setSubmitOutput(output);
+        record.setUpdatedAt(now);
+
+        return toDTO(record);
+    }
+
+    /**
+     * V16 抽取：显式补查 select=false 的 submit_screenshot / submit_output 大字段并 set 进实体。
+     * 供 {@code detail}（教师批阅/学生回填）与 {@code startExam} 复用暂存记录时使用。
+     */
+    private void fillSubmitCredentials(ExamRecord record) {
+        ExamRecord large = examRecordMapper.selectOne(
+                new LambdaQueryWrapper<ExamRecord>()
+                        .select(ExamRecord::getId, ExamRecord::getSubmitScreenshot,
+                                ExamRecord::getSubmitOutput)
+                        .eq(ExamRecord::getId, record.getId()));
+        if (large != null) {
+            record.setSubmitScreenshot(large.getSubmitScreenshot());
+            record.setSubmitOutput(large.getSubmitOutput());
+        }
     }
 }

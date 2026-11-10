@@ -29,6 +29,10 @@ public class ExamRecordDTO {
     private LocalDateTime endTime;
     /** V14 新增：完成练习时间（未完成为 null） */
     private LocalDateTime finishTime;
+    /** V16 新增：提交/暂存的截图凭证 CSV（逗号分隔，批阅/回填用） */
+    private String submitScreenshot;
+    /** V16 新增：提交/暂存的命令行结果（终端会话全文，批阅/回填用） */
+    private String submitOutput;
     private Integer durationSec;
     private Integer score;
     /** V11 新增：教师改分后的最终得分（NULL=未人工干预） */

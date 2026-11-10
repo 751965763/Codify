@@ -31,3 +31,19 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### ShellForge 工作区临时产物（不入库） ###
+.trae/
+.workbuddy/
+_stale/
+_course_tmp/
+frontend/apps/web-naive/dist__*/
+frontend/apps/web-naive/dist.zip
+frontend/apps/web-naive/.build_out_check/
+frontend/apps/web-naive/.qa*/
+frontend/apps/web-naive/.verify_build/
+*.log
+compile_*.txt
+pkg_*.txt
+fe_*.txt
+fix_fe*.txt

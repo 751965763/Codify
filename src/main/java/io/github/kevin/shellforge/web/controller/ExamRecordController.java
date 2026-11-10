@@ -149,4 +149,14 @@ public class ExamRecordController {
                                    @RequestBody FinishPracticeRequest request) {
         return R.ok(examRecordService.finishPractice(id, StpUtil.getLoginIdAsLong(), request));
     }
+
+    // ==================== V16 新增：暂存练习（保存凭证不结束记录） ====================
+
+    /** V16 暂存练习：仅保存凭证（截图/命令行结果），不结束记录，可继续练习。 */
+    @SaCheckLogin
+    @PostMapping("/{id}/draft")
+    public R<ExamRecordDTO> draft(@PathVariable Long id,
+                                  @RequestBody FinishPracticeRequest request) {
+        return R.ok(examRecordService.saveDraft(id, StpUtil.getLoginIdAsLong(), request));
+    }
 }

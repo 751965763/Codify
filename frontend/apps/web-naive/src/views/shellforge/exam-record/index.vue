@@ -1,6 +1,7 @@
 <script setup lang="ts">
 defineOptions({ name: 'ExamRecords' });
 import { computed, h, ref, resolveDirective, withDirectives } from 'vue';
+import type { VNode } from 'vue';
 import { useRoute } from 'vue-router';
 import { NButton, NIcon, NTag, NTooltip, useDialog, useMessage } from 'naive-ui';
 import {
@@ -21,8 +22,14 @@ import {
   ListIcon,
   SearchIcon,
 } from '../icons';
+import ReviewModal from './review-modal.vue';
 
 const accessDirective = resolveDirective('access');
+
+/** access 指令解析失败时兜底：直接返回未包裹指令的 vnode（保证按钮可渲染） */
+function withAccess(vnode: VNode, code: string) {
+  return accessDirective ? withDirectives(vnode, [[accessDirective, code]]) : vnode;
+}
 const message = useMessage();
 const dialog = useDialog();
 const route = useRoute();
@@ -193,7 +200,7 @@ const detailColumns = [
           row.actual,
         );
       }
-      return h('span', { class: 'text-xs text-gray-400 italic' }, '（无输入）');
+      return h('span', { class: 'text-xs text-muted-foreground italic' }, '（无输入）');
     },
   },
   {
@@ -238,44 +245,13 @@ function statusLabel(status?: string) {
 
 const aiDeductions = computed(() => parseAiScoreDetail()?.deductions ?? []);
 
-// ===================== V11 教师改分（EXR-04） =====================
-const adjustVisible = ref(false);
-const adjustRecord = ref<ExamRecordDTO | null>(null);
-const adjustSubmitting = ref(false);
-const adjustForm = ref<{ newScore: number | null; comment: string }>({
-  newScore: null,
-  comment: '',
-});
+// ===================== V16 教师批阅（EXR-04 升级：改分 → 批阅） =====================
+const reviewVisible = ref(false);
+const reviewRecord = ref<ExamRecordDTO | null>(null);
 
-function openAdjust(record: ExamRecordDTO) {
-  adjustRecord.value = record;
-  adjustForm.value = {
-    newScore: record.manualScore ?? record.score ?? null,
-    comment: record.adjustComment ?? '',
-  };
-  adjustVisible.value = true;
-}
-
-async function submitAdjust() {
-  if (!adjustRecord.value) return;
-  if (adjustForm.value.newScore == null) {
-    message.warning('请输入新分数');
-    return;
-  }
-  adjustSubmitting.value = true;
-  try {
-    await examRecordApi.adjustExamRecordScore(adjustRecord.value.id, {
-      newScore: adjustForm.value.newScore,
-      comment: adjustForm.value.comment || undefined,
-    });
-    message.success('改分成功（已留痕）');
-    adjustVisible.value = false;
-    loadData();
-  } catch {
-    // 拦截器统一处理
-  } finally {
-    adjustSubmitting.value = false;
-  }
+function openReview(record: ExamRecordDTO) {
+  reviewRecord.value = record;
+  reviewVisible.value = true;
 }
 
 // ===================== V11 改分留痕（EXR-05 修改历史） =====================
@@ -335,7 +311,7 @@ const columns = [
     render: (row: any) =>
       row.orgName
         ? h('span', { class: 'text-xs' }, row.orgName)
-        : h('span', { class: 'text-gray-400' }, '—'),
+        : h('span', { class: 'text-muted-foreground' }, '—'),
   },
   {
     title: '得分',
@@ -347,7 +323,7 @@ const columns = [
     render: (row: any) => {
       // 展示分 = COALESCE(manual_score, score)；教师改过分的记录打星标
       const shown = row.displayScore ?? row.manualScore ?? row.score;
-      if (shown == null) return h('span', { class: 'text-gray-400' }, '—');
+      if (shown == null) return h('span', { class: 'text-muted-foreground' }, '—');
       const threshold = (row.totalScore || 60) * 0.8;
       return h(
         'span',
@@ -366,7 +342,7 @@ const columns = [
     align: 'center' as const,
     render: (row: any) => {
       if (row.aiScore == null)
-        return h('span', { class: 'text-gray-400' }, '—');
+        return h('span', { class: 'text-muted-foreground' }, '—');
       return h(
         NTag,
         {
@@ -400,7 +376,7 @@ const columns = [
     render: (row: any) =>
       row.endTime
         ? dayjs(row.endTime).format('YYYY-MM-DD HH:mm:ss')
-        : h('span', { class: 'text-gray-400' }, '—'),
+        : h('span', { class: 'text-muted-foreground' }, '—'),
   },
   {
     title: '操作',
@@ -414,13 +390,18 @@ const columns = [
           { trigger: 'hover' },
           {
             trigger: () =>
-              withDirectives(
+              withAccess(
                 h(
                   NButton,
-                  { text: true, size: 'small', onClick: () => openDetail(row) },
+                  {
+                    quaternary: true,
+                    circle: true,
+                    size: 'small',
+                    onClick: () => openDetail(row),
+                  },
                   () => h(NIcon, null, () => h(EyeIcon)),
                 ),
-                [[accessDirective, 'exam:record:list']],
+                'exam:record:list',
               ),
             default: () => '查看详情',
           },
@@ -430,15 +411,21 @@ const columns = [
           { trigger: 'hover' },
           {
             trigger: () =>
-              withDirectives(
+              withAccess(
                 h(
                   NButton,
-                  { text: true, type: 'primary', size: 'small', onClick: () => openAdjust(row) },
+                  {
+                    quaternary: true,
+                    circle: true,
+                    size: 'small',
+                    type: 'primary',
+                    onClick: () => openReview(row),
+                  },
                   () => h(NIcon, null, () => h(EditIcon)),
                 ),
-                [[accessDirective, 'exam:record:adjust']],
+                'exam:record:adjust',
               ),
-            default: () => '改分',
+            default: () => '批阅',
           },
         ),
         h(
@@ -446,13 +433,18 @@ const columns = [
           { trigger: 'hover' },
           {
             trigger: () =>
-              withDirectives(
+              withAccess(
                 h(
                   NButton,
-                  { text: true, size: 'small', onClick: () => openHistory(row) },
+                  {
+                    quaternary: true,
+                    circle: true,
+                    size: 'small',
+                    onClick: () => openHistory(row),
+                  },
                   () => h(NIcon, null, () => h(ListIcon)),
                 ),
-                [[accessDirective, 'exam:record:adjust']],
+                'exam:record:adjust',
               ),
             default: () => '修改历史',
           },
@@ -462,13 +454,19 @@ const columns = [
           { trigger: 'hover' },
           {
             trigger: () =>
-              withDirectives(
+              withAccess(
                 h(
                   NButton,
-                  { text: true, type: 'info', size: 'small', onClick: () => handleRegrade(row) },
+                  {
+                    quaternary: true,
+                    circle: true,
+                    size: 'small',
+                    type: 'info',
+                    onClick: () => handleRegrade(row),
+                  },
                   () => h(NIcon, null, () => h(RobotIcon)),
                 ),
-                [[accessDirective, 'exam:grade']],
+                'exam:grade',
               ),
             default: () => '重跑自动评分',
           },
@@ -532,7 +530,7 @@ loadData();
         <template #icon><n-icon><SearchIcon /></n-icon></template>
         查询
       </n-button>
-      <span v-if="routeQuestionId > 0" class="text-xs text-gray-500">
+      <span v-if="routeQuestionId > 0" class="text-xs text-muted-foreground">
         按题目下钻视图（题目 #{{ routeQuestionId }}）
       </span>
     </div>
@@ -576,7 +574,7 @@ loadData();
               >
                 <n-icon><RobotIcon /></n-icon>{{ detailRecord.aiScore }}
               </span>
-              <span v-else class="text-gray-400">未进行 AI 评分</span>
+              <span v-else class="text-muted-foreground">未进行 AI 评分</span>
             </n-descriptions-item>
             <n-descriptions-item label="状态">
               <n-tag :type="statusType(detailRecord.status)" size="small">
@@ -642,12 +640,12 @@ loadData();
                 <div class="text-3xl font-bold text-purple-600">
                   {{ parseAiScoreDetail()?.score }}
                 </div>
-                <div class="text-xs text-gray-400">
+                <div class="text-xs text-muted-foreground">
                   AI 得分 / {{ parseAiScoreDetail()?.maxScore }}
                 </div>
               </div>
               <div class="flex-1">
-                <p class="text-sm leading-relaxed text-gray-700">
+                <p class="text-sm leading-relaxed text-foreground">
                   {{ parseAiScoreDetail()?.comment }}
                 </p>
               </div>
@@ -655,7 +653,7 @@ loadData();
 
             <!-- AI 扣分项 -->
             <template v-if="aiDeductions.length > 0">
-              <h4 class="mb-2 text-xs font-medium text-gray-500">AI 扣分项</h4>
+              <h4 class="mb-2 text-xs font-medium text-muted-foreground">AI 扣分项</h4>
               <n-list size="small">
                 <n-list-item v-for="(item, i) in aiDeductions" :key="i">
                   <div class="flex w-full items-center justify-between">
@@ -686,57 +684,12 @@ loadData();
       </n-drawer-content>
     </n-drawer>
 
-    <!-- V11 改分弹窗（EXR-04） -->
-    <n-modal
-      v-model:show="adjustVisible"
-      title="重新核对打分"
-      preset="dialog"
-      positive-text="确认改分"
-      negative-text="取消"
-      :positive-button-props="{ loading: adjustSubmitting, type: 'primary' }"
-      :style="{ width: '440px' }"
-      :mask-closable="false"
-      @positive-click="submitAdjust"
-      @negative-click="() => (adjustVisible = false)"
-    >
-      <template v-if="adjustRecord">
-        <n-descriptions :column="1" bordered size="small" class="mb-3">
-          <n-descriptions-item label="题目">
-            {{ adjustRecord.questionName || adjustRecord.questionTitle || '—' }}
-          </n-descriptions-item>
-          <n-descriptions-item label="学生">
-            {{ adjustRecord.username || '—' }}
-          </n-descriptions-item>
-          <n-descriptions-item label="自动评分原始分">
-            {{ adjustRecord.score != null ? adjustRecord.score : '未评分' }}
-          </n-descriptions-item>
-          <n-descriptions-item v-if="adjustRecord.aiScore != null" label="重跑建议分">
-            {{ adjustRecord.aiScore }}
-          </n-descriptions-item>
-        </n-descriptions>
-        <n-form label-placement="top">
-          <n-form-item label="最终得分" required>
-            <n-input-number
-              v-model:value="adjustForm.newScore"
-              :min="0"
-              :max="100"
-              style="width: 100%"
-            />
-          </n-form-item>
-          <n-form-item label="批注">
-            <n-input
-              v-model:value="adjustForm.comment"
-              type="textarea"
-              :autosize="{ minRows: 2, maxRows: 4 }"
-              placeholder="改分批注（可选，留痕）"
-            />
-          </n-form-item>
-        </n-form>
-        <div class="text-xs text-gray-500">
-          改分写入 manual_score 并留痕，自动评分原始分保留不受影响。
-        </div>
-      </template>
-    </n-modal>
+    <!-- V16 批阅弹窗（EXR-04 升级：截图 + 输入输出回放 + 评语批阅） -->
+    <ReviewModal
+      v-model:visible="reviewVisible"
+      :record="reviewRecord"
+      @success="loadData"
+    />
 
     <!-- V11 修改历史弹窗（EXR-05） -->
     <n-modal
@@ -753,9 +706,9 @@ loadData();
                 <div class="text-sm">
                   <b>{{ log.oldScore ?? '—' }}</b> → <b>{{ log.newScore ?? '—' }}</b>
                 </div>
-                <div v-if="log.comment" class="text-xs text-gray-500">{{ log.comment }}</div>
+                <div v-if="log.comment" class="text-xs text-muted-foreground">{{ log.comment }}</div>
               </div>
-              <div class="text-right text-xs text-gray-400">
+              <div class="text-right text-xs text-muted-foreground">
                 <div>{{ log.operatorName || '未知操作人' }}</div>
                 <div>{{ dayjs(log.createdAt).format('YYYY-MM-DD HH:mm:ss') }}</div>
               </div>

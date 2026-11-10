@@ -3,21 +3,15 @@ defineOptions({ name: 'ExerciseIndex' });
 import { onBeforeUnmount, onMounted, ref, computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 // NIcon 由 vite.config.ts 中的 NaiveUiResolver 在模板 <n-icon> 处自动解析
-import { useMessage, useDialog } from 'naive-ui';
+import { useMessage } from 'naive-ui';
 import type { Terminal } from '@xterm/xterm';
 import { requestClient } from '#/api/request';
 import { examRecordApi } from '#/api/shellforge/exam-record';
 import {
   examQuestionApi,
 } from '#/api/shellforge/exam-question';
-import {
-  examGradeApi,
-  type GradeResultDTO,
-  type AiGradeResultDTO,
-} from '#/api/shellforge/exam-grade';
 import { quickCommandApi, quickCommandGroupApi, type QuickCommandDTO, type QuickCommandGroupDTO } from '#/api/shellforge/quick-command';
 import {
-  extractTerminalCommands,
   extractTerminalTranscript,
 } from '#/utils/terminal-command';
 import { useExerciseStore } from '#/store/exercise';
@@ -27,11 +21,9 @@ import {
 } from '#/store/terminal-manager';
 import QuestionPane from '#/views/shellforge/components/QuestionPane.vue';
 import TerminalPane from '#/views/shellforge/components/TerminalPane.vue';
-import GradeResultModal from '#/views/shellforge/components/GradeResultModal.vue';
-import { PlayIcon, LoadingIcon, CheckCircleIcon, SendIcon } from '../icons';
+import { PlayIcon, LoadingIcon, CheckCircleIcon } from '../icons';
 
 const message = useMessage();
-const dialog = useDialog();
 const route = useRoute();
 const router = useRouter();
 const exerciseStore = useExerciseStore();
@@ -102,14 +94,9 @@ function onGroupFilterChange(val: number | null) {
 const pageLoading = ref(true);
 const pageError = ref('');
 
-// ===================== 评分 =====================
-const submitting = ref(false);
-const gradeResult = ref<GradeResultDTO | null>(null);
-const gradeModalVisible = ref(false);
-
-// ===================== AI 评分（V7 新增） =====================
-const aiGrading = ref(false);
-const aiGradeResult = ref<AiGradeResultDTO | null>(null);
+// ===================== 暂存（V16） =====================
+const hasDraft = ref(false);
+const drafting = ref(false);
 
 // ===================== 初始化 =====================
 onMounted(async () => {
@@ -135,6 +122,13 @@ onMounted(async () => {
     exerciseStore.startExercise(questionId, hostId);
     exerciseStore.setExamRecordId(record?.id ?? 0);
 
+    // V16 回填：暂存过的记录自动恢复截图与命令行输出（DTO 空值为 undefined）
+    const savedShots: string = record?.submitScreenshot ?? '';
+    if (savedShots) screenshotUrls.value = savedShots.split(',').filter(Boolean);
+    const savedOut: string = record?.submitOutput ?? '';
+    if (savedOut) commandOutput.value = savedOut;
+    if (savedShots || savedOut) hasDraft.value = true;
+
     // 3. 建立终端连接（复用 V4 TerminalPane）
     const tab = terminalManager.addHostTab(hostId);
     terminalManager.setActive(tab.key);
@@ -153,82 +147,6 @@ onMounted(async () => {
   }
 });
 
-// ===================== 提交评分 =====================
-async function handleSubmit() {
-  if (exerciseStore.status === 'graded') {
-    message.info('练习已提交并评分');
-    return;
-  }
-  if (!exerciseStore.examRecordId) {
-    message.warning('练习记录尚未创建，请刷新重试');
-    return;
-  }
-
-  dialog.warning({
-    title: '确认提交练习',
-    content: '提交后将根据您的命令执行记录自动评分，确定要提交吗？',
-    positiveText: '提交评分',
-    negativeText: '继续练习',
-    onPositiveClick: async () => {
-      submitting.value = true;
-      exerciseStore.setSubmitting();
-      try {
-        const term = currentTab.value?.term as Terminal | undefined;
-        const commands = term ? extractTerminalCommands(term) : [];
-        const result = await examGradeApi.submitGrade({
-          examRecordId: exerciseStore.examRecordId,
-          commands,
-        });
-        gradeResult.value = result;
-        gradeModalVisible.value = true;
-        exerciseStore.setGraded();
-      } catch {
-        // 拦截器已统一处理
-      } finally {
-        submitting.value = false;
-      }
-    },
-  });
-}
-
-// ===================== AI 评分（V7 新增） =====================
-async function handleAIGrade() {
-  if (!exerciseStore.examRecordId) {
-    message.warning('练习记录尚未创建');
-    return;
-  }
-
-  // 如果尚未进行原有评分，先提交评分
-  if (!gradeResult.value && exerciseStore.status !== 'graded') {
-    try {
-      const result = await examGradeApi.submitGrade({
-        examRecordId: exerciseStore.examRecordId,
-      });
-      gradeResult.value = result;
-      exerciseStore.setGraded();
-    } catch {
-      message.warning('原有评分失败，但仍可尝试 AI 评分');
-    }
-  }
-
-  aiGrading.value = true;
-  aiGradeResult.value = null;
-  try {
-    const result = await examGradeApi.submitAIGrade({
-      examRecordId: exerciseStore.examRecordId,
-    });
-    aiGradeResult.value = result;
-    // 确保弹窗已打开
-    if (!gradeModalVisible.value) {
-      gradeModalVisible.value = true;
-    }
-  } catch {
-    message.error('AI 评分请求失败');
-  } finally {
-    aiGrading.value = false;
-  }
-}
-
 // ===================== 快速命令执行 =====================
 function executeQuickCommand(cmd: QuickCommandDTO) {
   if (!cmd.content) return;
@@ -244,16 +162,18 @@ onBeforeUnmount(() => {
   }
 });
 
-// ===================== V14 完成练习（提交凭证并结束记录） =====================
+// ===================== V14/V16 完成与暂存练习 =====================
 const finishVisible = ref(false);
 const finishing = ref(false);
 const uploading = ref(false);
 const screenshotUrls = ref<string[]>([]);
 const commandOutput = ref('');
 const fileInputRef = ref<HTMLInputElement | null>(null);
+/** 弹窗来源：'submit' 提交练习 / 'draft' 暂存练习 */
+const dialogMode = ref<'submit' | 'draft'>('submit');
 
 /** 打开弹窗：命令行结果为空时尝试自动抓取终端全文 */
-function openFinishDialog() {
+function openFinishDialog(mode: 'submit' | 'draft') {
   if (!commandOutput.value) {
     try {
       const term = currentTab.value?.term as Terminal | undefined;
@@ -262,6 +182,7 @@ function openFinishDialog() {
       // 终端可能已释放，忽略，留待手动粘贴
     }
   }
+  dialogMode.value = mode;
   finishVisible.value = true;
 }
 
@@ -373,6 +294,30 @@ async function confirmFinish() {
     finishing.value = false;
   }
 }
+
+/** V16 暂存：仅保存凭证，不结束记录、不关闭终端、不返回列表（允许两者皆空） */
+async function confirmDraft() {
+  if (!exerciseStore.examRecordId) {
+    message.warning('练习记录尚未创建，请刷新重试');
+    return;
+  }
+
+  drafting.value = true;
+  try {
+    // 后端 commandOutput 上限 400000 字符，保留尾部最近结果
+    await examRecordApi.draftPractice(exerciseStore.examRecordId, {
+      screenshots: screenshotUrls.value,
+      commandOutput: commandOutput.value.slice(-400_000),
+    });
+    message.success('已暂存，可继续练习');
+    hasDraft.value = true;
+    finishVisible.value = false;
+  } catch {
+    // 拦截器已统一处理；失败时不执行任何成功逻辑
+  } finally {
+    drafting.value = false;
+  }
+}
 </script>
 
 <template>
@@ -401,7 +346,7 @@ async function confirmFinish() {
             <template #header>
               <div class="flex items-center justify-between">
                 <span class="font-medium">题目</span>
-                <span v-if="questionName" class="text-xs text-gray-500">{{ questionName }}</span>
+                <span v-if="questionName" class="text-xs text-muted-foreground">{{ questionName }}</span>
               </div>
             </template>
             <QuestionPane
@@ -417,9 +362,9 @@ async function confirmFinish() {
           <!-- 终端区 -->
           <div class="flex flex-1 flex-col overflow-hidden">
             <div
-              class="flex items-center justify-between border-b border-gray-200 bg-gray-50 px-3 py-1.5"
+              class="flex items-center justify-between border-b border-border bg-card px-3 py-1.5"
             >
-              <span class="text-xs text-gray-500">
+              <span class="text-xs text-muted-foreground">
                 终端 - 主机 #{{ hostId }}
                 <n-badge
                   :type="currentTab?.status === 'connected' ? 'success' : 'info'"
@@ -435,10 +380,10 @@ async function confirmFinish() {
 
           <!-- 快速命令面板 -->
           <div
-            class="border-t border-gray-200 bg-gray-50"
+            class="border-t border-border bg-card"
           >
             <div class="flex items-center gap-2 px-3 py-2">
-              <span class="mr-1 shrink-0 text-xs font-medium text-gray-500">
+              <span class="mr-1 shrink-0 text-xs font-medium text-muted-foreground">
                 快速命令
               </span>
               <n-select
@@ -472,7 +417,7 @@ async function confirmFinish() {
 
       <!-- 底部提交栏 -->
       <div
-        class="flex items-center justify-between border-t border-gray-200 bg-white px-4 py-3"
+        class="flex items-center justify-between border-t border-border bg-card px-4 py-3"
       >
         <div class="flex items-center gap-3">
           <!-- 练习状态 -->
@@ -492,12 +437,13 @@ async function confirmFinish() {
             <template #icon><n-icon><CheckCircleIcon /></n-icon></template>
             已完成
           </n-tag>
-          <span v-else class="text-sm text-gray-400">准备中...</span>
+          <n-tag v-if="hasDraft" type="default">已暂存</n-tag>
+          <span v-if="!exerciseStore.status || exerciseStore.status === 'idle'" class="text-sm text-muted-foreground">准备中...</span>
 
           <!-- 记录 ID（调试用） -->
           <span
             v-if="exerciseStore.examRecordId"
-            class="text-xs text-gray-400"
+            class="text-xs text-muted-foreground"
           >
             记录 #{{ exerciseStore.examRecordId }}
           </span>
@@ -505,48 +451,33 @@ async function confirmFinish() {
 
         <div class="flex items-center gap-3">
           <n-button @click="router.back()">返回列表</n-button>
-          <!-- 教师/管理者可用的自动评分入口，降为次要按钮（学生不可见） -->
-          <n-button
-            v-access="'exam:grade'"
-            :loading="submitting"
-            :disabled="exerciseStore.status === 'graded'"
-            @click="handleSubmit"
-          >
-            <template #icon><n-icon><SendIcon /></n-icon></template>
-            {{ exerciseStore.status === 'graded' ? '已提交' : '提交评分' }}
-          </n-button>
-          <!-- 学生主 CTA：不设 v-access（学生角色无 exam:grade），后端 /finish 仅需登录 -->
+          <!-- V16 暂存：保存凭证但不结束记录（学生端，仅需登录） -->
+          <n-button @click="openFinishDialog('draft')">暂存</n-button>
+          <!-- V16 提交练习：提交凭证并结束记录（学生主 CTA，不设 v-access，后端 /finish 仅需登录） -->
           <n-button
             type="primary"
             :disabled="exerciseStore.status === 'finished'"
-            @click="openFinishDialog"
+            @click="openFinishDialog('submit')"
           >
-            <template #icon><n-icon><CheckCircleIcon /></n-icon></template>
-            {{ exerciseStore.status === 'finished' ? '已完成' : '完成练习' }}
+            提交练习
           </n-button>
         </div>
       </div>
 
-      <!-- 评分结果弹窗 -->
-      <GradeResultModal
-        :visible="gradeModalVisible"
-        :result="gradeResult"
-        :ai-result="aiGradeResult"
-        :ai-grading="aiGrading"
-        @close="gradeModalVisible = false"
-        @ai-grade="handleAIGrade"
-      />
-
-      <!-- V14 完成练习弹窗 -->
+      <!-- V14/V16 完成练习弹窗 -->
       <n-modal
         v-model:show="finishVisible"
         preset="card"
-        title="完成练习"
+        :title="dialogMode === 'submit' ? '提交练习' : '暂存练习'"
         :style="{ width: '680px' }"
         :mask-closable="false"
       >
-        <div class="mb-3 text-sm text-gray-500">
-          提交完成后将结束本次练习并退出；请至少提交一张截图或命令行结果，也可二者都提交。
+        <div class="mb-3 text-sm text-muted-foreground">
+          {{
+            dialogMode === 'submit'
+              ? '提交后将结束本次练习并返回列表，教师可在练习记录中批阅'
+              : '暂存后可继续练习，重新进入会自动回填本次暂存的截图与结果'
+          }}
         </div>
 
         <!-- 截图区 -->
@@ -588,7 +519,7 @@ async function confirmFinish() {
               </n-button>
             </div>
           </div>
-          <div class="mt-1 text-xs text-gray-400">
+          <div class="mt-1 text-xs text-muted-foreground">
             最多 3 张，单张不超过 10MB（支持 png/jpg/gif/webp/bmp/svg）
           </div>
         </div>
@@ -612,13 +543,14 @@ async function confirmFinish() {
         <template #footer>
           <div class="flex justify-end gap-2">
             <n-button @click="finishVisible = false">取消</n-button>
+            <n-button :loading="drafting" @click="confirmDraft">暂存</n-button>
             <n-button
               type="primary"
               :loading="finishing"
               :disabled="uploading"
               @click="confirmFinish"
             >
-              确认完成
+              确认提交
             </n-button>
           </div>
         </template>

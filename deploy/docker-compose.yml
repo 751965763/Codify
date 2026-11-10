@@ -1,0 +1,84 @@
+# ==============================================================================
+# ShellForge 跨服务器部署编排（使用阿里云公开镜像，拉取无需 docker login）
+# ------------------------------------------------------------------------------
+# 使用方法（目标服务器）：
+#   1. 把本 deploy/ 整个目录拷贝到目标服务器（须含 SQL/1create_table.sql）
+#   2. 进入本目录执行：docker compose up -d
+#   3. 访问 http://<服务器IP>/（默认账号 admin / admin123，首次启动自动注入种子数据）
+#
+# 说明：
+#   - 三个镜像均来自阿里云公开仓库，pull 不需要登录
+#   - 首次启动：mysql 容器自动执行建表脚本，后端 DataInitializer 自动补种数据
+#   - 生产环境建议：通过 .env 或环境变量覆盖默认密码与密钥（见下方 ${...:-默认值}）
+#   - 端口要求：80（对外）、3306（数据库，可按需删除 ports 段）
+# ==============================================================================
+
+services:
+  mysql:
+    image: registry.cn-hangzhou.aliyuncs.com/hbcit_linux/shellforge-mysql:v1.0
+    container_name: shellforge-mysql
+    environment:
+      MYSQL_DATABASE: shellforge
+      MYSQL_ROOT_PASSWORD: ${SHELLFORGE_DB_PASSWORD:-shellforge123}
+      TZ: Asia/Shanghai
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      # 建表脚本 + 完整业务数据（按文件名字母序执行：先 1 建表，后 2 灌数据）
+      - ./SQL/1create_table.sql:/docker-entrypoint-initdb.d/1create_table.sql:ro
+      - ./SQL/2data.sql:/docker-entrypoint-initdb.d/2data.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-p${SHELLFORGE_DB_PASSWORD:-shellforge123}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [shellforge-net]
+    restart: unless-stopped
+
+  app:
+    image: registry.cn-hangzhou.aliyuncs.com/hbcit_linux/shellforge-app:v1.0
+    container_name: shellforge-app
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      SHELLFORGE_DB_HOST: mysql
+      SHELLFORGE_DB_PORT: 3306
+      SHELLFORGE_DB_NAME: shellforge
+      SHELLFORGE_DB_USER: root
+      SHELLFORGE_DB_PASSWORD: ${SHELLFORGE_DB_PASSWORD:-shellforge123}
+      SHELLFORGE_SA_JWT_SECRET: ${SHELLFORGE_SA_JWT_SECRET:-pleaseReplaceWithAStrongSecretAtLeast32Chars!!}
+      SHELLFORGE_SECURITY_AES_KEY: ${SHELLFORGE_SECURITY_AES_KEY:-GITPadhjsotJDYZHA21h2Bz11Y9DMcJYNybwkGJAJhI=}
+      SHELLFORGE_DATA_INIT: "true"
+      # JVM 堆内存：上限 3G
+      JAVA_OPTS: "-Xms512m -Xmx3g -XX:+UseG1GC"
+    # 前后端分离：外部流量统一走 nginx:80，app 不对宿主机暴露 8080。
+    # 如需临时调试后端，放开以下注释：
+    # ports:
+    #   - "127.0.0.1:8080:8080"
+    volumes:
+      # 持久化用户上传图片（/uploads/** -> /app/target/upload），重建容器不丢图
+      - app-upload:/app/target/upload
+    dns:
+      - 8.8.8.8
+      - 114.114.114.114
+    networks: [shellforge-net]
+    restart: unless-stopped
+
+  # 前端 nginx：托管 SPA 静态产物，并反向代理 /api、/ws、/uploads 到 app
+  nginx:
+    image: registry.cn-hangzhou.aliyuncs.com/hbcit_linux/shellforge-nginx:v1.0
+    container_name: shellforge-nginx
+    depends_on: [app]
+    ports:
+      - "80:80"
+    networks: [shellforge-net]
+    restart: unless-stopped
+
+volumes:
+  mysql-data:
+  app-upload:
+
+networks:
+  shellforge-net:

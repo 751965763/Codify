@@ -70,7 +70,11 @@ if (Test-Path $uploadDir) {
     Write-Host "    已备份 target/upload -> $uploadBackup"
 }
 
-& .\mvnw.cmd -B clean package -DskipTests
+# PS5.1 坑：本脚本 $ErrorActionPreference=Stop，若 mvnw 的 stderr（lombok 警告）
+# 在调用链输出被重定向（如 push-acr.ps1 的 *>&1）时会被包装成 ErrorRecord，
+# 首条警告即抛异常杀掉 mvnw，$LASTEXITCODE 非 0 误判打包失败。
+# 用 cmd /c 在 cmd 层合并 2>&1，PowerShell 只见纯文本流，退出码为 Maven 真实值。
+& cmd /c ".\mvnw.cmd -B clean package -DskipTests 2>&1"
 if ($LASTEXITCODE -ne 0) {
     if ($uploadBackup) { Write-Host "    打包失败，upload 备份保留在 $uploadBackup" }
     Write-Error "mvnw package 失败"; exit 1

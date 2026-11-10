@@ -1,0 +1,38 @@
+# ===== 临时/锁定目录（必须在最顶部优先匹配，避免 Docker 扫描时遇到锁文件报错）=====
+dist-verify
+**/dist-verify*
+frontend/apps/web-antd/dist-verify
+frontend/apps/web-antd/dist-verify*
+# 前端构建临时目录（pnpm safe-delete 残留）
+**/_tmp_*
+frontend/apps/web-antd/_tmp_*
+
+# 版本控制与 IDE
+.git
+.idea
+.workbuddy
+*.iml
+
+# 构建产物（后端 jar 由宿主机本地构建后放入 build context）
+# 排除 target 下所有内容，但白名单放行 jar，供 Dockerfile 的 COPY target/*.jar 使用
+target/*
+!target/*.jar
+
+# 前端依赖（容器内不再构建前端，排除依赖以减小 build context）
+# 注意：frontend 源码与 web-naive/dist 产物必须保留在 build context 中
+# （Dockerfile.nginx 的 COPY frontend/apps/web-naive/dist 依赖它）；
+# 不能排除父目录 frontend 再用 ! 否定行救回 dist——Docker 不支持该写法。
+node_modules
+frontend/node_modules
+frontend/apps/*/node_modules
+# 仅排除不参与部署的 app 的 dist（backend-mock 为 dev mock 服务）
+frontend/apps/backend-mock/dist
+
+# 日志
+*.log
+
+# 文档与杂项（非构建必需）
+docs
+HELP.md
+.gitignore
+.gitattributes

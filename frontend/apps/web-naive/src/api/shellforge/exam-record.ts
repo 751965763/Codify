@@ -43,6 +43,10 @@ export interface ExamRecordDTO {
   aiScore?: number;
   /** V7 新增：AI 评分明细 JSON */
   aiScoreDetail?: string;
+  /** V16 新增：暂存的练习截图地址（逗号分隔，未暂存为 undefined） */
+  submitScreenshot?: string;
+  /** V16 新增：暂存的命令行输出（未暂存为 undefined） */
+  submitOutput?: string;
   status: ExamRecordStatus;
   createdAt: string;
   updatedAt: string;
@@ -147,6 +151,11 @@ export function finishPractice(id: number | string, body: FinishPracticeRequest)
   return requestClient.post<ExamRecordDTO>(`/exam-records/${id}/finish`, body);
 }
 
+/** V16 暂存练习：仅保存凭证不结束记录（学生端，仅需登录） */
+export function draftPractice(id: number | string, body: FinishPracticeRequest) {
+  return requestClient.post<ExamRecordDTO>(`/exam-records/${id}/draft`, body);
+}
+
 /** 重跑评分结果（精简版，避免与 exam-grade.ts 循环依赖） */
 export interface GradeResultSimpleDTO {
   recordId: number;
@@ -169,4 +178,5 @@ export const examRecordApi = {
   saveExamRecordTranscript,
   getExamRecordTranscript,
   finishPractice,
+  draftPractice,
 };
