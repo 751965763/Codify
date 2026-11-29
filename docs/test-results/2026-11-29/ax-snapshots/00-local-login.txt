@@ -1,0 +1,19 @@
+uid=3_1 RootWebArea "登录 - Codify" focusable url="http://localhost:5888/auth/login?redirect=%252Fcourses"
+  uid=3_2 StaticText "Codify"
+  uid=3_3 StaticText "写代码，见真章"
+  uid=3_4 button expandable focusable hasPopup="menu" invalid="false"
+  uid=3_5 button "light" focusable invalid="false" live="polite" relevant="additions text"
+  uid=3_6 StaticText "Codify"
+  uid=3_7 heading "欢迎回到 Codify" level="1"
+  uid=3_8 StaticText "登录后选择课程，开始编程学习、上机实训与版本管理。"
+  uid=3_9 form
+    uid=3_10 textbox "请输入用户名" editable="plaintext" focusable invalid="false" settable
+    uid=3_11 textbox "密码" editable="plaintext" focusable invalid="false" settable
+    uid=3_12 StaticText "请按住滑块拖动"
+  uid=3_13 checkbox "记住账号" checked="false" focusable invalid="false"
+  uid=3_14 StaticText "记住账号"
+  uid=3_15 button "login" focusable invalid="false"
+  uid=3_16 StaticText "请使用学校统一账号登录，勿与他人共享密码。"
+  uid=3_17 StaticText "Copyright © 2026"
+  uid=3_18 link "Codify" focusable url="javascript:void(0)"
+    uid=3_19 StaticText "Codify"

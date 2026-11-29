@@ -1,0 +1,116 @@
+{
+  "date": "2026-11-29",
+  "environment": {
+    "remoteUrl": "http://192.168.189.131:8090/",
+    "localUrl": "http://localhost:5888/",
+    "remoteHttpStatus": 200,
+    "containers": {
+      "codify-app": "Up",
+      "codify-mysql": "Up",
+      "codify-nginx": "Up",
+      "codify-sandbox-manager": "Up"
+    },
+    "redeployed": false,
+    "productionDataModified": false
+  },
+  "tests": {
+    "backendFull": {
+      "classes": 98,
+      "run": 551,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 1,
+      "result": "passed"
+    },
+    "backendTargeted": {
+      "run": 88,
+      "failures": 0,
+      "errors": 0,
+      "result": "passed"
+    },
+    "jacocoGate": "passed",
+    "frontendBuild": {
+      "viteVersion": "8.1.5",
+      "modulesTransformed": 8882,
+      "result": "passed",
+      "artifact": "frontend/apps/web-naive/dist.zip"
+    },
+    "frontendTypecheck": {
+      "result": "failed",
+      "reason": "existing type errors remain; newly introduced practice workflow type errors were removed"
+    }
+  },
+  "pageValidationMode": "AX structural snapshot without screenshot",
+  "functionalStatus": "blocked_by_expired_login_and_unavailable_browser_view",
+  "commonErrors": [
+    {
+      "type": "network",
+      "method": "POST",
+      "url": "http://192.168.189.131:8090/api/v1/auth/refresh",
+      "status": 401
+    },
+    {
+      "type": "console",
+      "text": "Failed to load resource: the server responded with a status of 401 ()"
+    },
+    {
+      "type": "console",
+      "text": "Error: 未登录或登录已过期"
+    },
+    {
+      "type": "console",
+      "text": "Object",
+      "source": "arms-rum-browser.js",
+      "attribution": "insufficient evidence to attribute to current changes"
+    }
+  ],
+  "pages": [
+    { "name": "我的课程", "route": "/courses", "titleReadable": true, "structureReadable": true, "snapshot": "ax-snapshots/01-courses.txt" },
+    { "name": "课程管理", "route": "/courses/manage", "titleReadable": true, "structureReadable": true, "snapshot": "ax-snapshots/02-courses-manage.txt" },
+    { "name": "章节管理", "route": "/chapters", "titleReadable": true, "structureReadable": true, "snapshot": "ax-snapshots/03-chapters.txt" },
+    { "name": "上机练习", "route": "/my-exam", "titleReadable": true, "structureReadable": true, "snapshot": "ax-snapshots/04-my-exam.txt" },
+    { "name": "数据分析", "route": "/dashboard/analytics", "titleReadable": true, "structureReadable": true, "snapshot": "ax-snapshots/05-dashboard-analytics.txt" },
+    { "name": "工作台", "route": "/dashboard/workspace", "titleReadable": true, "structureReadable": true, "snapshot": "ax-snapshots/06-dashboard-workspace.txt" },
+    { "name": "求助工单", "route": "/help-requests", "titleReadable": true, "structureReadable": true, "snapshot": "ax-snapshots/07-help-requests.txt" },
+    { "name": "上机题目管理", "route": "/exam/questions", "titleReadable": true, "structureReadable": true, "snapshot": "ax-snapshots/08-exam-questions.txt" },
+    { "name": "上机考试", "route": "/exam/list", "titleReadable": true, "structureReadable": true, "snapshot": "ax-snapshots/09-exam-list.txt" },
+    { "name": "练习记录", "route": "/exam/records", "titleReadable": true, "structureReadable": true, "snapshot": "ax-snapshots/10-exam-records.txt" },
+    { "name": "上机任务统计", "route": "/exam/statistics", "titleReadable": true, "structureReadable": true, "snapshot": "ax-snapshots/11-exam-statistics.txt" },
+    { "name": "用户管理", "route": "/system/user", "titleReadable": true, "structureReadable": true, "snapshot": "ax-snapshots/12-system-user.txt" },
+    { "name": "角色管理", "route": "/system/role", "titleReadable": true, "structureReadable": true, "snapshot": "ax-snapshots/13-system-role.txt" },
+    { "name": "权限管理", "route": "/system/permission", "titleReadable": true, "structureReadable": true, "snapshot": "ax-snapshots/14-system-permission.txt" },
+    { "name": "组织管理", "route": "/system/organization", "titleReadable": true, "structureReadable": true, "snapshot": "ax-snapshots/15-system-organization.txt" },
+    { "name": "水印管理", "route": "/system/watermark", "titleReadable": true, "structureReadable": true, "snapshot": "ax-snapshots/16-system-watermark.txt" },
+    { "name": "代码生成", "route": "/system/code-gen", "titleReadable": true, "structureReadable": true, "snapshot": "ax-snapshots/17-system-code-gen.txt" },
+    { "name": "菜单管理", "route": "/system/menu", "titleReadable": true, "structureReadable": true, "snapshot": "ax-snapshots/18-system-menu.txt" },
+    { "name": "操作日志", "route": "/system/operation-log", "titleReadable": true, "structureReadable": true, "snapshot": "ax-snapshots/19-system-operation-log.txt" },
+    { "name": "平台监控", "route": "/admin/metrics", "titleReadable": true, "structureReadable": true, "snapshot": "ax-snapshots/20-admin-metrics.txt" }
+  ],
+  "localLogin": {
+    "url": "http://localhost:5888/auth/login",
+    "titleReadable": true,
+    "structureReadable": true,
+    "loginCompleted": false,
+    "snapshot": "ax-snapshots/00-local-login.txt"
+  },
+  "screenshots": {
+    "count": 0,
+    "generated": false,
+    "error": "NATIVE_BROWSER_VIEWPORT_UNAVAILABLE",
+    "details": "The selected Browser tab did not become visible. Open this conversation's Browser and retry activation.",
+    "noteFile": "screenshots/README.txt"
+  },
+  "unregisteredRoutesOn131": [
+    "/cards",
+    "/cards/study",
+    "/cards/knowledge-points",
+    "/dashboard/teacher-stats",
+    "/system/ai-config",
+    "/rank",
+    "/exam/manage",
+    "/exam/files",
+    "/hosts",
+    "/hosts/quick-command",
+    "/terminal-manage"
+  ]
+}

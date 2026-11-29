@@ -1,7 +1,7 @@
 -- ============================================================
--- ShellForge V10 章节 + 学习时长 + 进度解锁 迁移（幂等，可重复执行）
+-- Codify V10 章节 + 学习时长 + 进度解锁 迁移（幂等，可重复执行）
 -- 对应需求：卡片章节字段 / 学习时长(>=15s) / 按章节顺序解锁 / 进度展示
--- 执行方式：mysql -u root -p shellforge < SQL/10_chapter_learning.sql
+-- 执行方式：mysql -u root -p codify < SQL/10_chapter_learning.sql
 -- 前置条件：V9 结构已存在（learning_card / sys_menu / permission / role 等）
 -- 幂等保证：列存在性检测 + CREATE TABLE IF NOT EXISTS + INSERT IGNORE
 -- ============================================================

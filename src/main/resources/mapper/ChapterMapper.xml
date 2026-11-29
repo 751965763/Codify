@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.github.kevin.codify.mapper.ChapterMapper">
+
+    <!-- 先按启用章节聚合启用卡片，空章节通过 LEFT JOIN 保留。 -->
+    <sql id="chapterTotals">
+        SELECT ch.id AS chapter_id,
+               ch.name AS chapter_name,
+               ch.sort AS sort,
+               COUNT(DISTINCT lc.id) AS total_cards,
+               COUNT(DISTINCT lr.card_id) AS done_cards
+        FROM chapter ch
+        LEFT JOIN learning_card lc
+            ON lc.chapter_id = ch.id AND lc.status = 1
+        LEFT JOIN learning_record lr
+            ON lr.card_id = lc.id
+            AND lr.user_id = #{userId}
+            AND lr.status = 'DONE'
+        WHERE ch.status = 1
+        GROUP BY ch.id, ch.name, ch.sort
+    </sql>
+
+    <!-- 首章恒解锁；后续章节仅在前一章有卡片且全部 DONE 时解锁。 -->
+    <sql id="chapterProgressRows">
+        SELECT chapter_id,
+               chapter_name,
+               sort,
+               total_cards,
+               done_cards,
+               CASE
+                   WHEN ROW_NUMBER() OVER (ORDER BY sort, chapter_id) = 1 THEN 1
+                   WHEN LAG(
+                       CASE WHEN total_cards > 0 AND total_cards = done_cards THEN 1 ELSE 0 END
+                   ) OVER (ORDER BY sort, chapter_id) = 1 THEN 1
+                   ELSE 0
+               END AS unlocked
+        FROM (
+            <include refid="chapterTotals"/>
+        ) chapter_totals
+    </sql>
+
+    <select id="selectChapterProgress"
+            resultType="io.github.kevin.codify.mapper.projection.ChapterProgressProjection$ChapterProgressRow">
+        SELECT chapter_id AS chapterId,
+               chapter_name AS chapterName,
+               sort,
+               total_cards AS totalCards,
+               done_cards AS doneCards,
+               unlocked
+        FROM (
+            <include refid="chapterProgressRows"/>
+        ) chapter_progress
+        ORDER BY sort, chapter_id
+    </select>
+
+    <!-- 全局卡片口径仍覆盖全部启用卡片，不因卡片未归属或章节停用而漏计。 -->
+    <select id="selectGlobalProgress"
+            resultType="io.github.kevin.codify.mapper.projection.ChapterProgressProjection$GlobalProgressRow">
+        SELECT cards.totalCards,
+               cards.doneCards,
+               COUNT(chapters.chapterId) AS totalChapters,
+               COALESCE(SUM(chapters.unlocked), 0) AS unlockedChapters
+        FROM (
+            SELECT COUNT(DISTINCT lc.id) AS totalCards,
+                   COUNT(DISTINCT lr.card_id) AS doneCards
+            FROM learning_card lc
+            LEFT JOIN learning_record lr
+                ON lr.card_id = lc.id
+                AND lr.user_id = #{userId}
+                AND lr.status = 'DONE'
+            WHERE lc.status = 1
+        ) cards
+        LEFT JOIN (
+            <include refid="chapterProgressRows"/>
+        ) chapters ON 1 = 1
+        GROUP BY cards.totalCards, cards.doneCards
+    </select>
+</mapper>

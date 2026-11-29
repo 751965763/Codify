@@ -13,7 +13,7 @@ import type {
   KnowledgePointCreateRequest,
   KnowledgePointDTO,
 } from '#/api/system/knowledge-point';
-import { EditIcon, DeleteIcon, SearchIcon } from '../../shellforge/icons';
+import { EditIcon, DeleteIcon, SearchIcon } from '../../codify/icons';
 
 const message = useMessage();
 const dialog = useDialog();

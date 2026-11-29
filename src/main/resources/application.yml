@@ -3,7 +3,7 @@ server:
 
 spring:
   application:
-    name: shellforge
+    name: codify
   # multipart 上传上限：Spring Boot 默认 max-file-size=1MB，题目图片 >1MB 会在
   # 进入 Controller 前抛 MaxUploadSizeExceededException；10MB 与 UploadController
   # 内的文件大小检查对齐，15MB 留出整个请求（含表单字段）的余量（nginx 侧 client_max_body_size 同步为 15m）
@@ -23,9 +23,9 @@ spring:
       # 会自动拉起容器并因连接失败导致应用崩溃。仅关闭该集成，不改动依赖与业务代码。
       enabled: false
   datasource:
-    url: jdbc:mysql://${SHELLFORGE_DB_HOST:localhost}:${SHELLFORGE_DB_PORT:3306}/${SHELLFORGE_DB_NAME:shellforge}?useUnicode=true&characterEncoding=UTF-8&serverTimezone=UTC&useSSL=false&allowPublicKeyRetrieval=true
-    username: ${SHELLFORGE_DB_USER:root}
-    password: ${SHELLFORGE_DB_PASSWORD:}
+    url: jdbc:mysql://${CODIFY_DB_HOST:localhost}:${CODIFY_DB_PORT:3306}/${CODIFY_DB_NAME:codify}?useUnicode=true&characterEncoding=UTF-8&serverTimezone=UTC&useSSL=false&allowPublicKeyRetrieval=true
+    username: ${CODIFY_DB_USER:root}
+    password: ${CODIFY_DB_PASSWORD:}
     driver-class-name: com.mysql.cj.jdbc.Driver
 
 mybatis-plus:
@@ -36,20 +36,28 @@ mybatis-plus:
   configuration:
     map-underscore-to-camel-case: true
 
-shellforge:
+codify:
   codegen:
     output:
       # 生成物写盘基址（相对/绝对路径均可）；默认项目根，单测可覆盖为临时目录
       base-dir: .
   security:
-    # AES-256-GCM 密钥，Base64 编码的 32 字节。可通过环境变量 SHELLFORGE_SECURITY_AES_KEY 覆盖。
-    aes-key: ${SHELLFORGE_SECURITY_AES_KEY:GITPadhjsotJDYZHA21h2Bz11Y9DMcJYNybwkGJAJhI=}
+    # AES-256-GCM 密钥，Base64 编码的 32 字节；旧密文迁移期可额外注入旧密钥
+    aes-key: ${CODIFY_SECURITY_AES_KEY}
+    legacy-aes-key: ${CODIFY_SECURITY_LEGACY_AES_KEY:}
   ssh:
-    # 默认关闭严格主机密钥校验（可做配置项）
-    strict-host-key-checking: no
+    # SSH、ad-hoc SSH 与 SFTP 统一使用数据库主机密钥仓库；默认拒绝未知/变化密钥。
+    # 即使兼容配置为 no/ask，仓库 add/remove 仍被禁用，不会自动信任或写入。
+    strict-host-key-checking: ${CODIFY_SSH_STRICT_HOST_KEY_CHECKING:yes}
   data-init:
     # 启动数据初始化开关：false 时整体跳过 DataInitializer 种子（仍保留用户表非空判断的幂等逻辑）
-    enabled: ${SHELLFORGE_DATA_INIT:true}
+    enabled: ${CODIFY_DATA_INIT:true}
+    # 仅空用户表首次启动时生效；不提供密码则不创建管理员，绝不使用内置默认密码
+    admin-password: ${CODIFY_INITIAL_ADMIN_PASSWORD:}
+    # 演示账号、课程和作业默认关闭；启用时必须另外提供两个初始密码
+    demo-enabled: ${CODIFY_DEMO_ENABLED:false}
+    teacher-password: ${CODIFY_DEMO_TEACHER_PASSWORD:}
+    student-password: ${CODIFY_DEMO_STUDENT_PASSWORD:}
   # V15 远程文件管理（SFTP）：写操作仅允许在 writable-roots 下进行，浏览不受限
   file-manager:
     connect-timeout: 10000
@@ -61,15 +69,100 @@ shellforge:
     writable-roots:
       - /home
       - /tmp
-      - /opt/shellforge
+      - /opt/codify
+  # ===== 认证令牌策略（Sprint 1，FR-01-02）=====
+  auth:
+    # 刷新令牌有效期（小时），默认 7 天
+    refresh-token-hours: 168
+  # ===== Sprint 2：工作区与预览沙箱（FR-02）=====
+  workspace:
+    # 工作区根目录：容器内由 CODIFY_WORKSPACE_DIR 指向 /srv/workspaces，
+    # 本地开发默认落在项目 data/ 目录（git 忽略）
+    base-dir: ${CODIFY_WORKSPACE_DIR:./data/workspaces}
+    # NFR-06 资源配额：默认每用户目录 2GB（超限写入被拒绝）
+    quota-bytes: 2147483648
+    # 单文件 5MB（NFR-06），与编辑器自动保存场景匹配
+    max-file-bytes: 5242880
+  preview:
+    # 预览地址模板：{namespace} 占位符。
+    #   compose/prod: http://{namespace}.preview.localhost:8090
+    #   本地 dev（后端直连）: http://localhost:8080/preview/{namespace}/
+    # 不同 origin 是预览隔离（AC-08）的前提，两者均为独立源
+    url-template: ${CODIFY_PREVIEW_URL_TEMPLATE:http://localhost:8080/preview/{namespace}/}
+    # 提交版本只读页面复现（Sprint 4 AC-04）：{snapshotId} + {token}(HMAC 签名，含有效期)。
+    #   compose/prod: 独立子域 s{snapshotId}.preview.<域名>，由 nginx 反代到后端
+    #   本地 dev: 后端直发（端口独立=独立源）
+    snapshot-url-template: ${CODIFY_PREVIEW_SNAPSHOT_URL_TEMPLATE:http://localhost:8080/api/v1/preview/snapshot/{snapshotId}/{token}}
+    # 求助掩码归档复现（Sprint 5 FR-06-11）：h{helpId} 子域 / dev 直发
+    help-url-template: ${CODIFY_PREVIEW_HELP_URL_TEMPLATE:http://localhost:8080/api/v1/preview/help/{helpId}/{token}/}
+  publish:
+    # 发布产物根目录：app 按 userId 写入，nginx 把同一卷挂到 /var/www/html/pub 并只读托管
+    base-dir: ${CODIFY_PUBLISH_DIR:./data/published}
+    # 发布访问地址模板，{userId} 为用户 ID，经 nginx /publish/{userId}/ 路径对外访问
+    #   compose/prod: http://{host}:8090/publish/{userId}/
+    #   本地 dev: http://localhost:8080/publish/{userId}/
+    url-template: ${CODIFY_PUBLISH_URL_TEMPLATE:http://localhost:8080/publish/{userId}/}
+  # ===== 容器化 IDE（code-server 池化）=====
+  # 课程级开关：edu_course.ide_mode = CODE_SERVER 时工作台加载 code-server；
+  # 关闭总开关（enabled=false）时所有课程回退 Monaco 编辑器。
+  ide:
+    enabled: ${CODIFY_IDE_ENABLED:true}
+    # code-server 子域地址模板：{namespace} 命名空间，{token} 短期签名令牌
+    # 令牌放在子域标签中，静态资源/WebSocket 请求天然携带，不受第三方 Cookie 限制
+    url-template: ${CODIFY_IDE_URL_TEMPLATE:http://{namespace}.t{token}.code.localhost:8090}
+    # 沙箱管理服务（仅 compose 内网，不映射宿主端口）
+    manager-url: ${CODIFY_IDE_MANAGER_URL:http://sandbox-manager:8091}
+    manager-token: ${CODIFY_SANDBOX_TOKEN}
+    # nginx auth_request 校验的 HMAC 密钥
+    auth-secret: ${CODIFY_IDE_AUTH_SECRET}
+    # 访问令牌有效期（秒）：8 小时覆盖一次实验课
+    token-ttl-seconds: ${CODIFY_IDE_TOKEN_TTL:28800}
+    # 工作台心跳间隔（秒）
+    heartbeat-seconds: ${CODIFY_IDE_HEARTBEAT:300}
+  share:
+    # 分享短链地址模板（FR-06-07：/s/ 加短码）
+    url-template: ${CODIFY_SHARE_URL_TEMPLATE:http://localhost:8090/#/s/{code}}
+    # 默认有效期小时（FR-06-08，管理后台 sys_config 可覆盖）
+    default-expiry-hours: 168
+  git:
+    # 课程仓库根目录（每课程一个 bare 仓库：course-{id}.git；提交推送 FR-05-02）
+    base-dir: ${CODIFY_GIT_DIR:./data/git}
+  snapshot:
+    # 自动快照间隔秒（FR-04-01：服务端每 30 秒增量快照）
+    auto-interval-seconds: 30
+    # 参与自动快照的活跃窗口：last_active_at 在窗口内才扫描
+    active-window-minutes: 5
+    # 保留策略（FR-04-06）：单工作区保留最近 N 份 AUTO/GUARD 快照元数据；MANUAL/SUBMIT 全保留
+    auto-retain-count: 200
+    # 归档限制（FR-04-07）：单包 ≤20MB 且 ≤500 文件，超限按忽略规则裁剪并提示
+    archive-max-bytes: 20971520
+    archive-max-files: 500
+  storage:
+    minio:
+      endpoint: ${CODIFY_MINIO_ENDPOINT:http://localhost:9000}
+      access-key: ${CODIFY_MINIO_USER}
+      secret-key: ${CODIFY_MINIO_PASSWORD}
+      bucket: ${CODIFY_MINIO_BUCKET:codify-snapshots}
+      # MinIO 不可达时的归档回退目录（NFR-11：存储与业务解耦）
+      fallback-dir: ${CODIFY_ARCHIVE_DIR:./data/archives}
 
 sa-token:
   token-name: Authorization
   token-prefix: Bearer
   token-style: jwt
-  jwt-secret: ${SHELLFORGE_SA_JWT_SECRET:pleaseReplaceWithAStrongSecretAtLeast32Chars!!}
-  timeout: 86400
+  jwt-secret: ${CODIFY_SA_JWT_SECRET}
+  # FR-01-02：访问令牌有效期不超过 30 分钟；刷新走 HttpOnly Cookie 轮换
+  timeout: 1800
   active-timeout: -1
   is-concurrent: true
   is-share: false
   auth-url: /api/auth/login
+
+springdoc:
+  api-docs:
+    enabled: true
+    path: /v3/api-docs
+  swagger-ui:
+    enabled: true
+    path: /swagger-ui.html
+    tags-sorter: alpha

@@ -11,7 +11,7 @@ import type {
   ConnectionRequest,
   TerminalConnection,
   TerminalState,
-} from '#/api/shellforge/ws';
+} from '#/api/codify/ws';
 import { extractTerminalTranscript } from '#/utils/terminal-command';
 
 /** 终端标签模式：host=基于已有主机记录；adhoc=手动内联凭据连接 */
@@ -52,7 +52,7 @@ function nextKey(): string {
  * 由 {@code TerminalPane} 组件负责生命周期（onMounted 建连、onBeforeUnmount 关闭）。
  */
 export const useTerminalManagerStore = defineStore(
-  'shellforge-terminal-manager',
+  'codify-terminal-manager',
   () => {
     /** 所有终端标签页 */
     const tabs = ref<TerminalTab[]>([]);

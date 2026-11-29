@@ -1,0 +1,254 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.github.kevin.codify.mapper.ExamQuestionMapper">
+
+    <resultMap id="questionResult"
+            type="io.github.kevin.codify.mapper.projection.ExamQuestionProjection$QuestionRow">
+        <id property="id" column="id"/>
+        <result property="title" column="title"/>
+        <result property="name" column="name"/>
+        <result property="referenceAnswer" column="reference_answer"/>
+        <result property="questionType" column="question_type"/>
+        <result property="objectiveContent" column="objective_content"/>
+        <result property="difficulty" column="difficulty"/>
+        <result property="score" column="score"/>
+        <result property="suggestedDuration" column="suggested_duration"/>
+        <result property="isOnline" column="is_online"/>
+        <result property="visibleScope" column="visible_scope"/>
+        <result property="recommendedGroupId" column="recommended_group_id"/>
+        <result property="chapterId" column="chapter_id"/>
+        <result property="chapterName" column="chapter_name"/>
+        <result property="createdBy" column="created_by"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="updatedAt" column="updated_at"/>
+        <result property="visible" column="visible"/>
+    </resultMap>
+
+    <resultMap id="chapterQuestionResult"
+            type="io.github.kevin.codify.mapper.projection.ExamQuestionProjection$ChapterRow">
+        <id property="groupKey" column="group_key"/>
+        <result property="chapterId" column="chapter_id"/>
+        <result property="chapterName" column="chapter_name"/>
+        <result property="sort" column="sort"/>
+        <result property="totalQuestions" column="total_questions"/>
+        <result property="completedQuestions" column="completed_questions"/>
+        <result property="unlocked" column="unlocked"/>
+        <collection property="questions"
+                ofType="io.github.kevin.codify.mapper.projection.ExamQuestionProjection$QuestionRow"
+                column="question_id">
+            <id property="id" column="question_id"/>
+            <result property="title" column="title"/>
+            <result property="name" column="name"/>
+            <result property="referenceAnswer" column="reference_answer"/>
+            <result property="questionType" column="question_type"/>
+            <result property="objectiveContent" column="objective_content"/>
+            <result property="difficulty" column="difficulty"/>
+            <result property="score" column="score"/>
+            <result property="suggestedDuration" column="suggested_duration"/>
+            <result property="isOnline" column="is_online"/>
+            <result property="visibleScope" column="visible_scope"/>
+            <result property="recommendedGroupId" column="recommended_group_id"/>
+            <result property="chapterId" column="chapter_id"/>
+            <result property="chapterName" column="question_chapter_name"/>
+            <result property="createdBy" column="created_by"/>
+            <result property="createdAt" column="created_at"/>
+            <result property="updatedAt" column="updated_at"/>
+        </collection>
+    </resultMap>
+
+    <!-- null 兼容历史 PUBLIC 数据；未知 scope 不命中，组织无 ID 时 EXISTS 不成立。 -->
+    <sql id="visibleQuestionCondition">
+        (q.visible_scope IS NULL OR q.visible_scope = 'PUBLIC'
+         OR (q.visible_scope = 'PRIVATE' AND q.created_by = #{userId})
+         OR (q.visible_scope = 'ORGANIZATION' AND EXISTS (
+             SELECT 1 FROM exam_question_org eqo
+             WHERE eqo.exam_question_id = q.id AND eqo.org_id = #{orgId}
+         )))
+    </sql>
+
+    <sql id="visibleChapterQuestionCondition">
+        (vq.visible_scope IS NULL OR vq.visible_scope = 'PUBLIC'
+         OR (vq.visible_scope = 'PRIVATE' AND vq.created_by = #{userId})
+         OR (vq.visible_scope = 'ORGANIZATION' AND EXISTS (
+             SELECT 1 FROM exam_question_org eqo
+             WHERE eqo.exam_question_id = vq.id AND eqo.org_id = #{orgId}
+         )))
+    </sql>
+
+    <select id="selectQuestionPage" resultMap="questionResult">
+        SELECT q.id, q.title, q.name, q.reference_answer, q.question_type,
+               q.objective_content, q.difficulty, q.score, q.suggested_duration,
+               q.is_online, q.visible_scope, q.recommended_group_id, q.chapter_id,
+               ch.name AS chapter_name, q.created_by, q.created_at, q.updated_at
+        FROM exam_question q
+        LEFT JOIN chapter ch ON ch.id = q.chapter_id
+        <where>
+            <if test="keyword != null and keyword.trim() != ''">
+                AND q.title LIKE CONCAT('%', #{keyword}, '%')
+            </if>
+            <if test="difficulty != null and difficulty.trim() != ''">
+                AND q.difficulty = #{difficulty}
+            </if>
+            <if test="isOnline != null">
+                AND q.is_online = #{isOnline}
+            </if>
+            <if test="chapterId != null">
+                AND q.chapter_id = #{chapterId}
+            </if>
+            <if test="questionType != null and questionType.trim() != ''">
+                AND q.question_type = #{questionType}
+            </if>
+        </where>
+        ORDER BY q.id DESC
+    </select>
+
+    <select id="selectOnlineQuestions" resultMap="questionResult">
+        SELECT q.id, q.title, q.name, q.reference_answer, q.question_type,
+               q.objective_content, q.difficulty, q.score, q.suggested_duration,
+               q.is_online, q.visible_scope, q.recommended_group_id, q.chapter_id,
+               ch.name AS chapter_name, q.created_by, q.created_at, q.updated_at
+        FROM exam_question q
+        LEFT JOIN chapter ch ON ch.id = q.chapter_id
+        WHERE q.is_online = 1
+          AND <include refid="visibleQuestionCondition"/>
+        ORDER BY q.id DESC
+    </select>
+
+    <!-- 计数在 SQL 完成；LAG 保持“仅前一章完成才解锁”的原有口径。 -->
+    <sql id="chapterQuestionTotals">
+        SELECT ch.id AS chapter_id, ch.name AS chapter_name, ch.sort,
+               COUNT(DISTINCT vq.id) AS total_questions,
+               COUNT(DISTINCT CASE
+                   WHEN er.status IN ('SUBMITTED', 'GRADED') THEN er.question_id
+               END) AS completed_questions
+        FROM chapter ch
+        LEFT JOIN exam_question vq
+            ON vq.chapter_id = ch.id AND vq.is_online = 1
+            AND <include refid="visibleChapterQuestionCondition"/>
+        LEFT JOIN exam_record er
+            ON er.question_id = vq.id AND er.user_id = #{userId}
+            AND er.status IN ('SUBMITTED', 'GRADED')
+        WHERE ch.status = 1
+        GROUP BY ch.id, ch.name, ch.sort
+        HAVING COUNT(DISTINCT vq.id) > 0
+    </sql>
+
+    <sql id="chapterQuestionProgress">
+        SELECT chapter_id, chapter_name, sort, total_questions, completed_questions,
+               CASE
+                   WHEN ROW_NUMBER() OVER (ORDER BY sort, chapter_id) = 1 THEN 1
+                   WHEN LAG(CASE
+                       WHEN total_questions > 0 AND total_questions = completed_questions
+                       THEN 1 ELSE 0 END
+                   ) OVER (ORDER BY sort, chapter_id) = 1 THEN 1
+                   ELSE 0
+               END AS unlocked
+        FROM (
+            <include refid="chapterQuestionTotals"/>
+        ) totals
+    </sql>
+
+    <!-- 未分类题组统计：先聚合出总数/完成数，避免窗口 DISTINCT 与 only_full_group_by 冲突 -->
+    <sql id="unclassifiedQuestionTotals">
+        SELECT COUNT(DISTINCT uq.id) AS total_questions,
+               COUNT(DISTINCT CASE
+                   WHEN er.status IN ('SUBMITTED', 'GRADED') THEN er.question_id
+               END) AS completed_questions
+        FROM exam_question uq
+        LEFT JOIN exam_record er
+            ON er.question_id = uq.id AND er.user_id = #{userId}
+            AND er.status IN ('SUBMITTED', 'GRADED')
+        WHERE uq.is_online = 1
+          AND (uq.visible_scope IS NULL OR uq.visible_scope = 'PUBLIC'
+               OR (uq.visible_scope = 'PRIVATE' AND uq.created_by = #{userId})
+               OR (uq.visible_scope = 'ORGANIZATION' AND EXISTS (
+                   SELECT 1 FROM exam_question_org eqo
+                   WHERE eqo.exam_question_id = uq.id AND eqo.org_id = #{orgId}
+               )))
+          AND (uq.chapter_id IS NULL OR NOT EXISTS (
+              SELECT 1 FROM chapter active_ch
+              WHERE active_ch.id = uq.chapter_id AND active_ch.status = 1
+          ))
+    </sql>
+
+    <!-- 未分类题明细匹配条件（外层别名 q） -->
+    <sql id="unclassifiedQuestionMatch">
+        q.is_online = 1
+        AND <include refid="visibleQuestionCondition"/>
+        AND (q.chapter_id IS NULL OR NOT EXISTS (
+            SELECT 1 FROM chapter active_ch
+            WHERE active_ch.id = q.chapter_id AND active_ch.status = 1
+        ))
+    </sql>
+
+    <!-- 嵌套结果映射按 group_key 组装已分组行；未分类条件和不分类计数均在 SQL 完成。 -->
+    <select id="selectOnlineChapterQuestions" resultMap="chapterQuestionResult">
+        SELECT CONCAT('chapter:', grouped.chapter_id) AS group_key,
+               grouped.chapter_id, grouped.chapter_name, grouped.sort,
+               grouped.total_questions, grouped.completed_questions, grouped.unlocked,
+               q.id AS question_id, q.title, q.name, q.reference_answer, q.question_type,
+               q.objective_content, q.difficulty, q.score, q.suggested_duration,
+               q.is_online, q.visible_scope, q.recommended_group_id, q.chapter_id,
+               dch.name AS question_chapter_name, q.created_by, q.created_at, q.updated_at
+        FROM (
+            <include refid="chapterQuestionProgress"/>
+        ) grouped
+        LEFT JOIN exam_question q
+            ON q.chapter_id = grouped.chapter_id AND q.is_online = 1
+            AND <include refid="visibleQuestionCondition"/>
+        LEFT JOIN chapter dch ON dch.id = q.chapter_id
+        UNION ALL
+        SELECT 'unclassified' AS group_key, NULL AS chapter_id, '未分类' AS chapter_name,
+               2147483647 AS sort,
+               unc.total_questions, unc.completed_questions,
+               1 AS unlocked,
+               q.id AS question_id, q.title, q.name, q.reference_answer, q.question_type,
+               q.objective_content, q.difficulty, q.score, q.suggested_duration,
+               q.is_online, q.visible_scope, q.recommended_group_id, q.chapter_id,
+               dch.name AS question_chapter_name, q.created_by, q.created_at, q.updated_at
+        FROM (
+            <include refid="unclassifiedQuestionTotals"/>
+        ) unc
+        LEFT JOIN exam_question q
+            ON <include refid="unclassifiedQuestionMatch"/>
+        LEFT JOIN chapter dch ON dch.id = q.chapter_id
+        ORDER BY 4, 2, 8 DESC
+    </select>
+
+    <select id="selectQuestionRowsByIds" resultMap="questionResult">
+        SELECT q.id, q.title, q.name, q.reference_answer, q.question_type,
+               q.objective_content, q.difficulty, q.score, q.suggested_duration,
+               q.is_online, q.visible_scope, q.recommended_group_id, q.chapter_id,
+               ch.name AS chapter_name, q.created_by, q.created_at, q.updated_at
+        FROM exam_question q
+        LEFT JOIN chapter ch ON ch.id = q.chapter_id
+        WHERE q.id IN
+        <foreach collection="questionIds" item="questionId" open="(" separator="," close=")">
+            #{questionId}
+        </foreach>
+        ORDER BY q.id DESC
+    </select>
+
+    <select id="selectPracticeQuestion" resultMap="questionResult">
+        SELECT q.id, q.title, q.name, q.reference_answer, q.question_type,
+               q.objective_content, q.difficulty, q.score, q.suggested_duration,
+               q.is_online, q.visible_scope, q.recommended_group_id, q.chapter_id,
+               ch.name AS chapter_name, q.created_by, q.created_at, q.updated_at,
+               CASE WHEN q.is_online = 1 AND <include refid="visibleQuestionCondition"/>
+                    THEN 1 ELSE 0 END AS visible
+        FROM exam_question q
+        LEFT JOIN chapter ch ON ch.id = q.chapter_id
+        WHERE q.id = #{id}
+    </select>
+
+    <select id="selectOrgsByQuestionIds"
+            resultType="io.github.kevin.codify.mapper.projection.ExamQuestionProjection$OrgRow">
+        SELECT exam_question_id AS questionId, org_id AS orgId
+        FROM exam_question_org
+        WHERE exam_question_id IN
+        <foreach collection="questionIds" item="questionId" open="(" separator="," close=")">
+            #{questionId}
+        </foreach>
+        ORDER BY exam_question_id, org_id
+    </select>
+</mapper>

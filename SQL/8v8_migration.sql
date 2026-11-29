@@ -1,8 +1,8 @@
 -- ============================================================
--- ShellForge V8 数据迁移脚本（幂等，支持重复执行）
+-- Codify V8 数据迁移脚本（幂等，支持重复执行）
 -- 说明：将 permission 表中 MODULE/MENU 层级迁移到独立 sys_menu 表，
 --       permission 表简化为仅 BUTTON 类型 + menu_id 关联。
--- 执行方式：mysql -u root -p shellforge < SQL/8v8_migration.sql
+-- 执行方式：mysql -u root -p codify < SQL/8v8_migration.sql
 -- 前置条件：V7 结构已存在（permission 表含 MODULE/MENU/BUTTON 数据）
 -- 幂等保证：CREATE TABLE IF NOT EXISTS + INSERT IGNORE +
 --           ON DUPLICATE KEY UPDATE + 条件判断列是否存在

@@ -1,18 +1,19 @@
-package [( ${names.packageName} )];
-import java.time.LocalDateTime;
-import java.time.LocalDate;
-import java.time.LocalTime;
-<th:block th:if="${not #lists.isEmpty(cols.?[nullable == false])}">import jakarta.validation.constraints.NotBlank;
+<#assign hasRequired = false><#list cols as col><#if col.nullable == false><#assign hasRequired = true></#if></#list>package ${names.rootPackage}.web.dto.req;
+
+<#if hasRequired>import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
-</th:block>import lombok.Getter;
+</#if>import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import lombok.Getter;
 import lombok.Setter;
 
 @Getter
 @Setter
-public class [( ${names.pascalName} )]CreateRequest {
-<th:block th:each="col : ${cols}">
-<th:block th:if="${not col.nullable and col.javaType == 'String'}">    @NotBlank
-</th:block><th:block th:if="${not col.nullable and col.javaType != 'String'}">    @NotNull
-</th:block>    private <th:block th:utext="${col.javaType}"/> <th:block th:utext="${col.javaName}"/>;
-</th:block>
-}
+public class ${names.pascalName}CreateRequest {
+<#list cols as col>
+<#if col.nullable == false && col.javaType == "String">    @NotBlank
+<#elseif col.nullable == false>    @NotNull
+</#if>    private ${col.javaType} ${col.javaName};
+</#list>}

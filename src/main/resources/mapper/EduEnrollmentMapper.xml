@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.github.kevin.codify.mapper.EduEnrollmentMapper">
+
+    <select id="selectEnrollmentRows" resultType="io.github.kevin.codify.mapper.projection.CourseProjection$EnrollmentRow">
+        SELECT e.id, e.user_id AS userId, u.username, u.nickname,
+               e.class_id AS classId, cl.name AS className, e.enrolled_at AS enrolledAt
+        FROM edu_enrollment e
+        LEFT JOIN `user` u ON u.id = e.user_id
+        LEFT JOIN edu_class cl ON cl.id = e.class_id
+        WHERE e.course_id = #{courseId}
+        ORDER BY e.id
+    </select>
+
+    <select id="selectImportUsers" resultType="io.github.kevin.codify.mapper.projection.CourseProjection$ImportUserRow">
+        SELECT requested.username AS requestedUsername, u.id, u.username,
+               EXISTS (
+                   SELECT 1 FROM edu_enrollment e
+                   WHERE e.course_id = #{courseId} AND e.user_id = u.id
+               ) AS alreadyEnrolled
+        FROM (
+            <foreach collection="usernames" item="username" separator=" UNION ALL ">
+                SELECT #{username} AS username
+            </foreach>
+        ) requested
+        LEFT JOIN `user` u ON u.username = requested.username
+    </select>
+
+    <select id="selectUserIdsByOrgs" resultType="java.lang.Long">
+        SELECT DISTINCT id FROM `user`
+        WHERE status = 1
+        <if test="orgIds != null and orgIds.size() > 0">
+          AND org_id IN
+          <foreach collection="orgIds" item="orgId" open="(" separator="," close=")">
+            #{orgId}
+          </foreach>
+        </if>
+        <if test="orgIds == null or orgIds.size() == 0">
+          AND 1 = 0
+        </if>
+    </select>
+
+    <insert id="insertIgnoreEnrollments">
+        INSERT IGNORE INTO edu_enrollment (course_id, class_id, user_id, enrolled_at)
+        <foreach collection="userIds" item="uid" separator=" UNION ALL ">
+            SELECT #{courseId}, NULL, #{uid}, NOW()
+        </foreach>
+    </insert>
+
+    <delete id="deleteEnrollmentsByCourseAndUsers">
+        DELETE FROM edu_enrollment
+        WHERE course_id = #{courseId}
+        <if test="userIds != null and userIds.size() > 0">
+          AND user_id IN
+          <foreach collection="userIds" item="uid" open="(" separator="," close=")">
+            #{uid}
+          </foreach>
+        </if>
+        <if test="userIds == null or userIds.size() == 0">
+          AND 1 = 0
+        </if>
+    </delete>
+</mapper>

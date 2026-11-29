@@ -1,14 +1,20 @@
 # ==============================================================================
-# ShellForge 前端 nginx 镜像（前后端分离部署：静态产物由 nginx 直接提供）
+# Codify 前端 nginx 镜像（前后端分离部署：静态产物由 nginx 直接提供）
 # ------------------------------------------------------------------------------
 # 说明：
 #   - 前端构建产物 frontend/apps/web-naive/dist 由 build.ps1 / build.sh 在宿主机生成，
 #     本镜像仅负责 COPY 进 nginx 并对外提供静态服务。
 #   - 反向代理 /api、/ws、/uploads 到后端 app 容器（同 compose 网络内通过服务名访问），
 #     代理规则见 deploy/nginx/nginx.conf。
+#   - /var/www/html/pub 为项目发布目录：app 通过共享卷 codify-published 将发布产物
+#     写入 /srv/published/{userId}/，compose 把同卷只读挂到此处，由 nginx 在主站
+#     同源同端口的 /publish/{userId}/ 路径对外托管。
 # ==============================================================================
 
 FROM nginx:1.27-alpine
 COPY deploy/nginx/nginx.conf /etc/nginx/conf.d/default.conf
 COPY frontend/apps/web-naive/dist /usr/share/nginx/html
+# 预览子域工作区根目录：compose 将 codify-workspaces 卷挂载到此处（只读）
+# 项目发布目录：compose 将 codify-published 卷只读挂载到此处，对外 /publish/{userId}/
+RUN mkdir -p /srv/workspaces /var/www/html/pub
 EXPOSE 80

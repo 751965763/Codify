@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    ShellForge 一键启动脚本（开发环境）。
+    Codify 一键启动脚本（开发环境）。
 
 .DESCRIPTION
     1. 检查 MySQL 是否可连接（localhost:3306）；
@@ -13,26 +13,26 @@ $ErrorActionPreference = 'Stop'
 
 # ====================== 颜色输出辅助 ======================
 function Write-Info($msg) {
-    Write-Host "[ShellForge] " -ForegroundColor Cyan -NoNewline
+    Write-Host "[Codify] " -ForegroundColor Cyan -NoNewline
     Write-Host $msg
 }
 function Write-Success($msg) {
-    Write-Host "[ShellForge] " -ForegroundColor Cyan -NoNewline
+    Write-Host "[Codify] " -ForegroundColor Cyan -NoNewline
     Write-Host $msg -ForegroundColor Green
 }
 function Write-Warn($msg) {
-    Write-Host "[ShellForge] " -ForegroundColor Cyan -NoNewline
+    Write-Host "[Codify] " -ForegroundColor Cyan -NoNewline
     Write-Host $msg -ForegroundColor Yellow
 }
 function Write-ErrorMsg($msg) {
-    Write-Host "[ShellForge] " -ForegroundColor Cyan -NoNewline
+    Write-Host "[Codify] " -ForegroundColor Cyan -NoNewline
     Write-Host $msg -ForegroundColor Red
 }
 
 # ====================== 路径定义 ======================
 $RootDir   = $PSScriptRoot
 $BuildDir  = Join-Path $RootDir 'frontend' 'apps' 'web-naive'
-$BackendLog = Join-Path $RootDir 'shellforge-dev-backend.log'
+$BackendLog = Join-Path $RootDir 'codify-dev-backend.log'
 
 # ====================== 1. 检查 MySQL ======================
 Write-Info "正在检查 MySQL 连接 (localhost:3306) ..."
@@ -62,7 +62,7 @@ Write-Success "MySQL 连接正常。"
 Write-Info "正在后台启动后端 (profile=dev) ..."
 $mvnw = Join-Path $RootDir 'mvnw'
 if (-not (Test-Path $mvnw)) {
-    Write-ErrorMsg "未找到 mvnw，请确认在 ShellForge 根目录下运行本脚本。"
+    Write-ErrorMsg "未找到 mvnw，请确认在 Codify 根目录下运行本脚本。"
     exit 1
 }
 
@@ -76,7 +76,7 @@ $backendProc = Start-Process -FilePath $mvnw `
 
 Write-Info "后端进程 PID = $($backendProc.Id)，日志写入：$BackendLog"
 
-# 等待后端就绪（日志出现 Started ShellForgeApplication）
+# 等待后端就绪（日志出现 Started CodifyApplication）
 $started = $false
 $deadline = (Get-Date).AddMinutes(5)
 Write-Info "等待后端就绪（最长 5 分钟）..."
@@ -87,7 +87,7 @@ while ((Get-Date) -lt $deadline) {
     }
     if (Test-Path $BackendLog) {
         $content = Get-Content $BackendLog -Raw -ErrorAction SilentlyContinue
-        if ($content -match 'Started ShellForgeApplication') {
+        if ($content -match 'Started CodifyApplication') {
             $started = $true
             break
         }

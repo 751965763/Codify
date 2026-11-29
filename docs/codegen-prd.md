@@ -1,4 +1,4 @@
-# 简单 PRD：ShellForge「代码生成」功能
+# 简单 PRD：Codify「代码生成」功能
 
 > 文档类型：简单 PRD（默认规格）
 > 作者：许清楚（产品经理）
@@ -10,10 +10,10 @@
 
 - **Language**：简体中文
 - **Programming Language / 技术栈**：
-  - 后端：Java 26 + Spring Boot 4.1.0，包名 `io.github.kevin.shellforge`；持久化 MyBatis-Plus + MySQL 8；模板引擎 `spring-boot-starter-thymeleaf` + `spring-boot-starter-freemarker`。
+  - 后端：Java 26 + Spring Boot 4.1.0，包名 `io.github.kevin.codify`；持久化 MyBatis-Plus + MySQL 8；模板引擎 `spring-boot-starter-thymeleaf` + `spring-boot-starter-freemarker`。
   - 前端：Vue 3 + naive-ui 2.44.1，位于 `frontend/apps/web-naive`（`web-naive` 子应用，Vite8/Rolldown）；菜单由**后端** `transformMenuNodes` 数据驱动（`accessMode: 'backend'`）。
-- **Project Name**：`shellforge_codegen`
-- **原始需求复述**：在 ShellForge 既有 Spring Boot + vue-vben-admin(web-naive) + RBAC 架构下，新增「代码生成」功能：后端从应用自身 DataSource 读 `information_schema` 元数据（表清单/字段清单），基于选定表通过模板引擎渲染并**写盘**生成风格一致的后端 Java（Thymeleaf 模板）、前端 Vue（Freemarker 模板）与权限 SQL（Freemarker 模板）；前端新增一个「代码生成」页面，提供表浏览、字段查看、生成范围选择、触发生成与结果文件清单展示。
+- **Project Name**：`codify_codegen`
+- **原始需求复述**：在 Codify 既有 Spring Boot + vue-vben-admin(web-naive) + RBAC 架构下，新增「代码生成」功能：后端从应用自身 DataSource 读 `information_schema` 元数据（表清单/字段清单），基于选定表通过模板引擎渲染并**写盘**生成风格一致的后端 Java（Thymeleaf 模板）、前端 Vue（Freemarker 模板）与权限 SQL（Freemarker 模板）；前端新增一个「代码生成」页面，提供表浏览、字段查看、生成范围选择、触发生成与结果文件清单展示。
 
 ---
 
@@ -48,7 +48,7 @@
 | P0-3 | 后端 Java 代码生成（Thymeleaf） | P0 | 渲染并写盘：Entity（`@TableName`/`@TableId`/`@TableField`，实现 `HasAudit`）、XxxMapper（`extends BaseMapper` + `@Mapper`）、XxxService 接口、XxxServiceImpl（`extends AbstractCrudService<E,D,C,U>` 并实现抽象方法 + 钩子）、REST Controller（`@RestController`/`@RequestMapping("/api")`、`R<T>`、`@SaCheckPermission`、`@OperationLog`）、DTO（列表 VO / 创建 / 更新 + 校验注解）、XxxConvertMapper（MapStruct `#1` `toDTO`/`toEntity`/`applyUpdate`）。 |
 | P0-4 | 前端 Vue 代码生成（Freemarker） | P0 | 渲染并写盘：CRUD 列表页（`index.vue`，对齐角色管理：`NDataTable` + 搜索行 + `v-access` + 新增/编辑抽屉或对话框 + 删除确认）、API 定义（`#/api/...`）、TS 类型定义（`RoleDTO` 风格）。 |
 | P0-5 | SQL 代码生成（Freemarker） | P0 | 渲染并写盘 INSERT 脚本：1 条「顶层模块菜单」+ 4 条 CRUD 权限码（`list/add/update/delete`），格式对齐现有种子脚本（见 §7 方案假设）。 |
-| P0-6 | 生成物写盘到源码树 | P0 | 后端 Java → `src/main/java/io/github/kevin/shellforge/generated/...`（按模块分包）；前端 Vue → `frontend/apps/web-naive/src/views/generated/...`；SQL → `src/main/resources/db/generated/` 或 `SQL/generated/`（架构师定，见 §8）。 |
+| P0-6 | 生成物写盘到源码树 | P0 | 后端 Java → `src/main/java/io/github/kevin/codify/generated/...`（按模块分包）；前端 Vue → `frontend/apps/web-naive/src/views/generated/...`；SQL → `src/main/resources/db/generated/` 或 `SQL/generated/`（架构师定，见 §8）。 |
 | P0-7 | 模板引擎集成 | P0 | 后端同时集成 `spring-boot-starter-thymeleaf` 与 `spring-boot-starter-freemarker`；Thymeleaf 仅做纯文本渲染（不渲染 UI 页面）。 |
 | P0-8 | 前端「代码生成」页面 | P0 | 路径 `frontend/apps/web-naive/src/views/system/code-gen/index.vue`；展示所有表 → 选中表展示字段与注释 → 勾选生成范围（后端/前端/SQL）→ 触发生成 → 展示生成结果文件清单。 |
 | P0-9 | 菜单注册 | P0 | 「代码生成」作为菜单注册（后端 `sys_menu` 数据驱动，经 `transformMenuNodes` 生成路由；需对应 `MENU` 权限码，如 `codegen:list`）。 |
@@ -147,7 +147,7 @@ flowchart LR
 1. **前端载体**：在 `web-naive` 新增「代码生成」Vue 页面（路径 `frontend/apps/web-naive/src/views/system/code-gen/index.vue`），并作为菜单注册；Thymeleaf **仅**作为后端代码生成用的模板引擎（纯文本渲染，不渲染 UI 页面）。
 2. **模板引擎分工**：后端 Java 代码模板用 **Thymeleaf**；前端 Vue 代码模板与「插入菜单/权限的 SQL」模板用 **Freemarker**；后端需同时集成 `spring-boot-starter-thymeleaf` 与 `spring-boot-starter-freemarker`。
 3. **输出位置（写入源码树）**：
-   - 后端 Java → `src/main/java/io/github/kevin/shellforge/generated/...`（按模块分包）
+   - 后端 Java → `src/main/java/io/github/kevin/codify/generated/...`（按模块分包）
    - 前端 Vue → `frontend/apps/web-naive/src/views/generated/...`
    - SQL 文件 → `src/main/resources/db/generated/`（或 `SQL/generated/`，架构师定）
 4. **代码风格参照**：

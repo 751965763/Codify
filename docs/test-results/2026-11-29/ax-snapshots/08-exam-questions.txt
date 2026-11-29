@@ -1,0 +1,73 @@
+uid=64_1 RootWebArea "上机题目管理 - Codify" focusable focused url="http://192.168.189.131:8090/#/exam/questions"
+  uid=64_2 complementary
+    uid=64_3 link focusable url="javascript:void 0"
+    uid=64_4 generic focusable
+      uid=64_5 menu orientation="vertical"
+        uid=64_6 menuitem focusable
+          uid=64_7 generic focusable
+        uid=64_8 menuitem focusable
+          uid=64_9 generic focusable
+  uid=64_10 banner
+    uid=64_11 link focusable url="javascript:void 0"
+    uid=64_12 button focusable invalid="false"
+    uid=64_13 generic focusable
+      uid=64_14 button "light" focusable invalid="false" live="polite" relevant="additions text"
+    uid=64_15 generic focusable
+      uid=64_16 button expandable focusable hasPopup="menu" invalid="false"
+    uid=64_17 button focusable invalid="false"
+    uid=64_18 button focusable invalid="false"
+    uid=64_19 button focusable invalid="false"
+    uid=64_20 button focusable invalid="false"
+    uid=64_21 button focusable invalid="false"
+    uid=64_22 button "理员" expandable focusable hasPopup="menu" invalid="false"
+  uid=64_23 generic focusable
+    uid=64_24 StaticText "分析页"
+    uid=64_25 StaticText "我的课程"
+    uid=64_26 StaticText "课程管理"
+    uid=64_27 StaticText "章节管理"
+    uid=64_28 StaticText "上机考试"
+    uid=64_29 StaticText "分析页"
+    uid=64_30 StaticText "工作台"
+    uid=64_31 StaticText "求助工单"
+    uid=64_32 StaticText "上机题目管理"
+    uid=64_33 StaticText "上机练习"
+    uid=64_34 StaticText "练习记录"
+    uid=64_35 StaticText "上机任务统计"
+    uid=64_36 StaticText "用户管理"
+    uid=64_37 StaticText "角色管理"
+    uid=64_38 StaticText "权限管理"
+    uid=64_39 StaticText "组织管理"
+    uid=64_40 StaticText "水印管理"
+    uid=64_41 StaticText "代码生成"
+    uid=64_42 StaticText "菜单管理"
+    uid=64_43 StaticText "操作日志"
+    uid=64_44 StaticText "平台监控"
+  uid=64_45 button expandable focusable hasPopup="menu" invalid="false"
+  uid=64_46 main
+    uid=64_47 textbox "按题目关键字搜索" editable="plaintext" focusable invalid="false" settable
+    uid=64_48 StaticText "按题目关键字搜索"
+    uid=64_49 generic focusable
+      uid=64_50 StaticText "难度筛选"
+      uid=64_51 image "loading"
+    uid=64_52 generic focusable
+      uid=64_53 StaticText "上线状态"
+      uid=64_54 image "loading"
+    uid=64_55 generic focusable
+      uid=64_56 StaticText "题目类型"
+      uid=64_57 image "loading"
+    uid=64_58 button "搜索" focusable invalid="false"
+    uid=64_59 button "新增题目" focusable invalid="false"
+    uid=64_60 button "导出" focusable invalid="false"
+    uid=64_61 button "卡片" focusable invalid="false"
+    uid=64_62 button "列表" focusable invalid="false"
+    uid=64_63 StaticText "暂无题目"
+    uid=64_64 StaticText "1"
+    uid=64_65 generic focusable
+      uid=64_66 StaticText "20 / 页"
+      uid=64_67 image "loading"
+  uid=64_68 contentinfo
+    uid=64_69 StaticText "Copyright © 2026"
+    uid=64_70 link "Codify" focusable url="javascript:void(0)"
+      uid=64_71 StaticText "Codify"
+  uid=64_72 button "偏好设置" focusable invalid="false"
+  uid=64_73 StaticText "未登录或登录已过期"

@@ -1,5 +1,5 @@
 # =============================================================================
-# ShellForge 后端 — 开发环境配置 (dev profile)
+# Codify 后端 — 开发环境配置 (dev profile)
 # 激活方式: --spring.profiles.active=dev
 # 目的: 本地 IDE / 命令行直接联调，不打包、不构建前端。
 #       前端用 Vite dev server (默认 5173) 跑，API 经 vite proxy 转发到 8080。
@@ -13,12 +13,19 @@ server:
   #     enabled: true
 
 spring:
-  # 覆盖主 application.yml 中的 datasource，便于本地切换库 / 账号
+  # 覆盖主 application.yml 中的 datasource，便于本地切换库 / 账号。
+  # 默认 3309 = compose 中 codify-mysql 的宿主机映射（避开原 shellforge-mysql 的 3306）
   datasource:
-    url: jdbc:mysql://${SHELLFORGE_DB_HOST:localhost}:${SHELLFORGE_DB_PORT:3306}/${SHELLFORGE_DB_NAME:shellforge}?useUnicode=true&characterEncoding=UTF-8&serverTimezone=UTC&useSSL=false&allowPublicKeyRetrieval=true
-    username: ${SHELLFORGE_DB_USER:root}
-    password: ${SHELLFORGE_DB_PASSWORD:shellforge123}
+    url: jdbc:mysql://${CODIFY_DB_HOST:localhost}:${CODIFY_DB_PORT:3309}/${CODIFY_DB_NAME:codify}?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: ${CODIFY_DB_USER:root}
+    password: ${CODIFY_DB_PASSWORD}
     driver-class-name: com.mysql.cj.jdbc.Driver
+  flyway:
+    # 数据库一律走版本化迁移（Sprint 1 起）：V1 基线 + V2 教学模型 + V3 工作区
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+    baseline-version: 0
 
   # 关闭 Docker Compose 自动集成（本地无 daemon 时避免启动崩溃）
   docker:
@@ -38,21 +45,23 @@ mybatis-plus:
     db-config:
       id-type: auto
 
-shellforge:
+codify:
   security:
-    aes-key: ${SHELLFORGE_SECURITY_AES_KEY:GITPadhjsotJDYZHA21h2Bz11Y9DMcJYNybwkGJAJhI=}
+    aes-key: ${CODIFY_SECURITY_AES_KEY}
+    legacy-aes-key: ${CODIFY_SECURITY_LEGACY_AES_KEY:}
   ssh:
-    strict-host-key-checking: no
+    strict-host-key-checking: ${CODIFY_SSH_STRICT_HOST_KEY_CHECKING:yes}
   data-init:
     # 本地首次启动建议 true（注入种子用户/菜单）；库已初始化后可设 false 加快启动
-    enabled: ${SHELLFORGE_DATA_INIT:true}
+    enabled: ${CODIFY_DATA_INIT:true}
 
 sa-token:
   token-name: Authorization
   token-prefix: Bearer
   token-style: jwt
-  jwt-secret: ${SHELLFORGE_SA_JWT_SECRET:pleaseReplaceWithAStrongSecretAtLeast32Chars!!}
-  timeout: 86400
+  jwt-secret: ${CODIFY_SA_JWT_SECRET}
+  # 与主配置一致：访问令牌 30 分钟（FR-01-02）
+  timeout: 1800
   active-timeout: -1
   is-concurrent: true
   is-share: false

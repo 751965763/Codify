@@ -1,7 +1,7 @@
 -- ============================================================
--- ShellForge V11 上机考试模块 + 练习记录查询增强 迁移（幂等，可重复执行）
+-- Codify V11 上机考试模块 + 练习记录查询增强 迁移（幂等，可重复执行）
 -- 对应架构文档：docs/ARCH-上机考试与练习记录-2026-09-16.md §2.2
--- 执行方式：mysql -u root -p shellforge < SQL/11_exam_module_migration.sql
+-- 执行方式：mysql -u root -p codify < SQL/11_exam_module_migration.sql
 -- 前置条件：V10 结构已存在（exam_question / exam_record / organization / host 等）
 -- 幂等保证：列存在性检测 + 索引存在性检测 + CREATE TABLE IF NOT EXISTS
 -- ============================================================

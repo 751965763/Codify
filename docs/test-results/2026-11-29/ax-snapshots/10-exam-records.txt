@@ -1,0 +1,84 @@
+uid=66_1 RootWebArea "练习记录 - Codify" focusable focused url="http://192.168.189.131:8090/#/exam/records"
+  uid=66_2 complementary
+    uid=66_3 link focusable url="javascript:void 0"
+    uid=66_4 generic focusable
+      uid=66_5 menu orientation="vertical"
+        uid=66_6 menuitem focusable
+          uid=66_7 generic focusable
+        uid=66_8 menuitem focusable
+          uid=66_9 generic focusable
+  uid=66_10 banner
+    uid=66_11 link focusable url="javascript:void 0"
+    uid=66_12 button focusable invalid="false"
+    uid=66_13 generic focusable
+      uid=66_14 button "light" focusable invalid="false" live="polite" relevant="additions text"
+    uid=66_15 generic focusable
+      uid=66_16 button expandable focusable hasPopup="menu" invalid="false"
+    uid=66_17 button focusable invalid="false"
+    uid=66_18 button focusable invalid="false"
+    uid=66_19 button focusable invalid="false"
+    uid=66_20 button focusable invalid="false"
+    uid=66_21 button focusable invalid="false"
+    uid=66_22 button "理员" expandable focusable hasPopup="menu" invalid="false"
+  uid=66_23 generic focusable
+    uid=66_24 StaticText "分析页"
+    uid=66_25 StaticText "我的课程"
+    uid=66_26 StaticText "课程管理"
+    uid=66_27 StaticText "章节管理"
+    uid=66_28 StaticText "上机考试"
+    uid=66_29 StaticText "分析页"
+    uid=66_30 StaticText "工作台"
+    uid=66_31 StaticText "求助工单"
+    uid=66_32 StaticText "上机题目管理"
+    uid=66_33 StaticText "上机练习"
+    uid=66_34 StaticText "练习记录"
+    uid=66_35 StaticText "上机任务统计"
+    uid=66_36 StaticText "用户管理"
+    uid=66_37 StaticText "角色管理"
+    uid=66_38 StaticText "权限管理"
+    uid=66_39 StaticText "组织管理"
+    uid=66_40 StaticText "水印管理"
+    uid=66_41 StaticText "代码生成"
+    uid=66_42 StaticText "菜单管理"
+    uid=66_43 StaticText "操作日志"
+    uid=66_44 StaticText "平台监控"
+  uid=66_45 button expandable focusable hasPopup="menu" invalid="false"
+  uid=66_46 main
+    uid=66_47 heading "练习记录" level="2"
+    uid=66_48 button "刷新" focusable invalid="false"
+    uid=66_49 generic focusable
+      uid=66_50 textbox editable="plaintext" focusable invalid="false" settable
+      uid=66_51 StaticText "按题目筛选"
+      uid=66_52 image "loading"
+    uid=66_53 generic focusable
+      uid=66_54 textbox editable="plaintext" focusable invalid="false" settable
+      uid=66_55 StaticText "按组织筛选"
+      uid=66_56 image "loading"
+    uid=66_57 textbox "学生姓名/学号关键字" editable="plaintext" focusable invalid="false" settable
+    uid=66_58 StaticText "学生姓名/学号关键字"
+    uid=66_59 button "查询" focusable invalid="false"
+    uid=66_60 generic focusable
+      uid=66_61 StaticText "题目名称"
+      uid=66_62 StaticText "题目要求"
+      uid=66_63 StaticText "主机"
+      uid=66_64 StaticText "用户"
+      uid=66_65 StaticText "组织"
+      uid=66_66 StaticText "得分"
+      uid=66_67 StaticText "AI"
+      uid=66_68 StaticText "状态"
+      uid=66_69 StaticText "提交时间"
+      uid=66_70 StaticText "操作"
+      uid=66_71 StaticText "无数据"
+    uid=66_72 StaticText "共 0 条记录"
+    uid=66_73 StaticText "1"
+    uid=66_74 generic focusable
+      uid=66_75 StaticText "20 / 页"
+      uid=66_76 image "loading"
+  uid=66_77 contentinfo
+    uid=66_78 StaticText "Copyright © 2026"
+    uid=66_79 link "Codify" focusable url="javascript:void(0)"
+      uid=66_80 StaticText "Codify"
+  uid=66_81 button "偏好设置" focusable invalid="false"
+  uid=66_82 StaticText "未登录或登录已过期"
+  uid=66_83 StaticText "未登录或登录已过期"
+  uid=66_84 StaticText "未登录或登录已过期"

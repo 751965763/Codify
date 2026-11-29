@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# ShellForge 停止并重启（含重建镜像），修复「改了代码但页面不生效」。
+# Codify 停止并重启（含重建镜像），修复「改了代码但页面不生效」。
 # 适用：Git Bash / WSL / macOS / Linux
 #
 # 根因：前端 dist 与后端 jar 是 COPY 进镜像的（Dockerfile.nginx / Dockerfile），
@@ -54,7 +54,7 @@ done
 
 step() { echo ""; echo "==> $*"; }
 
-echo "ShellForge restart | 项目目录: $ROOT"
+echo "Codify restart | 项目目录: $ROOT"
 echo "说明：dist / jar 是 COPY 进镜像的，不是挂载卷；up -d 不带 --build 会复用旧镜像。"
 
 # ---------------------------------------------------------------- [1/6] Docker
@@ -87,7 +87,7 @@ fi
 # ---------------------------------------------------------------- [4/6] 校验产物
 step "[4/6] 校验宿主机产物是否完整"
 DIST_INDEX="frontend/apps/web-naive/dist/index.html"
-JAR_PATH="target/ShellForge-0.0.1-SNAPSHOT.jar"
+JAR_PATH="target/Codify-0.0.1-SNAPSHOT.jar"
 if [[ ! -f "$DIST_INDEX" ]]; then
     echo "缺少 $DIST_INDEX —— 前端产物不完整，已中止（避免发布空白页）" >&2
     exit 1
@@ -117,7 +117,7 @@ if command -v md5sum >/dev/null 2>&1; then
     LOCAL_HASH="$(md5sum "$DIST_INDEX" | awk '{print $1}')"
     REMOTE_LINE=""
     for _ in $(seq 1 10); do
-        if REMOTE_LINE="$(docker exec shellforge-nginx md5sum /usr/share/nginx/html/index.html 2>/dev/null)"; then
+        if REMOTE_LINE="$(docker exec codify-nginx md5sum /usr/share/nginx/html/index.html 2>/dev/null)"; then
             [[ -n "$REMOTE_LINE" ]] && break
         fi
         sleep 2

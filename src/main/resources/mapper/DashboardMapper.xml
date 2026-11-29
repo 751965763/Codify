@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.github.kevin.codify.mapper.DashboardMapper">
+
+    <sql id="studentHasCourses">
+        EXISTS (SELECT 1 FROM edu_enrollment scoped_enrollment
+                WHERE scoped_enrollment.user_id = #{userId})
+    </sql>
+
+    <select id="selectStudentCourses" resultType="io.github.kevin.codify.mapper.projection.DashboardProjection$StudentCourseRow">
+        SELECT c.id, c.code, c.name,
+               (SELECT COUNT(*) FROM edu_assignment a WHERE a.course_id = c.id) AS assignmentCount,
+               (SELECT COUNT(*) FROM code_submission s
+                    JOIN edu_assignment a ON a.id = s.assignment_id
+                    WHERE a.course_id = c.id AND s.student_id = #{userId}) AS mySubmissions,
+               (SELECT COUNT(*) FROM code_snapshot cs
+                    JOIN ws_workspace w ON w.id = cs.workspace_id
+                    WHERE w.course_id = c.id AND w.user_id = #{userId}) AS snapshotCount,
+               (SELECT COUNT(*) FROM help_request hr
+                    WHERE hr.course_id = c.id AND hr.student_id = #{userId}) AS helpCount
+        FROM edu_enrollment e
+        JOIN edu_course c ON c.id = e.course_id
+        WHERE e.user_id = #{userId} AND (c.status IS NULL OR c.status = 1)
+        ORDER BY c.id
+    </select>
+
+    <select id="selectStudentSummary" resultType="io.github.kevin.codify.mapper.projection.DashboardProjection$StudentSummaryRow">
+        SELECT (SELECT COUNT(*) FROM code_submission s
+                    WHERE s.student_id = #{userId} AND <include refid="studentHasCourses"/>) AS submissionCount,
+               (SELECT COUNT(*) FROM help_request hr
+                    WHERE hr.student_id = #{userId} AND hr.status = #{pendingStatus}
+                      AND <include refid="studentHasCourses"/>) AS pendingHelp
+    </select>
+
+    <select id="selectStudentRecentSubmissions" resultType="io.github.kevin.codify.mapper.projection.DashboardProjection$RecentSubmissionRow">
+        SELECT s.id AS submissionId,
+               COALESCE(a.title, '已删除作业') AS assignmentTitle,
+               s.attempt_no AS attemptNo,
+               s.git_commit AS gitCommit,
+               s.status,
+               s.score,
+               s.submitted_at AS submittedAt,
+               NULL AS studentName
+        FROM code_submission s
+        LEFT JOIN edu_assignment a ON a.id = s.assignment_id
+        WHERE s.student_id = #{userId} AND <include refid="studentHasCourses"/>
+        ORDER BY s.submitted_at DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="selectStudentRecentHelp" resultType="io.github.kevin.codify.mapper.projection.DashboardProjection$HelpRow">
+        SELECT hr.id, hr.title, hr.status, hr.error_tags AS errorTags,
+               hr.created_at AS createdAt, NULL AS studentName
+        FROM help_request hr
+        WHERE hr.student_id = #{userId} AND <include refid="studentHasCourses"/>
+        ORDER BY hr.created_at DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="selectTeacherCourses" resultType="io.github.kevin.codify.mapper.projection.DashboardProjection$TeacherCourseRow">
+        SELECT c.id, c.code, c.name,
+               (SELECT COUNT(DISTINCT e.user_id) FROM edu_enrollment e
+                    WHERE e.course_id = c.id) AS studentCount,
+               (SELECT COUNT(*) FROM edu_class ec WHERE ec.course_id = c.id) AS classCount,
+               (SELECT COUNT(*) FROM edu_assignment a WHERE a.course_id = c.id) AS assignmentCount,
+               (SELECT COUNT(*) FROM help_request hr
+                    WHERE hr.course_id = c.id AND hr.status = #{pendingStatus}) AS helpPending
+        FROM edu_teacher_course tc
+        JOIN edu_course c ON c.id = tc.course_id
+        WHERE tc.user_id = #{userId}
+        ORDER BY c.id
+    </select>
+
+    <select id="countTeacherStudents" resultType="long">
+        SELECT COUNT(DISTINCT e.user_id)
+        FROM edu_enrollment e
+        WHERE EXISTS (SELECT 1 FROM edu_teacher_course tc
+                      WHERE tc.course_id = e.course_id AND tc.user_id = #{userId})
+    </select>
+
+    <select id="selectTeacherRecentHelp" resultType="io.github.kevin.codify.mapper.projection.DashboardProjection$HelpRow">
+        SELECT hr.id, hr.title, hr.status, hr.error_tags AS errorTags,
+               hr.created_at AS createdAt, u.nickname AS studentName
+        FROM help_request hr
+        LEFT JOIN `user` u ON u.id = hr.student_id
+        WHERE EXISTS (SELECT 1 FROM edu_teacher_course tc
+                      WHERE tc.course_id = hr.course_id AND tc.user_id = #{userId})
+        ORDER BY hr.created_at DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="selectTeacherHelpStatus" resultType="io.github.kevin.codify.mapper.projection.DashboardProjection$StatusCountRow">
+        SELECT hr.status AS name, COUNT(*) AS cnt
+        FROM help_request hr
+        WHERE EXISTS (SELECT 1 FROM edu_teacher_course tc
+                      WHERE tc.course_id = hr.course_id AND tc.user_id = #{userId})
+        GROUP BY hr.status
+        ORDER BY MIN(hr.created_at) DESC
+    </select>
+
+    <select id="selectTeacherRecentSubmissions" resultType="io.github.kevin.codify.mapper.projection.DashboardProjection$RecentSubmissionRow">
+        SELECT s.id AS submissionId,
+               COALESCE(a.title, '已删除作业') AS assignmentTitle,
+               s.attempt_no AS attemptNo,
+               s.git_commit AS gitCommit,
+               s.status,
+               s.score,
+               s.submitted_at AS submittedAt,
+               u.nickname AS studentName
+        FROM code_submission s
+        LEFT JOIN edu_assignment a ON a.id = s.assignment_id
+        LEFT JOIN `user` u ON u.id = s.student_id
+        WHERE EXISTS (SELECT 1 FROM edu_assignment scoped_assignment
+                        JOIN edu_teacher_course tc ON tc.course_id = scoped_assignment.course_id
+                      WHERE scoped_assignment.id = s.assignment_id AND tc.user_id = #{userId})
+        ORDER BY s.submitted_at DESC
+        LIMIT #{limit}
+    </select>
+</mapper>

@@ -1,0 +1,62 @@
+uid=67_1 RootWebArea "上机任务统计 - Codify" focusable focused url="http://192.168.189.131:8090/#/exam/statistics"
+  uid=67_2 complementary
+    uid=67_3 link focusable url="javascript:void 0"
+    uid=67_4 generic focusable
+      uid=67_5 menu orientation="vertical"
+        uid=67_6 menuitem focusable
+          uid=67_7 generic focusable
+        uid=67_8 menuitem focusable
+          uid=67_9 generic focusable
+  uid=67_10 banner
+    uid=67_11 link focusable url="javascript:void 0"
+    uid=67_12 button focusable invalid="false"
+    uid=67_13 generic focusable
+      uid=67_14 button "light" focusable invalid="false" live="polite" relevant="additions text"
+    uid=67_15 generic focusable
+      uid=67_16 button expandable focusable hasPopup="menu" invalid="false"
+    uid=67_17 button focusable invalid="false"
+    uid=67_18 button focusable invalid="false"
+    uid=67_19 button focusable invalid="false"
+    uid=67_20 button focusable invalid="false"
+    uid=67_21 button focusable invalid="false"
+    uid=67_22 button "理员" expandable focusable hasPopup="menu" invalid="false"
+  uid=67_23 generic focusable
+    uid=67_24 StaticText "分析页"
+    uid=67_25 StaticText "我的课程"
+    uid=67_26 StaticText "课程管理"
+    uid=67_27 StaticText "章节管理"
+    uid=67_28 StaticText "上机考试"
+    uid=67_29 StaticText "分析页"
+    uid=67_30 StaticText "工作台"
+    uid=67_31 StaticText "求助工单"
+    uid=67_32 StaticText "上机题目管理"
+    uid=67_33 StaticText "上机练习"
+    uid=67_34 StaticText "练习记录"
+    uid=67_35 StaticText "上机任务统计"
+    uid=67_36 StaticText "用户管理"
+    uid=67_37 StaticText "角色管理"
+    uid=67_38 StaticText "权限管理"
+    uid=67_39 StaticText "组织管理"
+    uid=67_40 StaticText "水印管理"
+    uid=67_41 StaticText "代码生成"
+    uid=67_42 StaticText "菜单管理"
+    uid=67_43 StaticText "操作日志"
+    uid=67_44 StaticText "平台监控"
+  uid=67_45 button expandable focusable hasPopup="menu" invalid="false"
+  uid=67_46 main
+    uid=67_47 heading "上机统计" level="2"
+    uid=67_48 StaticText "按组织 / 章节 / 状态统计上机会话数量，点击数字查看明细"
+    uid=67_49 StaticText "上机会话总数"
+    uid=67_50 StaticText "0"
+    uid=67_51 heading "组织分布" level="2"
+    uid=67_52 StaticText "暂无数据"
+    uid=67_53 heading "章节分布" level="2"
+    uid=67_54 StaticText "暂无数据"
+    uid=67_55 heading "状态分布" level="2"
+    uid=67_56 StaticText "暂无数据"
+  uid=67_57 contentinfo
+    uid=67_58 StaticText "Copyright © 2026"
+    uid=67_59 link "Codify" focusable url="javascript:void(0)"
+      uid=67_60 StaticText "Codify"
+  uid=67_61 button "偏好设置" focusable invalid="false"
+  uid=67_62 StaticText "未登录或登录已过期"

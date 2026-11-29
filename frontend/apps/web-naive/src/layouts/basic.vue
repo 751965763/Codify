@@ -53,7 +53,7 @@ async function applyWatermarkFromConfig() {
     if (cfg.enabled === 1) {
       const color = cfg.fontColor || 'rgba(0,0,0,0.12)';
       await updateWatermark({
-        content: cfg.content || 'ShellForge',
+        content: cfg.content || 'Codify',
         fontColor: color,
         fontSize: cfg.fontSize || '16px',
         rotate: cfg.rotate ?? 30,
@@ -87,12 +87,12 @@ onMounted(() => {
 
 // 监听管理页保存事件，实时刷新水印
 window.addEventListener(
-  'shellforge:watermark-updated',
+  'codify:watermark-updated',
   applyWatermarkFromConfig,
 );
 onBeforeUnmount(() => {
   window.removeEventListener(
-    'shellforge:watermark-updated',
+    'codify:watermark-updated',
     applyWatermarkFromConfig,
   );
 });

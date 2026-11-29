@@ -1,0 +1,44 @@
+# ==============================================================================
+# Codify 课程 CDN 白名单（带版本号锁定，禁止课堂当天临时拉取外部依赖）
+# ------------------------------------------------------------------------------
+# 用途：
+#   1. nginx 预览子域 CSP script-src/style-src 白名单来源（deploy/nginx/nginx.conf）
+#   2. 课程模板（course-templates）中 <script>/<link> 引用清单
+#   3. 管理后台课程配置 cdn_allowlist 字段的默认值
+# 策略：
+#   - 版本锁定：升级须走变更评审，同步更新本文件与课程模板
+#   - 校内镜像：模板内置 CDN 列表逐项回退（jsdelivr → unpkg → cdnjs）；
+#     断外网环境由校内静态镜像域名（MIRROR_BASE）整体替换
+# ==============================================================================
+
+version: "2026-11-13-r1"
+
+domains:
+  - cdn.jsdelivr.net
+  - unpkg.com
+  - cdnjs.cloudflare.com
+
+libraries:
+  vue3:
+    version: "3.5.13"
+    files:
+      - https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.global.prod.js
+      - https://unpkg.com/vue@3.5.13/dist/vue.global.prod.js
+      - https://cdnjs.cloudflare.com/ajax/libs/vue/3.5.13/vue.global.prod.min.js
+  jquery:
+    version: "3.7.1"
+    files:
+      - https://cdn.jsdelivr.net/npm/jquery@3.7.1/dist/jquery.min.js
+      - https://unpkg.com/jquery@3.7.1/dist/jquery.min.js
+      - https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js
+  bootstrap:
+    version: "5.3.3"
+    files:
+      - https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css
+      - https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js
+
+# 校内镜像替换规则（断外网/课堂弱网时启用）
+mirror:
+  enabled: false
+  # MIRROR_BASE 形如 https://mirror.example.edu.cn/cdn
+  base: ""

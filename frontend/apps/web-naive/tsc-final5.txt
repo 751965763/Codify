@@ -5,54 +5,54 @@ src/utils/export.ts(8,1): error TS6133: 'dayjs' is declared but its value is nev
 src/views/_core/profile/password-setting.vue(8,1): error TS6133: 'useMessage' is declared but its value is never read.
 src/views/_core/profile/password-setting.vue(8,10): error TS2724: '"#/adapter/naive"' has no exported member named 'useMessage'. Did you mean 'message'?
 src/views/_core/profile/password-setting.vue(54,3): error TS2304: Cannot find name 'message'.
-src/views/shellforge/ai-config/index.vue(3,1): error TS6133: 'useMessage' is declared but its value is never read.
-src/views/shellforge/ai-config/index.vue(37,42): error TS2339: Property 'timeoutSeconds' does not exist on type 'AiConfigVO'.
-src/views/shellforge/ai-config/index.vue(56,5): error TS2304: Cannot find name 'message'.
-src/views/shellforge/ai-config/index.vue(60,5): error TS2304: Cannot find name 'message'.
-src/views/shellforge/ai-config/index.vue(84,5): error TS2304: Cannot find name 'message'.
-src/views/shellforge/ai-config/index.vue(88,5): error TS2304: Cannot find name 'message'.
-src/views/shellforge/ai-config/index.vue(92,5): error TS2304: Cannot find name 'message'.
-src/views/shellforge/ai-config/index.vue(103,7): error TS2353: Object literal may only specify known properties, and 'timeoutSeconds' does not exist in type 'AiConfigSaveRequest'.
-src/views/shellforge/ai-config/index.vue(105,5): error TS2304: Cannot find name 'message'.
-src/views/shellforge/components/QuestionPane.vue(2,20): error TS6133: 'watch' is declared but its value is never read.
-src/views/shellforge/components/QuestionPane.vue(3,24): error TS2307: Cannot find module 'marked' or its corresponding type declarations.
-src/views/shellforge/exam-list/index.vue(4,1): error TS6133: 'useMessage' is declared but its value is never read.
-src/views/shellforge/exam-list/index.vue(5,1): error TS6133: 'any' is declared but its value is never read.
-src/views/shellforge/exam-list/index.vue(5,15): error TS2614: Module '"naive-ui"' has no exported member 'any'. Did you mean to use 'import any from "naive-ui"' instead?
-src/views/shellforge/exam-list/index.vue(66,5): error TS2304: Cannot find name 'message'.
-src/views/shellforge/exam-question/index.vue(12,8): error TS6133: 'Difficulty' is declared but its value is never read.
-src/views/shellforge/exam-question/index.vue(370,16): error TS7006: Parameter 'value' implicitly has an 'any' type.
-src/views/shellforge/exam-record/index.vue(3,1): error TS6133: 'any' is declared but its value is never read.
-src/views/shellforge/exam-record/index.vue(3,15): error TS2614: Module '"naive-ui"' has no exported member 'any'. Did you mean to use 'import any from "naive-ui"' instead?
-src/views/shellforge/host/form-modal.vue(3,10): error TS6133: 'NButton' is declared but its value is never read.
-src/views/shellforge/host/list.vue(2,20): error TS6133: 'h' is declared but its value is never read.
-src/views/shellforge/host/list.vue(20,3): error TS6133: 'FolderIcon' is declared but its value is never read.
-src/views/shellforge/host/list.vue(20,15): error TS6133: 'GridIcon' is declared but its value is never read.
-src/views/shellforge/host/list.vue(20,25): error TS6133: 'ListIcon' is declared but its value is never read.
-src/views/shellforge/host/list.vue(20,35): error TS6133: 'DownloadIcon' is declared but its value is never read.
-src/views/shellforge/host/list.vue(175,10): error TS6133: 'openAddChildGroup' is declared but its value is never read.
-src/views/shellforge/host/list.vue(182,10): error TS6133: 'openEditGroup' is declared but its value is never read.
-src/views/shellforge/host/list.vue(231,10): error TS6133: 'handleDeleteGroup' is declared but its value is never read.
-src/views/shellforge/host/list.vue(408,9): error TS2322: Type 'string' is not assignable to type 'CreateRowKey<any>'.
-src/views/shellforge/operation-log/index.vue(3,1): error TS6133: 'any' is declared but its value is never read.
-src/views/shellforge/operation-log/index.vue(3,15): error TS2614: Module '"naive-ui"' has no exported member 'any'. Did you mean to use 'import any from "naive-ui"' instead?
-src/views/shellforge/operation-log/index.vue(7,3): error TS2614: Module '"naive-ui"' has no exported member 'message'. Did you mean to use 'import message from "naive-ui"' instead?
-src/views/shellforge/operation-log/index.vue(15,1): error TS6133: 'dayjs' is declared but its value is never read.
-src/views/shellforge/operation-log/index.vue(17,7): error TS6133: 'hasAccessByCodes' is declared but its value is never read.
-src/views/shellforge/operation-log/index.vue(132,3): error TS2304: Cannot find name 'dialog'.
-src/views/shellforge/operation-log/index.vue(168,17): error TS2345: Argument of type 'SysOperationLogDTO[]' is not assignable to parameter of type 'ExportOptions<Record<string, any>>'.
+src/views/codify/ai-config/index.vue(3,1): error TS6133: 'useMessage' is declared but its value is never read.
+src/views/codify/ai-config/index.vue(37,42): error TS2339: Property 'timeoutSeconds' does not exist on type 'AiConfigVO'.
+src/views/codify/ai-config/index.vue(56,5): error TS2304: Cannot find name 'message'.
+src/views/codify/ai-config/index.vue(60,5): error TS2304: Cannot find name 'message'.
+src/views/codify/ai-config/index.vue(84,5): error TS2304: Cannot find name 'message'.
+src/views/codify/ai-config/index.vue(88,5): error TS2304: Cannot find name 'message'.
+src/views/codify/ai-config/index.vue(92,5): error TS2304: Cannot find name 'message'.
+src/views/codify/ai-config/index.vue(103,7): error TS2353: Object literal may only specify known properties, and 'timeoutSeconds' does not exist in type 'AiConfigSaveRequest'.
+src/views/codify/ai-config/index.vue(105,5): error TS2304: Cannot find name 'message'.
+src/views/codify/components/QuestionPane.vue(2,20): error TS6133: 'watch' is declared but its value is never read.
+src/views/codify/components/QuestionPane.vue(3,24): error TS2307: Cannot find module 'marked' or its corresponding type declarations.
+src/views/codify/exam-list/index.vue(4,1): error TS6133: 'useMessage' is declared but its value is never read.
+src/views/codify/exam-list/index.vue(5,1): error TS6133: 'any' is declared but its value is never read.
+src/views/codify/exam-list/index.vue(5,15): error TS2614: Module '"naive-ui"' has no exported member 'any'. Did you mean to use 'import any from "naive-ui"' instead?
+src/views/codify/exam-list/index.vue(66,5): error TS2304: Cannot find name 'message'.
+src/views/codify/exam-question/index.vue(12,8): error TS6133: 'Difficulty' is declared but its value is never read.
+src/views/codify/exam-question/index.vue(370,16): error TS7006: Parameter 'value' implicitly has an 'any' type.
+src/views/codify/exam-record/index.vue(3,1): error TS6133: 'any' is declared but its value is never read.
+src/views/codify/exam-record/index.vue(3,15): error TS2614: Module '"naive-ui"' has no exported member 'any'. Did you mean to use 'import any from "naive-ui"' instead?
+src/views/codify/host/form-modal.vue(3,10): error TS6133: 'NButton' is declared but its value is never read.
+src/views/codify/host/list.vue(2,20): error TS6133: 'h' is declared but its value is never read.
+src/views/codify/host/list.vue(20,3): error TS6133: 'FolderIcon' is declared but its value is never read.
+src/views/codify/host/list.vue(20,15): error TS6133: 'GridIcon' is declared but its value is never read.
+src/views/codify/host/list.vue(20,25): error TS6133: 'ListIcon' is declared but its value is never read.
+src/views/codify/host/list.vue(20,35): error TS6133: 'DownloadIcon' is declared but its value is never read.
+src/views/codify/host/list.vue(175,10): error TS6133: 'openAddChildGroup' is declared but its value is never read.
+src/views/codify/host/list.vue(182,10): error TS6133: 'openEditGroup' is declared but its value is never read.
+src/views/codify/host/list.vue(231,10): error TS6133: 'handleDeleteGroup' is declared but its value is never read.
+src/views/codify/host/list.vue(408,9): error TS2322: Type 'string' is not assignable to type 'CreateRowKey<any>'.
+src/views/codify/operation-log/index.vue(3,1): error TS6133: 'any' is declared but its value is never read.
+src/views/codify/operation-log/index.vue(3,15): error TS2614: Module '"naive-ui"' has no exported member 'any'. Did you mean to use 'import any from "naive-ui"' instead?
+src/views/codify/operation-log/index.vue(7,3): error TS2614: Module '"naive-ui"' has no exported member 'message'. Did you mean to use 'import message from "naive-ui"' instead?
+src/views/codify/operation-log/index.vue(15,1): error TS6133: 'dayjs' is declared but its value is never read.
+src/views/codify/operation-log/index.vue(17,7): error TS6133: 'hasAccessByCodes' is declared but its value is never read.
+src/views/codify/operation-log/index.vue(132,3): error TS2304: Cannot find name 'dialog'.
+src/views/codify/operation-log/index.vue(168,17): error TS2345: Argument of type 'SysOperationLogDTO[]' is not assignable to parameter of type 'ExportOptions<Record<string, any>>'.
   Type 'SysOperationLogDTO[]' is missing the following properties from type 'ExportOptions<Record<string, any>>': filename, columns, data
-src/views/shellforge/operation-log/index.vue(186,17): error TS2769: No overload matches this call.
+src/views/codify/operation-log/index.vue(186,17): error TS2769: No overload matches this call.
   The last overload gave the following error.
     Type 'string' has no properties in common with type 'TagColor'.
-src/views/shellforge/operation-log/index.vue(197,17): error TS2769: No overload matches this call.
+src/views/codify/operation-log/index.vue(197,17): error TS2769: No overload matches this call.
   The last overload gave the following error.
     Type 'string' has no properties in common with type 'TagColor'.
-src/views/shellforge/operation-log/index.vue(307,21): error TS2559: Type 'string' has no properties in common with type 'TagColor'.
-src/views/shellforge/operation-log/index.vue(315,21): error TS2559: Type 'string' has no properties in common with type 'TagColor'.
-src/views/shellforge/quick-command/index.vue(33,7): error TS2532: Object is possibly 'undefined'.
-src/views/shellforge/quick-command/index.vue(35,31): error TS2532: Object is possibly 'undefined'.
-src/views/shellforge/quick-command/index.vue(373,22): error TS7031: Binding element 'key' implicitly has an 'any' type.
+src/views/codify/operation-log/index.vue(307,21): error TS2559: Type 'string' has no properties in common with type 'TagColor'.
+src/views/codify/operation-log/index.vue(315,21): error TS2559: Type 'string' has no properties in common with type 'TagColor'.
+src/views/codify/quick-command/index.vue(33,7): error TS2532: Object is possibly 'undefined'.
+src/views/codify/quick-command/index.vue(35,31): error TS2532: Object is possibly 'undefined'.
+src/views/codify/quick-command/index.vue(373,22): error TS7031: Binding element 'key' implicitly has an 'any' type.
 src/views/system/ai-config/index.vue(3,1): error TS6133: 'useMessage' is declared but its value is never read.
 src/views/system/ai-config/index.vue(37,42): error TS2339: Property 'timeoutSeconds' does not exist on type 'AiConfigVO'.
 src/views/system/ai-config/index.vue(56,5): error TS2304: Cannot find name 'message'.

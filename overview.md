@@ -1,7 +1,7 @@
-# ShellForge PRD V3 前端增强 · 完成概览
+# Codify PRD V3 前端增强 · 完成概览
 
 ## 完成了什么
-- 基于用户反馈与 `ShellForge 完整PRD V2.md`，产出 `ShellForge 完整PRD V3.md` 与配套架构设计。
+- 基于用户反馈与 `Codify 完整PRD V2.md`，产出 `Codify 完整PRD V3.md` 与配套架构设计。
 - 补齐了主机管理、用户管理、角色管理、权限管理、组织管理、排名、学习卡片、知识点共 8 个前端列表页的核心能力：
   - 表格客户端/服务端分页、排序、关键字搜索
   - 新增、编辑、删除、启用/禁用、分配角色/权限等操作按钮
@@ -21,7 +21,7 @@
 - `vite build --mode production` 编译通过（7445 modules，无 mock 地址泄漏）
 
 ## 用户下一步
-1. 如果 MySQL 容器里已有旧数据，需手动执行 `SQL/2insert.sql` 中 V3 增量部分（权限码 41-51 及 role_permission），或清空 `shellforge_mysql-data` 卷后重建，否则新按钮会因无权限而隐藏。
-2. 在项目根目录执行 `.​build.ps1` 重新生成 `target/ShellForge-0.0.1-SNAPSHOT.jar`。
+1. 如果 MySQL 容器里已有旧数据，需手动执行 `SQL/2insert.sql` 中 V3 增量部分（权限码 41-51 及 role_permission），或清空 `codify_mysql-data` 卷后重建，否则新按钮会因无权限而隐藏。
+2. 在项目根目录执行 `.​build.ps1` 重新生成 `target/Codify-0.0.1-SNAPSHOT.jar`。
 3. 执行 `docker compose up --build` 重新构建镜像并启动。
 4. 用 `admin / admin123` 登录，各列表页应显示数据表格与导出/操作按钮。

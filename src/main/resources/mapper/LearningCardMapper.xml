@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.github.kevin.codify.mapper.LearningCardMapper">
+
+    <sql id="detailColumns">
+        c.id AS id,
+        c.title AS title,
+        c.content AS content,
+        c.difficulty AS difficulty,
+        c.tags AS tags,
+        c.bg_color AS bgColor,
+        c.status AS status,
+        c.chapter_id AS chapterId,
+        c.required_duration_sec AS requiredDurationSec,
+        c.created_by AS createdBy,
+        c.created_at AS createdAt,
+        c.updated_at AS updatedAt,
+        ch.name AS chapterName,
+        lr.status AS learningStatus,
+        lr.accumulated_duration_sec AS accumulatedDurationSec
+    </sql>
+
+    <select id="selectCardPage"
+            resultType="io.github.kevin.codify.mapper.projection.LearningCardDetailProjection">
+        SELECT <include refid="detailColumns"/>
+        FROM learning_card c
+        LEFT JOIN chapter ch ON ch.id = c.chapter_id
+        LEFT JOIN learning_record lr ON lr.card_id = c.id AND lr.user_id = #{userId}
+        WHERE c.status = 1
+        <if test="knowledgePointId != null">
+            AND EXISTS (
+                SELECT 1 FROM card_knowledge_point ckp
+                WHERE ckp.card_id = c.id AND ckp.knowledge_point_id = #{knowledgePointId}
+            )
+        </if>
+        <if test="difficulty != null and difficulty != ''">
+            AND c.difficulty = #{difficulty}
+        </if>
+        <if test="tag != null and tag != ''">
+            AND c.tags LIKE CONCAT('%', #{tag}, '%')
+        </if>
+        <if test="chapterId != null">
+            AND c.chapter_id = #{chapterId}
+        </if>
+        ORDER BY c.id DESC
+    </select>
+
+    <select id="selectDetailsByIds"
+            resultType="io.github.kevin.codify.mapper.projection.LearningCardDetailProjection">
+        SELECT <include refid="detailColumns"/>
+        FROM learning_card c
+        LEFT JOIN chapter ch ON ch.id = c.chapter_id
+        LEFT JOIN learning_record lr ON lr.card_id = c.id AND lr.user_id = #{userId}
+        WHERE c.id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </select>
+
+    <select id="selectDetailById"
+            resultType="io.github.kevin.codify.mapper.projection.LearningCardDetailProjection">
+        SELECT <include refid="detailColumns"/>
+        FROM learning_card c
+        LEFT JOIN chapter ch ON ch.id = c.chapter_id
+        LEFT JOIN learning_record lr ON lr.card_id = c.id AND lr.user_id = #{userId}
+        WHERE c.id = #{id}
+    </select>
+
+    <select id="selectKnowledgePointsByCardIds"
+            resultType="io.github.kevin.codify.mapper.projection.CardKnowledgeProjection">
+        SELECT ckp.card_id AS cardId,
+               ckp.knowledge_point_id AS knowledgePointId,
+               kp.name AS knowledgePointName
+        FROM card_knowledge_point ckp
+        LEFT JOIN knowledge_point kp ON kp.id = ckp.knowledge_point_id
+        WHERE ckp.card_id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+        ORDER BY ckp.card_id, ckp.knowledge_point_id
+    </select>
+</mapper>

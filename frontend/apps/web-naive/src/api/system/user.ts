@@ -59,6 +59,21 @@ export interface PageResult<T> {
   pages: number;
 }
 
+/** 批量导入单行：用户名 / 昵称 / 所属组织名称 */
+export interface UserImportRow {
+  username: string;
+  nickname?: string;
+  orgName?: string;
+}
+
+/** 批量导入结果 */
+export interface UserImportResult {
+  imported: number;
+  skipped: number;
+  errors: string[];
+  defaultPassword: string;
+}
+
 /**
  * 用户管理 API。
  *
@@ -82,6 +97,11 @@ export function createUser(body: UserCreateRequest) {
   return requestClient.post<UserDTO>('/users', body);
 }
 
+/** 批量导入用户（组织按名称匹配，需已存在） */
+export function importUsers(rows: UserImportRow[]) {
+  return requestClient.post<UserImportResult>('/users/import', rows);
+}
+
 export function updateUser(id: number | string, body: UserUpdateRequest) {
   return requestClient.put<UserDTO>(`/users/${id}`, body);
 }
@@ -94,10 +114,22 @@ export function assignUserRoles(id: number | string, roleIds: number[]) {
   return requestClient.post(`/users/${id}/roles`, { roleIds } as AssignRoleRequest);
 }
 
+/**
+ * 管理员重置用户密码（newPassword 可空 = 自动生成 8 位临时密码）。
+ * 返回临时密码（转告学生）；重置后该用户全部刷新令牌撤销。
+ */
+export function resetUserPassword(id: number | string, newPassword?: string) {
+  return requestClient.put<{ tempPassword: string }>(`/users/${id}/reset-password`, {
+    newPassword: newPassword ?? null,
+  });
+}
+
 export const userApi = {
   assignUserRoles,
+  resetUserPassword,
   createUser,
   deleteUser,
+  importUsers,
   listUsers,
   pageUsers,
   updateUser,

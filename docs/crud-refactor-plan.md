@@ -1,4 +1,4 @@
-# ShellForge 后端 CRUD 重构 — 架构规划与任务分解
+# Codify 后端 CRUD 重构 — 架构规划与任务分解
 
 > 产出人：高见远（Bob / 架构师）　|　交付对象：主理人 齐活林　|　状态：规划（不含实现代码）
 > 关联蓝图：`markDown文档勿删/教学平台/后端优化方案.md`
@@ -12,9 +12,9 @@
 | 框架 | Spring Boot **4.1.0** | 不变 |
 | JDK | **Java 26**（`<java.version>26</java.version>`） | **严禁改为 17**，不新增 source/target |
 | 持久层 | MyBatis-Plus **3.5.17**（`mybatis-plus-spring-boot4-starter`） | 不变 |
-| 包基线 | `io.github.kevin.shellforge` | 所有新类落入此基线 |
+| 包基线 | `io.github.kevin.codify` | 所有新类落入此基线 |
 | 异常/响应 | `BusinessException` / `ApiCode` / `R` / `GlobalExceptionHandler` 已就绪 | 复用，不另起炉灶 |
-| DTO/Request 位置 | 全部在 `io.github.kevin.shellforge.web.dto`（**无独立 request 包**） | 转换器统一引用该包 |
+| DTO/Request 位置 | 全部在 `io.github.kevin.codify.web.dto`（**无独立 request 包**） | 转换器统一引用该包 |
 | Mapper | 10 个候选 Mapper 均为 `extends BaseMapper<E> {}`（无自定义方法） | 父类 `@Autowired BaseMapper<E>` 可完全取代子类自持的 typed mapper |
 
 **总结论**：采用蓝图中的 `HasAudit + AuditMetaObjectHandler + AbstractCrudService<E,D,C,U> + MapStruct 转换器` 模板。
@@ -45,7 +45,7 @@
 
 ## (b) 完整文件清单表
 
-> 路径基：`f:/BaiduSyncdisk/workplace/IdeaProjects/ShellForge/src/main/java/io/github/kevin/shellforge`
+> 路径基：`f:/BaiduSyncdisk/workplace/IdeaProjects/Codify/src/main/java/io/github/kevin/codify`
 
 ### 新建文件（14 个）
 

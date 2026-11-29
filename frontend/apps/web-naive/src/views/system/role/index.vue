@@ -17,7 +17,7 @@ import { deleteRole, pageRoles } from '#/api/system/role';
 import type { RoleDTO } from '#/api/system/role';
 import RoleFormModal from './RoleFormModal.vue';
 import RolePermModal from './RolePermModal.vue';
-import { EditIcon, DeleteIcon, KeyIcon } from '../../shellforge/icons';
+import { EditIcon, DeleteIcon, KeyIcon } from '../../codify/icons';
 
 const message = useMessage();
 const dialog = useDialog();

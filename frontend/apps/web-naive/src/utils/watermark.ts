@@ -9,7 +9,7 @@
  */
 export function createWatermark(username: string, nickname?: string) {
   // 移除旧水印（防止重复添加）
-  const old = document.getElementById('__shellforge_watermark__');
+  const old = document.getElementById('__codify_watermark__');
   if (old) {
     old.remove();
   }
@@ -34,7 +34,7 @@ export function createWatermark(username: string, nickname?: string) {
   }
   const url = canvas.toDataURL('image/png');
   const style = document.createElement('style');
-  style.id = '__shellforge_watermark__';
+  style.id = '__codify_watermark__';
   style.textContent = `body::after{content:'';position:fixed;inset:0;z-index:9999;pointer-events:none;background:url(${url}) repeat;}`;
   document.head.appendChild(style);
 }

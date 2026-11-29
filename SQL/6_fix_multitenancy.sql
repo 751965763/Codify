@@ -1,5 +1,5 @@
 -- ============================================================
--- ShellForge V6 多租户数据隔离迁移
+-- Codify V6 多租户数据隔离迁移
 -- 修复：host_group / quick_command_group / host 缺 user_id；
 --       exam_question 缺 visible_scope 与组织关联表
 -- 执行前请备份数据库！

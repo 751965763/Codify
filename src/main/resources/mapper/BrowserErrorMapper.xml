@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.github.kevin.codify.mapper.BrowserErrorMapper">
+
+    <select id="selectRecent" resultType="io.github.kevin.codify.entity.BrowserError">
+        SELECT *
+        FROM browser_error
+        WHERE workspace_id = #{workspaceId}
+          AND captured_at &gt;= #{capturedAfter}
+        ORDER BY captured_at DESC
+        LIMIT #{limit}
+    </select>
+</mapper>

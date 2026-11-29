@@ -7,6 +7,8 @@ import { initStores, useUserStore } from '@vben/stores';
 import '@vben/styles';
 import '@vben/styles/naive';
 
+import './styles/codify.css';
+
 import { useTitle } from '@vueuse/core';
 
 import { $t, setupI18n } from '#/locales';
@@ -85,7 +87,7 @@ async function bootstrap(namespace: string) {
   // V6: Inject theme color CSS variable (linked to preferences.theme)
   watchEffect(() => {
     const colorPrimary = preferences.theme?.colorPrimary || '#1677ff';
-    document.documentElement.style.setProperty('--shellforge-primary-color', colorPrimary);
+    document.documentElement.style.setProperty('--codify-primary-color', colorPrimary);
   });
 
   app.mount('#app');

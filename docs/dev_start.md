@@ -6,7 +6,7 @@
 类级 RequestMapping 没抽出来，我直接看一个具体 Controller 确认前缀：
 完全清楚了：后端所有 Controller 都挂在 `/api` 类级前缀下（如 `/api/auth/login`、`/api/hosts`），前端 baseURL 也是 `/api`。所以 proxy 的 target `http://localhost:8080/api` + rewrite 去掉 `/api` 后，最终打到 `http://localhost:8080/api/xxx` —— **正确匹配后端**。proxy 配置无需改。
 
-现在我有全部事实，给你一套干净的"开发模式联调"方案。还需要确认一件事：你本地有没有 MySQL？后端 datasource 指向 `localhost:3306/shellforge`，dev 模式同样依赖这个。我顺带把后端 dev 专用 yml 一并给你（覆盖 DB 连接和禁用数据初始化等便于本地调试的项）。
+现在我有全部事实，给你一套干净的"开发模式联调"方案。还需要确认一件事：你本地有没有 MySQL？后端 datasource 指向 `localhost:3306/codify`，dev 模式同样依赖这个。我顺带把后端 dev 专用 yml 一并给你（覆盖 DB 连接和禁用数据初始化等便于本地调试的项）。
 
 让我看一下 `application.yaml`（那个 44 字节的重复文件）和 `SpaWebConfig` 是否会和 dev 冲突，确保 dev 方案无坑：
 全部确认完毕，方案无冲突点。`/api` 和 `/ws` 都被 Spring 保留（不会当成静态资源），dev 模式前端走 5173、API 代理到 8080 完全干净。
@@ -54,24 +54,24 @@ TaskStop 工具参数格式有点问题，我直接用 Bash 杀掉这个 vite �
 ## 启动命令与顺序
 
 ### 第 0 步（前提）：MySQL 要在跑
-后端 datasource 指向 `localhost:3306/shellforge`。你本地要有 MySQL 且库已建好（用项目 `SQL/init_all.sql` 初始化过）。
+后端 datasource 指向 `localhost:3306/codify`。你本地要有 MySQL 且库已建好（用项目 `SQL/init_all.sql` 初始化过）。
 ```bash
-# 确认 MySQL 在 3306 监听，且 shellforge 库存在
+# 确认 MySQL 在 3306 监听，且 codify 库存在
 ```
 
 ### 第 1 步：启动后端（8080）
 **方式 A — 命令行（推荐联调用）**
 ```bash
-cd F:/BaiduSyncdisk/workplace/IdeaProjects/ShellForge
+cd F:/BaiduSyncdisk/workplace/IdeaProjects/Codify
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
 # 或已装 mvn 直接： mvn spring-boot:run -Dspring-boot.run.profiles=dev
 ```
 **方式 B — IntelliJ IDEA**
-给 `ShellForgeApplication` 的 Run Configuration 加 VM/Program arguments：
+给 `CodifyApplication` 的 Run Configuration 加 VM/Program arguments：
 ```
 --spring.profiles.active=dev
 ```
-> 环境变量可覆盖：`SHELLFORGE_DB_HOST` / `SHELLFORGE_DB_USER` / `SHELLFORGE_DB_PASSWORD` 等。本地库已初始化过想加快启动，可加 `-DSHELLFORGE_DATA_INIT=false`。
+> 环境变量可覆盖：`CODIFY_DB_HOST` / `CODIFY_DB_USER` / `CODIFY_DB_PASSWORD` 等。本地库已初始化过想加快启动，可加 `-DCODIFY_DATA_INIT=false`。
 
 ### 第 2 步：启动前端 dev（5173）
 开**新的终端**：
@@ -96,7 +96,7 @@ npx vite --mode development --port 5173
 
 ## 下一步建议
 1. 按上面顺序起一遍，重点验证：登录（`/api/auth/login`）、主机列表、练习记录等接口是否 200。
-2. 如果后端连不上 MySQL，先确认 `SHELLFORGE_DB_PASSWORD` 是否空（yml 默认空密码，你的本地 MySQL root 若设了密码要填）。
+2. 如果后端连不上 MySQL，先确认 `CODIFY_DB_PASSWORD` 是否空（yml 默认空密码，你的本地 MySQL root 若设了密码要填）。
 3. WebSocket（`/ws/ssh/{hostId}`）在 dev 下同样经 proxy 转发，无需额外配置；若发现终端连不上，检查 proxy 是否也覆盖 `/ws`（当前 `vite.config.ts` 的 proxy 是 `/api` 单条，WS 路径若不在 `/api` 下需要我补一条 `/ws` 的代理——你实测若有问题告诉我）。
 
 需要我帮你把 `/ws` 的代理规则也补进 `vite.config.ts`（dev 下 WebSocket 终端联调更稳），或者写一份 `dev.ps1` 一键启动脚本吗？

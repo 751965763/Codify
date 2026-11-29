@@ -15,7 +15,7 @@ import type {
   ChapterDTO,
   ChapterUpdateRequest,
 } from '#/api/system/chapter';
-import { DeleteIcon, EditIcon, SearchIcon } from '../../shellforge/icons';
+import { DeleteIcon, EditIcon, SearchIcon } from '../../codify/icons';
 
 const message = useMessage();
 const dialog = useDialog();

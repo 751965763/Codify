@@ -1,33 +1,34 @@
-package [( ${names.packageName} )];
-import java.time.LocalDateTime;
-import java.time.LocalDate;
-import java.time.LocalTime;
-<th:block th:if="${meta.hasAudit}">import com.baomidou.mybatisplus.annotation.FieldFill;
-import io.github.kevin.shellforge.common.HasAudit;
-</th:block>import com.baomidou.mybatisplus.annotation.IdType;
+package ${names.rootPackage}.entity;
+
+<#if meta.hasAudit>import com.baomidou.mybatisplus.annotation.FieldFill;
+</#if>import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
+<#if meta.hasAudit>import io.github.kevin.codify.common.HasAudit;
+</#if>import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
 import lombok.Getter;
 import lombok.Setter;
 
 @Getter
 @Setter
-@TableName("`[( ${meta.tableName} )]`")
-public class [( ${names.pascalName} )]<th:block th:if="${meta.hasAudit}"> implements HasAudit</th:block> {
+@TableName("`${meta.tableName}`")
+public class ${names.pascalName}<#if meta.hasAudit> implements HasAudit</#if> {
 
-    @TableId(value = "`[( ${pk.columnName} )]`", type = IdType.AUTO)
-    private [( ${pk.javaType} )] [( ${pk.javaName} )];
+    @TableId(value = "`${pk.columnName}`", type = <#if pk.autoIncrement>IdType.AUTO<#else>IdType.INPUT</#if>)
+    private ${pk.javaType} ${pk.javaName};
+<#list cols as col>
 
-<th:block th:each="col : ${cols}">
-    @TableField("`<th:block th:utext="${col.columnName}"/>`")
-    private <th:block th:utext="${col.javaType}"/> <th:block th:utext="${col.javaName}"/>;
-</th:block>
-<th:block th:if="${meta.hasAudit}">
+    @TableField("`${col.columnName}`")
+    private ${col.javaType} ${col.javaName};
+</#list><#if meta.hasAudit>
+
     @TableField(value = "created_at", fill = FieldFill.INSERT)
     private LocalDateTime createdAt;
 
     @TableField(value = "updated_at", fill = FieldFill.INSERT_UPDATE)
     private LocalDateTime updatedAt;
-</th:block>
-}
+</#if>}

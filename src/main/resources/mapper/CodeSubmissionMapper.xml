@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.github.kevin.codify.mapper.CodeSubmissionMapper">
+
+    <select id="selectLatest" resultType="io.github.kevin.codify.entity.CodeSubmission">
+        SELECT *
+        FROM code_submission
+        WHERE workspace_id = #{workspaceId}
+        ORDER BY submitted_at DESC
+        LIMIT #{limit}
+    </select>
+
+    <sql id="detailColumns">
+        s.id AS id,
+        s.assignment_id AS assignmentId,
+        s.student_id AS studentId,
+        COALESCE(u.username, '?') AS username,
+        u.nickname AS nickname,
+        s.attempt_no AS attemptNo,
+        s.git_commit AS gitCommit,
+        s.status AS status,
+        s.late_reason AS lateReason,
+        s.score AS score,
+        s.comment AS comment,
+        COALESCE(cs.file_count, 0) AS fileCount,
+        COALESCE(cs.size_bytes, 0) AS sizeBytes,
+        s.submitted_at AS submittedAt,
+        s.graded_at AS gradedAt
+    </sql>
+
+    <select id="selectDetailsByAssignment"
+            resultType="io.github.kevin.codify.mapper.projection.SubmissionDetailRow">
+        SELECT <include refid="detailColumns"/>
+        FROM code_submission s
+        LEFT JOIN `user` u ON u.id = s.student_id
+        LEFT JOIN code_snapshot cs ON cs.id = s.snapshot_id
+        WHERE s.assignment_id = #{assignmentId}
+        ORDER BY s.student_id, s.attempt_no
+    </select>
+
+    <select id="selectStudentIdsByAssignment" resultType="java.lang.Long">
+        SELECT DISTINCT s.student_id
+        FROM code_submission s
+        WHERE s.assignment_id = #{assignmentId}
+        ORDER BY s.student_id
+    </select>
+
+    <select id="selectDetailById"
+            resultType="io.github.kevin.codify.mapper.projection.SubmissionDetailRow">
+        SELECT <include refid="detailColumns"/>
+        FROM code_submission s
+        LEFT JOIN `user` u ON u.id = s.student_id
+        LEFT JOIN code_snapshot cs ON cs.id = s.snapshot_id
+        WHERE s.id = #{id}
+    </select>
+
+    <select id="countAttemptsByCourseAndUser"
+            resultType="io.github.kevin.codify.mapper.projection.AssignmentAttemptCount">
+        SELECT s.assignment_id AS assignmentId, COUNT(*) AS attemptCount
+        FROM code_submission s
+        JOIN edu_assignment a ON a.id = s.assignment_id
+        WHERE a.course_id = #{courseId}
+          AND s.student_id = #{userId}
+        GROUP BY s.assignment_id
+    </select>
+</mapper>

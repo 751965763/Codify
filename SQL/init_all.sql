@@ -1,5 +1,5 @@
 -- ============================================================
--- ShellForge 统一初始化脚本 V9
+-- Codify 统一初始化脚本 V9
 -- 说明：本脚本合并了原 1create_table.sql / 2insert.sql / 3v4_migration.sql /
 --       4v5_migration.sql / 5v6_migration.sql / 6_fix_multitenancy.sql +
 --       7v7_migration.sql + DataInitializer 中的权限码定义，一键完成建表 +
@@ -17,7 +17,7 @@
 --   - 新增 menu:* 权限码（menu:list / menu:add / menu:update / menu:delete）
 --
 -- 幂等保证：CREATE TABLE IF NOT EXISTS + INSERT IGNORE INTO（依赖主键/唯一索引去重）
--- 执行方式：mysql -u root -p shellforge < SQL/init_all.sql
+-- 执行方式：mysql -u root -p codify < SQL/init_all.sql
 -- 重复执行安全：不会产生错误或重复数据
 --
 -- 旧 SQL 文件（1~7）保留在 SQL/ 目录下作为历史参考。
@@ -352,7 +352,7 @@ INSERT IGNORE INTO user_role (user_id, role_id) VALUES (1, 1);
 
 -- ============================================================
 -- 3.1 sys_menu 模块节点（parent_id=NULL，保持原 permission MODULE 的 id）
---     V10 合并 shellforge.ts + system.ts 路由，新增「上机练习」模块
+--     V10 合并 codify.ts + system.ts 路由，新增「上机练习」模块
 -- ============================================================
 INSERT IGNORE INTO sys_menu (id, module_name, module_icon, menu_name, menu_path, parent_id, sort, status, created_at, updated_at) VALUES
   (52, '主机管理',   'lucide:server',    NULL, NULL, NULL, 13, 1, @seed_time, @seed_time),

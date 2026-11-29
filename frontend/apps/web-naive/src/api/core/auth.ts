@@ -19,26 +19,30 @@ export namespace AuthApi {
 }
 
 /**
- * 登录
+ * 登录（/api/v1/auth/login）：返回 30 分钟内存态访问令牌；
+ * 刷新令牌以 HttpOnly Cookie 下发，前端不接触。
  */
 export async function loginApi(data: AuthApi.LoginParams) {
-  return requestClient.post<AuthApi.LoginResult>('/auth/login', data);
+  return requestClient.post<AuthApi.LoginResult>('/v1/auth/login', data);
 }
 
 /**
- * 刷新accessToken
+ * 刷新 accessToken（/api/v1/auth/refresh）：凭 HttpOnly Cookie 完成并轮换，
+ * 返回新访问令牌字符串。
  */
 export async function refreshTokenApi() {
-  return baseRequestClient.post<AuthApi.RefreshTokenResult>('/auth/refresh', {
+  const resp = await baseRequestClient.post('/v1/auth/refresh', {
     withCredentials: true,
   });
+  const body = resp.data as { code?: number; data?: { accessToken?: string } };
+  return body?.data?.accessToken ?? null;
 }
 
 /**
- * 退出登录
+ * 退出登录（/api/v1/auth/logout）：注销登录态、撤销刷新令牌并清除 Cookie。
  */
 export async function logoutApi() {
-  return baseRequestClient.post('/auth/logout', {
+  return baseRequestClient.post('/v1/auth/logout', {
     withCredentials: true,
   });
 }

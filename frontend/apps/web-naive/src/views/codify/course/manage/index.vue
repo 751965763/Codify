@@ -1,0 +1,748 @@
+<script setup lang="ts">
+/**
+ * 课程管理（教师端，Sprint 1）：课程 CRUD、班级管理、选课名单批量导入。
+ * 数据范围：教师仅见本人任课课程（由后端 assertCourseManageable 保证）。
+ */
+defineOptions({ name: 'CourseManage' });
+
+import { computed, onMounted, reactive, ref } from 'vue';
+
+import {
+  NButton,
+  NDrawer,
+  NDrawerContent,
+  NDropdown,
+  NForm,
+  NFormItem,
+  NInput,
+  NModal,
+  NPopconfirm,
+  NSelect,
+  NSpace,
+  NTag,
+  NUpload,
+  useDialog,
+  useMessage,
+} from 'naive-ui';
+import type { UploadFileInfo } from 'naive-ui';
+
+import {
+  courseApi,
+  type CourseApi,
+} from '#/api/codify/course';
+import {
+  listOrganizations,
+  type OrganizationDTO,
+} from '#/api/system/organization';
+
+const dialog = useDialog();
+const message = useMessage();
+
+// ===================== 课程列表 =====================
+const loading = ref(false);
+const courses = ref<CourseApi.CourseDTO[]>([]);
+
+const TEMPLATE_OPTIONS = [
+  { label: 'Vue 3（CDN 模板）', value: 'VUE' },
+  { label: 'jQuery（CDN 模板）', value: 'JQUERY' },
+  { label: '空白项目', value: 'EMPTY' },
+];
+
+// IDE 模式：容器化 code-server 支持学生自行执行 npm / vite 构建
+const IDE_MODE_OPTIONS = [
+  { label: '内置编辑器（Monaco，轻量）', value: 'MONACO' },
+  { label: '容器化 VS Code（code-server，可构建 Vue）', value: 'CODE_SERVER' },
+];
+
+async function loadCourses() {
+  loading.value = true;
+  try {
+    courses.value = (await courseApi.listVisibleCourses()) ?? [];
+    // 并行加载每门课的组织关联，供卡片标签展示
+    await Promise.all(
+      courses.value.map(async (c) => {
+        try {
+          linkedOrgs.value[c.id] = (await courseApi.listCourseOrgs(c.id)) ?? [];
+        } catch {
+          // 单门课程加载失败不影响整体
+        }
+      }),
+    );
+  } finally {
+    loading.value = false;
+  }
+}
+
+// ===================== 新增 / 编辑课程 =====================
+const courseModal = ref(false);
+const editingCourse = ref<CourseApi.CourseDTO | null>(null);
+const courseForm = reactive({
+  code: '',
+  description: '',
+  ideMode: 'MONACO' as 'CODE_SERVER' | 'MONACO',
+  name: '',
+  term: '',
+  templateType: 'VUE' as 'EMPTY' | 'JQUERY' | 'VUE',
+});
+
+function openCreate() {
+  editingCourse.value = null;
+  Object.assign(courseForm, {
+    code: '',
+    description: '',
+    ideMode: 'MONACO',
+    name: '',
+    term: '2026春',
+    templateType: 'VUE',
+  });
+  courseModal.value = true;
+}
+
+function openEdit(course: CourseApi.CourseDTO) {
+  editingCourse.value = course;
+  Object.assign(courseForm, {
+    code: course.code,
+    description: course.description ?? '',
+    ideMode: course.ideMode ?? 'MONACO',
+    name: course.name,
+    term: course.term ?? '',
+    templateType: course.templateType,
+  });
+  courseModal.value = true;
+}
+
+async function submitCourse() {
+  try {
+    if (editingCourse.value) {
+      await courseApi.update(editingCourse.value.id, {
+        description: courseForm.description,
+        ideMode: courseForm.ideMode,
+        name: courseForm.name,
+        term: courseForm.term,
+        templateType: courseForm.templateType,
+      });
+      message.success('课程已更新');
+    } else {
+      await courseApi.create({ ...courseForm });
+      message.success('课程已创建，您已自动成为任课教师');
+    }
+    courseModal.value = false;
+    await loadCourses();
+  } catch {
+    // 错误提示由请求拦截器统一处理
+  }
+}
+
+function confirmDelete(course: CourseApi.CourseDTO) {
+  dialog.warning({
+    title: '删除课程',
+    content: `确定删除课程「${course.name}」？课程下的班级与选课关系将被清除，学生工作区将无法进入。`,
+    positiveText: '删除',
+    negativeText: '取消',
+    async onPositiveClick() {
+      await courseApi.remove(course.id);
+      if (detailCourse.value?.id === course.id) {
+        detailShow.value = false;
+        detailCourse.value = null;
+      }
+      message.success('课程已删除');
+      await loadCourses();
+    },
+  });
+}
+
+// ===================== 班级与选课（卡片 → 抽屉详情） =====================
+const detailShow = ref(false);
+const detailCourse = ref<CourseApi.CourseDTO | null>(null);
+const classMap = ref<Record<number, CourseApi.ClassDTO[]>>({});
+const enrollmentMap = ref<Record<number, CourseApi.EnrollmentDTO[]>>({});
+const importModal = ref(false);
+const importingCourse = ref<CourseApi.CourseDTO | null>(null);
+const importClassId = ref<null | number>(null);
+const importText = ref('');
+const importing = ref(false);
+
+const classModal = ref(false);
+const classCourseId = ref<number | null>(null);
+const className = ref('');
+const classTerm = ref('');
+
+/** 打开课程卡片详情抽屉，并按需加载班级与选课名单。 */
+async function openDetail(course: CourseApi.CourseDTO) {
+  detailCourse.value = course;
+  detailShow.value = true;
+  await loadCourseDetail(course.id);
+}
+
+async function loadCourseDetail(courseId: number) {
+  const [classes, enrollments] = await Promise.all([
+    courseApi.listClasses(courseId),
+    courseApi.listEnrollments(courseId),
+  ]);
+  classMap.value[courseId] = classes ?? [];
+  enrollmentMap.value[courseId] = enrollments ?? [];
+  await loadCourseOrgs(courseId);
+}
+
+function openAddClass(course: CourseApi.CourseDTO) {
+  classCourseId.value = course.id;
+  className.value = '';
+  classTerm.value = course.term ?? '';
+  classModal.value = true;
+}
+
+async function submitClass() {
+  if (!classCourseId.value || !className.value.trim()) {
+    message.error('请填写班级名称');
+    return;
+  }
+  try {
+    await courseApi.addClass(classCourseId.value, {
+      name: className.value.trim(),
+      term: classTerm.value,
+    });
+    message.success('班级已创建');
+    classModal.value = false;
+    await loadCourseDetail(classCourseId.value);
+  } catch {
+    // 拦截器统一处理
+  }
+}
+
+function openImport(course: CourseApi.CourseDTO) {
+  importingCourse.value = course;
+  importClassId.value = null;
+  importText.value = '';
+  importModal.value = true;
+}
+
+/** 解析 CSV 文本：支持「用户名」或「学号,用户名」两种格式（FR-01-03）。 */
+function parseUsernames(text: string): string[] {
+  return text
+    .split(/[\r\n;]+/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0)
+    .map((line) => {
+      const parts = line.split(',');
+      // 两列取第二列（用户名），单列取第一列
+      const candidate = (parts[1] ?? parts[0] ?? '').trim();
+      return candidate;
+    })
+    .filter((u) => u.length > 0 && !/^学号$/i.test(u));
+}
+
+async function submitImport() {
+  if (!importingCourse.value) return;
+  const usernames = parseUsernames(importText.value);
+  if (usernames.length === 0) {
+    message.error('未解析到用户名，请检查格式');
+    return;
+  }
+  importing.value = true;
+  try {
+    const result = await courseApi.importEnrollments(importingCourse.value.id, {
+      classId: importClassId.value,
+      usernames,
+    });
+    message.success(
+      `导入完成：新增 ${result.imported} 人，跳过（已选） ${result.skipped.length} 人，未找到账号 ${result.notFound.length} 人`,
+    );
+    if (result.notFound.length > 0) {
+      dialog.warning({
+        title: '未找到的用户名',
+        content: result.notFound.join('、'),
+        positiveText: '知道了',
+      });
+    }
+    importModal.value = false;
+    await loadCourseDetail(importingCourse.value.id);
+  } catch {
+    // 拦截器统一处理
+  } finally {
+    importing.value = false;
+  }
+}
+
+async function removeEnrollment(course: CourseApi.CourseDTO, row: CourseApi.EnrollmentDTO) {
+  await courseApi.removeEnrollment(course.id, row.id);
+  message.success(`已移除 ${row.username} 的选课关系`);
+  await loadCourseDetail(course.id);
+}
+
+function readFileText(files: UploadFileInfo[]): boolean {
+  const file = files[0]?.file;
+  if (!file) return false;
+  const reader = new FileReader();
+  reader.onload = () => {
+    importText.value = String(reader.result ?? '');
+  };
+  reader.readAsText(file, 'utf-8');
+  return false; // 阻止自动上传
+}
+
+// ===================== 课程-组织关联 =====================
+const orgModal = ref(false);
+const orgCourse = ref<CourseApi.CourseDTO | null>(null);
+const allOrgs = ref<OrganizationDTO[]>([]);
+const selectedOrgIds = ref<number[]>([]);
+const linkedOrgs = ref<Record<number, CourseApi.CourseOrgDTO[]>>({});
+const orgSaving = ref(false);
+
+const orgOptions = computed(() =>
+  allOrgs.value.map((o) => ({
+    label: `${o.name}${o.userCount != null ? `（${o.userCount} 人）` : ''}`,
+    value: o.id,
+  })),
+);
+
+/** 选中组织覆盖的成员总数（用于保存前提示） */
+const selectedMemberCount = computed(() =>
+  allOrgs.value
+    .filter((o) => selectedOrgIds.value.includes(o.id))
+    .reduce((sum, o) => sum + (o.userCount ?? 0), 0),
+);
+
+async function ensureOrgs() {
+  if (allOrgs.value.length === 0) {
+    try {
+      allOrgs.value = (await listOrganizations()) ?? [];
+    } catch {
+      // 拦截器统一处理
+    }
+  }
+}
+
+/** 打开组织关联弹窗，载入课程已关联组织。 */
+async function openOrgLink(course: CourseApi.CourseDTO) {
+  orgCourse.value = course;
+  selectedOrgIds.value = [];
+  orgModal.value = true;
+  await Promise.all([
+    ensureOrgs(),
+    (async () => {
+      try {
+        linkedOrgs.value[course.id] = (await courseApi.listCourseOrgs(course.id)) ?? [];
+        selectedOrgIds.value = linkedOrgs.value[course.id].map((o) => o.orgId);
+      } catch {
+        // 拦截器统一处理
+      }
+    })(),
+  ]);
+}
+
+async function submitOrgLink() {
+  if (!orgCourse.value) return;
+  orgSaving.value = true;
+  try {
+    const added = await courseApi.setCourseOrgs(
+      orgCourse.value.id,
+      selectedOrgIds.value,
+    );
+    message.success(
+      `组织关联已保存，新增 ${added} 名学生（组织成员已可访问本课程）`,
+    );
+    orgModal.value = false;
+    await Promise.all([
+      loadCourses(),
+      loadCourseOrgs(orgCourse.value.id),
+      loadCourseDetail(orgCourse.value.id),
+    ]);
+  } catch {
+    // 拦截器统一处理
+  } finally {
+    orgSaving.value = false;
+  }
+}
+
+async function loadCourseOrgs(courseId: number) {
+  try {
+    linkedOrgs.value[courseId] = (await courseApi.listCourseOrgs(courseId)) ?? [];
+  } catch {
+    // 拦截器统一处理
+  }
+}
+
+onMounted(loadCourses);
+</script>
+
+<template>
+  <div class="p-4">
+    <div class="mb-4 flex items-center justify-between">
+      <div>
+        <div class="text-base font-semibold">课程管理</div>
+        <div class="mt-0.5 text-xs text-gray-400">
+          共 {{ courses.length }} 门课程，点击卡片进入课程管理
+        </div>
+      </div>
+      <NButton type="primary" @click="openCreate">新增课程</NButton>
+    </div>
+
+    <div v-if="loading" class="py-16 text-center text-sm text-gray-400">
+      加载中…
+    </div>
+
+    <div
+      v-else-if="courses.length > 0"
+      class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"
+    >
+      <div
+        v-for="course in courses"
+        :key="course.id"
+        class="group relative flex cursor-pointer flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm transition duration-150 hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-md dark:border-gray-700 dark:bg-gray-800 dark:hover:border-blue-700"
+        @click="openDetail(course)"
+      >
+        <div class="h-1 w-full bg-gradient-to-r from-blue-500 via-cyan-400 to-emerald-400" />
+        <div class="flex flex-1 flex-col gap-3 p-4">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <div class="truncate text-base font-semibold" :title="course.name">
+                {{ course.name }}
+              </div>
+              <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
+                <NTag size="small" type="info">{{ course.code }}</NTag>
+                <NTag size="small" :bordered="false">{{ course.term || '未设学期' }}</NTag>
+                <NTag
+                  size="small"
+                  :bordered="false"
+                  :type="course.ideMode === 'CODE_SERVER' ? 'success' : 'default'"
+                >
+                  {{ course.ideMode === 'CODE_SERVER' ? '容器 IDE' : '内置编辑器' }}
+                </NTag>
+                <NTag
+                  v-if="(linkedOrgs[course.id] ?? []).length > 0"
+                  size="small"
+                  type="warning"
+                  :bordered="false"
+                >
+                  已关联 {{ (linkedOrgs[course.id] ?? []).length }} 个组织
+                </NTag>
+              </div>
+            </div>
+            <NDropdown
+              :options="[{ key: 'delete', label: '删除课程' }]"
+              @select="confirmDelete(course)"
+            >
+              <NButton size="tiny" quaternary circle @click.stop>⋯</NButton>
+            </NDropdown>
+          </div>
+
+          <div class="line-clamp-2 min-h-9 text-xs leading-relaxed text-gray-500 dark:text-gray-400">
+            {{ course.description || '暂无课程简介' }}
+          </div>
+
+          <div class="mt-auto flex items-center gap-5 border-t border-gray-100 pt-3 text-xs text-gray-500 dark:border-gray-700 dark:text-gray-400">
+            <span>
+              <span class="text-lg font-semibold text-gray-800 dark:text-gray-100">{{ course.studentCount }}</span>
+              学生
+            </span>
+            <span>
+              <span class="text-lg font-semibold text-gray-800 dark:text-gray-100">{{ course.classCount }}</span>
+              班级
+            </span>
+            <span class="ml-auto text-blue-500 opacity-0 transition group-hover:opacity-100">
+              进入管理 →
+            </span>
+          </div>
+
+          <div class="flex flex-wrap gap-1">
+            <NButton size="small" type="primary" ghost @click.stop="openDetail(course)">
+              管理
+            </NButton>
+            <NButton size="small" quaternary @click.stop="openEdit(course)">编辑</NButton>
+            <NButton size="small" quaternary @click.stop="openAddClass(course)">
+              新增班级
+            </NButton>
+            <NButton size="small" quaternary @click.stop="openImport(course)">
+              导入名单
+            </NButton>
+            <NButton size="small" type="warning" ghost @click.stop="openOrgLink(course)">
+              关联组织
+            </NButton>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div v-else class="mt-16 text-center text-gray-400">
+      <div class="mb-3 text-sm">暂无课程，点击右上角「新增课程」开始</div>
+      <NButton size="small" type="primary" ghost @click="openCreate">新增课程</NButton>
+    </div>
+
+    <!-- 课程详情抽屉：班级 / 选课名单 -->
+    <NDrawer v-model:show="detailShow" placement="right" :width="720">
+      <NDrawerContent
+        :title="detailCourse?.name || '课程管理'"
+        closable
+      >
+        <template v-if="detailCourse">
+          <div class="mb-4 flex flex-wrap items-center gap-2">
+            <NTag size="small" type="info">{{ detailCourse.code }}</NTag>
+            <NTag size="small">{{ detailCourse.term || '未设学期' }}</NTag>
+            <NTag size="small" :bordered="false">
+              {{ detailCourse.studentCount }} 名学生 / {{ detailCourse.classCount }} 个班级
+            </NTag>
+            <NSpace class="ml-auto">
+              <NButton size="small" @click="openEdit(detailCourse)">编辑</NButton>
+              <NButton size="small" type="primary" @click="openAddClass(detailCourse)">
+                新增班级
+              </NButton>
+              <NButton size="small" @click="openImport(detailCourse)">
+                导入选课名单
+              </NButton>
+              <NButton size="small" type="warning" ghost @click="openOrgLink(detailCourse)">
+                关联组织
+              </NButton>
+            </NSpace>
+          </div>
+
+          <!-- 组织关联区块 -->
+          <div class="mb-4 rounded-lg border border-amber-200 bg-amber-50/60 p-3 dark:border-amber-900 dark:bg-amber-950/30">
+            <div class="mb-2 flex items-center justify-between">
+              <div class="text-sm font-medium">
+                组织关联
+                <span class="ml-1 text-xs font-normal text-gray-500">
+                  关联后组织内成员自动成为本课程学生
+                </span>
+              </div>
+              <NButton size="tiny" quaternary type="primary" @click="openOrgLink(detailCourse)">
+                管理关联
+              </NButton>
+            </div>
+            <div v-if="(linkedOrgs[detailCourse.id] ?? []).length > 0" class="flex flex-wrap gap-1.5">
+              <NTag
+                v-for="o in linkedOrgs[detailCourse.id] ?? []"
+                :key="o.orgId"
+                size="small"
+                type="warning"
+                :bordered="false"
+              >
+                {{ o.orgName }} · {{ o.memberCount }} 人
+              </NTag>
+            </div>
+            <div v-else class="text-xs text-gray-400">
+              尚未关联组织，点击「管理关联」选择组织后，其成员即可访问本课程
+            </div>
+          </div>
+
+          <!-- 班级表格 -->
+          <div class="mb-4">
+            <div class="mb-2 text-sm font-medium">班级</div>
+            <table class="w-full border border-gray-200 text-sm dark:border-gray-700">
+              <thead class="bg-gray-50 text-left dark:bg-gray-800">
+                <tr>
+                  <th class="border-b border-gray-200 px-3 py-2 dark:border-gray-700">班级名称</th>
+                  <th class="border-b border-gray-200 px-3 py-2 dark:border-gray-700">学期</th>
+                  <th class="border-b border-gray-200 px-3 py-2 dark:border-gray-700">人数</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr
+                  v-for="cls in classMap[detailCourse.id] ?? []"
+                  :key="cls.id"
+                  class="border-b border-gray-100 dark:border-gray-800"
+                >
+                  <td class="px-3 py-2">{{ cls.name }}</td>
+                  <td class="px-3 py-2">{{ cls.term || '-' }}</td>
+                  <td class="px-3 py-2">{{ cls.studentCount }}</td>
+                </tr>
+                <tr v-if="(classMap[detailCourse.id] ?? []).length === 0">
+                  <td colspan="3" class="px-3 py-4 text-center text-gray-400">
+                    暂无班级，请先「新增班级」再导入选课名单
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- 选课名单表格 -->
+          <div>
+            <div class="mb-2 text-sm font-medium">选课名单</div>
+            <table class="w-full border border-gray-200 text-sm dark:border-gray-700">
+              <thead class="bg-gray-50 text-left dark:bg-gray-800">
+                <tr>
+                  <th class="border-b border-gray-200 px-3 py-2 dark:border-gray-700">用户名</th>
+                  <th class="border-b border-gray-200 px-3 py-2 dark:border-gray-700">姓名</th>
+                  <th class="border-b border-gray-200 px-3 py-2 dark:border-gray-700">班级</th>
+                  <th class="border-b border-gray-200 px-3 py-2 dark:border-gray-700">选课时间</th>
+                  <th class="border-b border-gray-200 px-3 py-2 dark:border-gray-700">操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr
+                  v-for="row in enrollmentMap[detailCourse.id] ?? []"
+                  :key="row.id"
+                  class="border-b border-gray-100 dark:border-gray-800"
+                >
+                  <td class="px-3 py-2">{{ row.username }}</td>
+                  <td class="px-3 py-2">{{ row.nickname || '-' }}</td>
+                  <td class="px-3 py-2">{{ row.className || '-' }}</td>
+                  <td class="px-3 py-2">{{ row.enrolledAt }}</td>
+                  <td class="px-3 py-2">
+                    <NPopconfirm @positive-click="removeEnrollment(detailCourse, row)">
+                      <template #trigger>
+                        <NButton size="tiny" type="error" quaternary>移除</NButton>
+                      </template>
+                      确认移除该学生的选课关系？
+                    </NPopconfirm>
+                  </td>
+                </tr>
+                <tr v-if="(enrollmentMap[detailCourse.id] ?? []).length === 0">
+                  <td colspan="5" class="px-3 py-4 text-center text-gray-400">
+                    暂无学生选课
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </template>
+      </NDrawerContent>
+    </NDrawer>
+
+    <!-- 新增/编辑课程 -->
+    <NModal
+      v-model:show="courseModal"
+      preset="card"
+      :title="editingCourse ? '编辑课程' : '新增课程'"
+      style="width: 480px"
+    >
+      <NForm label-placement="left" label-width="80">
+        <NFormItem label="课程编号">
+          <NInput
+            v-model:value="courseForm.code"
+            :disabled="!!editingCourse"
+            placeholder="如 C-2026-001（字母/数字/连字符）"
+          />
+        </NFormItem>
+        <NFormItem label="课程名称">
+          <NInput v-model:value="courseForm.name" placeholder="如 Web 前端基础" />
+        </NFormItem>
+        <NFormItem label="学期">
+          <NInput v-model:value="courseForm.term" placeholder="如 2026春" />
+        </NFormItem>
+        <NFormItem label="课程模板">
+          <NSelect v-model:value="courseForm.templateType" :options="TEMPLATE_OPTIONS" />
+        </NFormItem>
+        <NFormItem label="IDE 模式">
+          <NSelect v-model:value="courseForm.ideMode" :options="IDE_MODE_OPTIONS" />
+        </NFormItem>
+        <NFormItem label="课程简介">
+          <NInput
+            v-model:value="courseForm.description"
+            type="textarea"
+            :rows="2"
+          />
+        </NFormItem>
+      </NForm>
+      <template #footer>
+        <NSpace justify="end">
+          <NButton @click="courseModal = false">取消</NButton>
+          <NButton type="primary" @click="submitCourse">保存</NButton>
+        </NSpace>
+      </template>
+    </NModal>
+
+    <!-- 新增班级 -->
+    <NModal
+      v-model:show="classModal"
+      preset="card"
+      title="新增班级"
+      style="width: 420px"
+    >
+      <NForm label-placement="left" label-width="80">
+        <NFormItem label="班级名称">
+          <NInput v-model:value="className" placeholder="如 班级A" />
+        </NFormItem>
+        <NFormItem label="学期">
+          <NInput v-model:value="classTerm" placeholder="如 2026春" />
+        </NFormItem>
+      </NForm>
+      <template #footer>
+        <NSpace justify="end">
+          <NButton @click="classModal = false">取消</NButton>
+          <NButton type="primary" @click="submitClass">保存</NButton>
+        </NSpace>
+      </template>
+    </NModal>
+
+    <!-- 导入选课名单 -->
+    <NModal
+      v-model:show="importModal"
+      preset="card"
+      title="批量导入选课名单"
+      style="width: 560px"
+    >
+      <div class="mb-2 text-xs text-gray-500">
+        支持两种格式（每行一条）：
+        <div class="pl-4 font-mono">student02</div>
+        <div class="pl-4 font-mono">2026001,student02</div>
+        也可直接上传 CSV 文件（取第二列用户名）。
+      </div>
+      <NSelect
+        v-model:value="importClassId"
+        class="mb-3"
+        clearable
+        placeholder="编入班级（可选）"
+        :options="(classMap[importingCourse?.id ?? -1] ?? []).map((c) => ({ label: c.name, value: c.id }))"
+      />
+      <NUpload
+        class="mb-2"
+        :max="1"
+        :default-upload="false"
+        accept=".csv,.txt"
+        @update:file-list="readFileText"
+      >
+        <NButton size="small">选择 CSV 文件</NButton>
+      </NUpload>
+      <NInput
+        v-model:value="importText"
+        type="textarea"
+        :rows="8"
+        placeholder="或在此粘贴名单（每行一条）"
+      />
+      <template #footer>
+        <NSpace justify="end">
+          <NButton @click="importModal = false">取消</NButton>
+          <NButton type="primary" :loading="importing" @click="submitImport">
+            导入
+          </NButton>
+        </NSpace>
+      </template>
+    </NModal>
+
+    <!-- 课程关联组织 -->
+    <NModal
+      v-model:show="orgModal"
+      preset="card"
+      :title="`关联组织 · ${orgCourse?.name ?? ''}`"
+      style="width: 520px"
+    >
+      <div class="mb-3 rounded-md bg-blue-50 p-3 text-xs leading-relaxed text-blue-900 dark:bg-blue-950/40 dark:text-blue-200">
+        选择组织后，组织内所有启用用户将自动成为本课程学生，可直接访问课程内容。
+        取消勾选不会移除已产生的选课关系（避免误伤已编班学生）。
+      </div>
+      <div class="mb-1 text-xs text-gray-500">选择组织（可多选）</div>
+      <NSelect
+        v-model:value="selectedOrgIds"
+        multiple
+        clearable
+        filterable
+        placeholder="搜索并选择组织"
+        :options="orgOptions"
+        :max-tag-count="6"
+      />
+      <div class="mt-3 flex items-center gap-1 text-xs text-gray-500">
+        <span class="font-medium text-gray-700 dark:text-gray-300">已选 {{ selectedOrgIds.length }} 个组织</span>
+        <span>·</span>
+        <span>覆盖约 {{ selectedMemberCount }} 名成员</span>
+      </div>
+      <template #footer>
+        <NSpace justify="end">
+          <NButton @click="orgModal = false">取消</NButton>
+          <NButton type="primary" :loading="orgSaving" @click="submitOrgLink">
+            保存关联
+          </NButton>
+        </NSpace>
+      </template>
+    </NModal>
+  </div>
+</template>

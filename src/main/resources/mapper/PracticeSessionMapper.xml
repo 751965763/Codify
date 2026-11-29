@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.github.kevin.codify.mapper.PracticeSessionMapper">
+
+    <select id="rankList" resultType="io.github.kevin.codify.mapper.projection.RankPO">
+        SELECT user_id AS userId,
+               COUNT(*) AS sessionCount,
+               SUM(score) AS totalScore
+        FROM practice_session
+        WHERE score IS NOT NULL
+        GROUP BY user_id
+        ORDER BY totalScore DESC
+    </select>
+
+    <select id="listByUser" resultType="io.github.kevin.codify.entity.PracticeSession">
+        SELECT *
+        FROM practice_session
+        WHERE user_id = #{userId}
+        ORDER BY start_time DESC
+    </select>
+
+    <select id="selectLatestByUserHostAndStatus" resultType="io.github.kevin.codify.entity.PracticeSession">
+        SELECT *
+        FROM practice_session
+        WHERE user_id = #{userId}
+          AND host_id = #{hostId}
+          AND status = #{status}
+        ORDER BY id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="selectLatestActiveByUserHost" resultType="io.github.kevin.codify.entity.PracticeSession">
+        SELECT *
+        FROM practice_session
+        WHERE user_id = #{userId}
+          AND host_id = #{hostId}
+          AND status IN
+        <foreach collection="statuses" item="status" open="(" separator="," close=")">
+            #{status}
+        </foreach>
+          AND created_at &gt;= #{createdAfter}
+        ORDER BY id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="selectLatestRecentByUserHost" resultType="io.github.kevin.codify.entity.PracticeSession">
+        SELECT *
+        FROM practice_session
+        WHERE user_id = #{userId}
+          AND host_id = #{hostId}
+          AND created_at &gt;= #{createdAfter}
+        ORDER BY id DESC
+        LIMIT #{limit}
+    </select>
+</mapper>

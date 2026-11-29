@@ -100,14 +100,11 @@ export const useAccessStore = defineStore('core-access', {
     },
   },
   persist: {
-    // 持久化
-    pick: [
-      'accessToken',
-      'refreshToken',
-      'accessCodes',
-      'isLockScreen',
-      'lockScreenPassword',
-    ],
+    // 持久化。
+    // ⚠️ accessToken/refreshToken 故意不持久化（Codify FR-02-08 主站令牌策略）：
+    // 访问令牌仅存内存（Pinia state），刷新页面由路由守卫用 HttpOnly 刷新 Cookie
+    // 静默续期，杜绝 localStorage 中的令牌被同源脚本或预览页读取。
+    pick: ['accessCodes', 'isLockScreen', 'lockScreenPassword'],
   },
   state: (): AccessState => ({
     accessCodes: [],

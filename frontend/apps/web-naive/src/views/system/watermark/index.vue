@@ -22,7 +22,7 @@ const saving = ref(false);
 // ===================== 表单状态 =====================
 const form = reactive({
   enabled: true,
-  content: 'ShellForge',
+  content: 'Codify',
   fontColor: 'rgba(0,0,0,0.12)',
   fontSizeNum: 16,
   rows: 2,
@@ -44,7 +44,7 @@ onMounted(async () => {
   try {
     const cfg = await getWatermarkConfig();
     form.enabled = cfg.enabled === 1;
-    form.content = cfg.content || 'ShellForge';
+    form.content = cfg.content || 'Codify';
     form.fontColor = cfg.fontColor || 'rgba(0,0,0,0.12)';
     form.fontSizeNum = parseInt(cfg.fontSize || '16px', 10) || 16;
     form.rows = cfg.rows ?? 2;
@@ -73,7 +73,7 @@ async function handleSave() {
     await saveWatermarkConfig(payload);
     message.success('水印配置已保存');
     // 通知 basic.vue 刷新水印
-    window.dispatchEvent(new CustomEvent('shellforge:watermark-updated'));
+    window.dispatchEvent(new CustomEvent('codify:watermark-updated'));
   } catch {
     // 拦截器已统一提示
   } finally {
@@ -99,7 +99,7 @@ async function handleSave() {
           <n-form-item label="水印内容" path="content">
             <n-input
               v-model:value="form.content"
-              placeholder="如：ShellForge 机密"
+              placeholder="如：Codify 机密"
               style="max-width: 320px"
             />
           </n-form-item>

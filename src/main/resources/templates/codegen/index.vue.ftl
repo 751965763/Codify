@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * ${names.menuName} 管理页（由 ShellForge 代码生成器生成）。
+ * ${esc.lineComment(names.menuName)} 管理页（由 Codify 代码生成器生成）。
  *
  * 职责分离：
  * - index.vue                列表查询 + 搜索 + 分页 + 删除
@@ -62,7 +62,7 @@ const pagination = computed(() => ({
   itemCount: total.value,
   showSizePicker: true,
   pageSizes: [10, 20, 30, 40, 50],
-  prefix: ({ itemCount }: { itemCount: number }) => `共 $\{itemCount} 条`,
+  prefix: ({ itemCount }: { itemCount: number }) => `共 ${'$'}{itemCount} 条`,
 }));
 
 // ===================== 弹窗控制 =====================
@@ -82,11 +82,11 @@ function openEdit(row: ${names.pascalName}DTO) {
 function handleDelete(row: ${names.pascalName}DTO) {
   dialog.warning({
     title: '确认删除',
-    content: `确定删除「$\{row.id}」吗？`,
+    content: `确定删除「${'$'}{row.${pk.javaName}}」吗？`,
     positiveText: '删除',
     negativeText: '取消',
     async onPositiveClick() {
-      await delete${names.camelName?cap_first}(row.id);
+      await delete${names.camelName?cap_first}(row.${pk.javaName});
       message.success('已删除');
       load();
     },
@@ -97,8 +97,8 @@ function handleDelete(row: ${names.pascalName}DTO) {
 <#assign hasStatus = false>
 <#list cols as col><#if col.javaName == 'status'><#assign hasStatus = true></#if></#list>
 const columns = computed<DataTableColumns<${names.pascalName}DTO>>(() => [
-  { title: 'ID', key: 'id', width: 80 },
-<#list cols as col>  { title: '${col.comment!col.javaName}', key: '${col.javaName}', ellipsis: true },
+  { title: 'ID', key: '${pk.javaName}', width: 80 },
+<#list cols as col>  { title: '${esc.jsString(col.comment!col.javaName)}', key: '${col.javaName}', ellipsis: true },
 </#list><#if hasStatus>  {
     title: '状态',
     key: 'status',
@@ -168,7 +168,7 @@ load();
         搜索
       </n-button>
       <n-button v-access="'${names.permissionPrefix}:add'" type="primary" @click="openCreate">
-        新增${names.menuName}
+        新增${esc.htmlText(names.menuName)}
       </n-button>
     </div>
 
@@ -177,9 +177,10 @@ load();
       :columns="columns"
       :data="data"
       :loading="loading"
-      :row-key="(row: ${names.pascalName}DTO) => row.id"
+      :row-key="(row: ${names.pascalName}DTO) => row.${pk.javaName}"
       :bordered="false"
       size="small"
+      remote
       :pagination="pagination"
       @update:page="(p: number) => handlePageChange(p, pageSize)"
       @update:page-size="(s: number) => handlePageChange(1, s)"

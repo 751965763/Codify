@@ -1,77 +1,232 @@
+# ==============================================================================
+# Codify（在线 VS Code 编程教学平台）容器编排 —— 全新独立栈
+# ------------------------------------------------------------------------------
+# 重要约定：本文件与 ShellForge 项目完全隔离：
+#   - 容器名 / 镜像名 / 卷名 / 网络名全部使用 codify-* 前缀（不复用原 shellforge 资源）
+#   - 宿主机端口避开原项目：mysql -> 3307（原 3306），nginx -> 8090（原 80）
+#   - 数据库为全新 codify 库（新卷首建），表结构由 Flyway 迁移脚本与 DataInitializer 建立
+# 服务清单：
+#   mysql   : 元数据存储（MySQL 8，SRS 允许的 PostgreSQL 备选）
+#   app     : Spring Boot 4 业务中台（认证/课程/工作区文件 API/快照/提交）
+#   gitea   : Compose 托管的版本管理服务（内部 API + /gitea 浏览器入口）
+#   nginx   : 主站 SPA + 预览子域网关（*.preview.* 泛域名 -> 工作区目录静态托管 + CSP）
+# ==============================================================================
+
+name: codify
+
 services:
   mysql:
     image: mysql:8
-    container_name: shellforge-mysql
+    container_name: codify-mysql
+    # skip-name-resolve：Windows 端口代理(vpnkit)下客户端无 PTR 记录，
+    # mysqld 反向解析会拖死握手（30s+ 超时）；utf8mb4 为教学平台默认字符集
+    command:
+      - --skip-name-resolve
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
     environment:
-      MYSQL_DATABASE: shellforge
-      MYSQL_ROOT_PASSWORD: ${SHELLFORGE_DB_PASSWORD:-shellforge123}
+      MYSQL_DATABASE: codify
+      MYSQL_ROOT_PASSWORD: ${CODIFY_DB_PASSWORD:?请设置 CODIFY_DB_PASSWORD}
       TZ: Asia/Shanghai
     ports:
-      - "3306:3306"
+      # 宿主机 3309（3306/3307 被原 ShellForge 与僵尸代理占用；显式绑定回环更稳）
+      - "127.0.0.1:3309:3306"
     volumes:
-      - mysql-data:/var/lib/mysql
-      # 方案 A：仅挂建表脚本；种子由 DataInitializer 注入（不挂 2insert.sql）
-      - ./SQL/1create_table.sql:/docker-entrypoint-initdb.d/1create_table.sql:ro
+      - codify-mysql-data:/var/lib/mysql
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-p${SHELLFORGE_DB_PASSWORD:-shellforge123}"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-p${CODIFY_DB_PASSWORD:?请设置 CODIFY_DB_PASSWORD}"]
       interval: 10s
       timeout: 5s
       retries: 10
-    networks: [shellforge-net]
+    networks: [codify-net]
+    restart: unless-stopped
+
+  # MinIO：快照归档对象存储（可选组件）。
+  # 国内镜像源普遍对 minio 镜像限流/阻断，默认不启用 —— 应用自动回退本地文件目录；
+  # 需要 S3 兼容存储时显式启用：docker compose --profile minio up -d
+  minio:
+    image: minio/minio:latest
+    container_name: codify-minio
+    profiles: ["minio"]
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${CODIFY_MINIO_USER:-}
+      MINIO_ROOT_PASSWORD: ${CODIFY_MINIO_PASSWORD:-}
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    volumes:
+      - codify-minio-data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+    networks: [codify-net]
     restart: unless-stopped
 
   app:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: shellforge-app
+    image: codify-app:local
+    container_name: codify-app
     depends_on:
       mysql:
         condition: service_healthy
+      gitea:
+        condition: service_started
     environment:
-      # 时区必须与 mysql/前端一致：不设则 eclipse-temurin 默认 UTC，
-      # LocalDateTime.now() 全部偏 8 小时 → deadline 偏移 → 学生进考试即被前端倒计时判超时自动交卷
+      # 时区必须与 mysql/前端一致：不设则 eclipse-temurin 默认 UTC，时间字段整体偏 8 小时
       TZ: Asia/Shanghai
-      SHELLFORGE_DB_HOST: mysql
-      SHELLFORGE_DB_PORT: 3306
-      SHELLFORGE_DB_NAME: shellforge
-      SHELLFORGE_DB_USER: root
-      SHELLFORGE_DB_PASSWORD: ${SHELLFORGE_DB_PASSWORD:-shellforge123}
-      SHELLFORGE_SA_JWT_SECRET: ${SHELLFORGE_SA_JWT_SECRET:-pleaseReplaceWithAStrongSecretAtLeast32Chars!!}
-      SHELLFORGE_SECURITY_AES_KEY: ${SHELLFORGE_SECURITY_AES_KEY:-GITPadhjsotJDYZHA21h2Bz11Y9DMcJYNybwkGJAJhI=}
-      SHELLFORGE_DATA_INIT: "true"
-      # JVM 内存：堆上限加大到 3G（前后端分离后后端专注 API，内存余量充足）
-      # user.timezone 双保险：即使 TZ 环境变量未生效也强制 JVM 默认时区
-      JAVA_OPTS: "-Xms512m -Xmx3g -XX:+UseG1GC -Duser.timezone=Asia/Shanghai"
-    # 前后端分离部署：外部流量统一走 nginx:80，app 不再对宿主机暴露 8080。
-    # 如需临时调试后端，可放开下面注释（仅本机访问）：
-    # ports:
-    #   - "127.0.0.1:8080:8080"
+      CODIFY_DB_HOST: mysql
+      CODIFY_DB_PORT: 3306
+      CODIFY_DB_NAME: codify
+      CODIFY_DB_USER: root
+      CODIFY_DB_PASSWORD: ${CODIFY_DB_PASSWORD:?请设置 CODIFY_DB_PASSWORD}
+      CODIFY_SA_JWT_SECRET: ${CODIFY_SA_JWT_SECRET:?请设置 CODIFY_SA_JWT_SECRET}
+      CODIFY_SECURITY_AES_KEY: ${CODIFY_SECURITY_AES_KEY:?请设置 CODIFY_SECURITY_AES_KEY}
+      CODIFY_SECURITY_LEGACY_AES_KEY: ${CODIFY_SECURITY_LEGACY_AES_KEY:-}
+      # SSH/SFTP 主机密钥默认严格校验；普通连接不会自动写入 known_hosts
+      CODIFY_SSH_STRICT_HOST_KEY_CHECKING: ${CODIFY_SSH_STRICT_HOST_KEY_CHECKING:-yes}
+      CODIFY_DATA_INIT: "true"
+      CODIFY_INITIAL_ADMIN_PASSWORD: ${CODIFY_INITIAL_ADMIN_PASSWORD:-}
+      CODIFY_DEMO_ENABLED: ${CODIFY_DEMO_ENABLED:-false}
+      CODIFY_DEMO_TEACHER_PASSWORD: ${CODIFY_DEMO_TEACHER_PASSWORD:-}
+      CODIFY_DEMO_STUDENT_PASSWORD: ${CODIFY_DEMO_STUDENT_PASSWORD:-}
+      # 工作区根目录：app 在此写入学生代码，nginx 挂同一卷只读对外发布预览
+      CODIFY_WORKSPACE_DIR: /srv/workspaces
+      # 课程仓库（bare）：Sprint 4 作业提交推送目标（FR-05-02）
+      CODIFY_GIT_DIR: /srv/git
+      # Gitea 由 Compose 默认托管；API 仅走容器网络，浏览器入口经 nginx /gitea
+      CODIFY_GITEA_ENABLED: ${CODIFY_GITEA_ENABLED:-false}
+      CODIFY_GITEA_API_URL: "http://gitea:3000/api/v1"
+      CODIFY_GITEA_WEB_URL: ${CODIFY_GITEA_WEB_URL:-http://${CODIFY_SITE_HOST:-192.168.1.234}:8090/gitea}
+      CODIFY_GITEA_ADMIN_TOKEN: ${CODIFY_GITEA_ADMIN_TOKEN:-}
+      CODIFY_GITEA_SYNC_ON_MANUAL: ${CODIFY_GITEA_SYNC_ON_MANUAL:-false}
+      # 预览地址模板：{namespace} 为工作区命名空间；compose 内 nginx 映射 8090 端口
+      # 临时方案：*.localhost 只在每台客户机上解析回本机，部署后学生无法访问，
+      # 因此改用 sslip.io 公网泛解析（{ip}.sslip.io 自动解析到该 IP，无需自建 DNS）。
+      # 换服务器时只改 CODIFY_SITE_HOST（服务器对外 IP）即可。
+      CODIFY_PREVIEW_URL_TEMPLATE: "http://{namespace}.preview.${CODIFY_SITE_HOST:-192.168.1.234}.sslip.io:8090"
+      # 项目发布目录与访问地址（学生点击「发布」后复制到此，由 nginx 在主站 /publish/{userId}/ 路径同端口托管）
+      CODIFY_PUBLISH_DIR: /srv/published
+      CODIFY_PUBLISH_URL_TEMPLATE: "http://${CODIFY_SITE_HOST:-192.168.1.234}:8090/publish/{userId}/"
+      # 提交版本冻结页面（AC-04）：s{snapshotId} 子域由 nginx 反代到后端
+      CODIFY_PREVIEW_SNAPSHOT_URL_TEMPLATE: "http://s{snapshotId}.preview.${CODIFY_SITE_HOST:-192.168.1.234}.sslip.io:8090/{token}/"
+      # 求助掩码归档复现页面（Sprint 5，FR-06-11）：h{helpId} 子域
+      CODIFY_PREVIEW_HELP_URL_TEMPLATE: "http://h{helpId}.preview.${CODIFY_SITE_HOST:-192.168.1.234}.sslip.io:8090/{token}/"
+      # 分享短链地址模板（FR-06-07）
+      CODIFY_SHARE_URL_TEMPLATE: "http://${CODIFY_SITE_HOST:-192.168.1.234}:8090/#/s/{code}"
+      # ===== 容器化 IDE（code-server 池化，课程级开关）=====
+      # 课程 edu_course.ide_mode=CODE_SERVER 时，工作台加载 code-server 子域
+      CODIFY_IDE_ENABLED: "true"
+      CODIFY_IDE_URL_TEMPLATE: "http://{namespace}.t{token}.code.${CODIFY_SITE_HOST:-192.168.1.234}.sslip.io:8090"
+      CODIFY_IDE_MANAGER_URL: http://sandbox-manager:8091
+      CODIFY_SANDBOX_TOKEN: ${CODIFY_SANDBOX_TOKEN:?请设置 CODIFY_SANDBOX_TOKEN}
+      CODIFY_IDE_AUTH_SECRET: ${CODIFY_IDE_AUTH_SECRET:?请设置 CODIFY_IDE_AUTH_SECRET}
+      # 快照归档 MinIO（FR-04-03；MinIO 未启用时自动回退 CODIFY_ARCHIVE_DIR 落盘）
+      CODIFY_MINIO_ENDPOINT: http://minio:9000
+      CODIFY_MINIO_USER: ${CODIFY_MINIO_USER:-}
+      CODIFY_MINIO_PASSWORD: ${CODIFY_MINIO_PASSWORD:-}
+      CODIFY_MINIO_BUCKET: ${CODIFY_MINIO_BUCKET:-codify-snapshots}
+      CODIFY_ARCHIVE_DIR: /srv/archives
+      # JVM 内存：堆上限 2G（纯前端教学场景无编译负载，业务中台开销低）
+      JAVA_OPTS: "-Xms512m -Xmx2g -XX:+UseG1GC -Duser.timezone=Asia/Shanghai"
     volumes:
       # 持久化用户上传图片（容器内 Spring 映射 /uploads/** -> file:target/upload/），
       # 避免重建容器后上传文件丢失
-      - app-upload:/app/target/upload
-    dns:
-      - 8.8.8.8
-      - 114.114.114.114
-    networks: [shellforge-net]
+      - codify-app-upload:/app/target/upload
+      # 学生工作区目录：与 nginx 共享同一卷，预览子域按命名空间对外发布
+      - codify-workspaces:/srv/workspaces
+      # 发布产物目录：app 写入，nginx 挂到 /var/www/html/pub 只读托管
+      - codify-published:/srv/published
+      # 课程 bare 仓库卷（作业提交推送历史，FR-05-02）
+      - codify-git:/srv/git
+      # 归档回退目录（MinIO 未启用时快照包落盘）
+      - codify-archives:/srv/archives
+    # 前后端分离部署：外部流量统一走 nginx:8090，app 不对宿主机暴露 8080。
+    # 如需临时调试后端，可放开下面注释（仅本机访问，避开本地 dev 用的 8080）：
+    # ports:
+    #   - "127.0.0.1:8081:8080"
+    networks: [codify-net]
     restart: unless-stopped
 
-  # 前端 nginx：直接提供 SPA 静态产物，并反向代理 /api、/ws、/uploads 到 app
+  # 沙箱管理服务：code-server 容器池（池化 + 闲置回收 + 按实际并发扩容）
+  # 只被 app 内网调用，不映射宿主端口；容器仅挂载自己命名空间的子目录。
+  sandbox-manager:
+    build:
+      context: deploy/sandbox-manager
+      dockerfile: Dockerfile
+    image: codify-sandbox-manager:local
+    container_name: codify-sandbox-manager
+    environment:
+      SANDBOX_TOKEN: ${CODIFY_SANDBOX_TOKEN:?请设置 CODIFY_SANDBOX_TOKEN}
+      # 教学镜像：首次启动由管理服务自动构建（codercom/code-server + node/npm/pnpm）
+      CODE_SERVER_IMAGE: ${CODIFY_IDE_IMAGE:-codify-code-server:local}
+      # 闲置 20 分钟自动 stop；同时运行上限 110（第 111 个进入时 LRU 回收最久未活跃的）
+      # 30 只够一个 30 人班：50 人课堂会互相挤掉容器，反复冷启动
+      IDLE_MINUTES: ${CODIFY_IDE_IDLE_MINUTES:-20}
+      MAX_RUNNING: ${CODIFY_IDE_MAX_RUNNING:-110}
+      CPU_LIMIT: ${CODIFY_IDE_CPU:-0.5}
+      MEMORY_MB: ${CODIFY_IDE_MEMORY_MB:-1024}
+    volumes:
+      # 仅管理服务持有 docker.sock（后端 app 不直连 Docker daemon）
+      - /var/run/docker.sock:/var/run/docker.sock
+      # 工作区卷：探测真实卷名（volume-subpath 的 Source），并为新命名空间预创建子目录
+      - codify-workspaces:/srv/workspaces-ref
+      # 个性化数据卷：保存 code-server 的 settings.json（学生自选主题等），
+      # 容器闲置回收/重建后再次进入仍然保留（按命名空间子目录隔离）
+      - codify-ide-data:/srv/ide-data-ref
+    networks: [codify-net]
+    restart: unless-stopped
+
+  # Gitea：默认随主栈启动，数据保存在命名卷；浏览器经 nginx /gitea 访问。
+  gitea:
+    image: docker.gitea.com/gitea:28.4.0
+    container_name: codify-gitea
+    environment:
+      GITEA__database__DB_TYPE: sqlite3
+      GITEA__database__PATH: /data/gitea/gitea.db
+      GITEA__server__DOMAIN: ${CODIFY_SITE_HOST:-192.168.1.234}
+      GITEA__server__ROOT_URL: ${CODIFY_GITEA_ROOT_URL:-http://${CODIFY_SITE_HOST:-192.168.1.234}:8090/gitea/}
+      GITEA__server__DISABLE_SSH: "true"
+      GITEA__service__DISABLE_REGISTRATION: "true"
+      TZ: Asia/Shanghai
+    volumes:
+      - codify-gitea-data:/data
+    networks: [codify-net]
+    restart: unless-stopped
+
+  # 前端 nginx：主站 SPA 静态产物 + /api 反代 + 预览子域泛域名分流（*.preview.*）
+  # + 主站同端口 /publish/{userId}/ 路径发布托管
   nginx:
     build:
       context: .
       dockerfile: Dockerfile.nginx
-    container_name: shellforge-nginx
-    depends_on: [app]
+    image: codify-nginx:local
+    container_name: codify-nginx
+    depends_on: [app, gitea]
     ports:
-      - "80:80"
-    networks: [shellforge-net]
+      - "8090:80"
+    volumes:
+      # 只读挂载工作区卷：预览子域按命名空间映射到对应目录
+      - codify-workspaces:/srv/workspaces:ro
+      # 只读挂载发布卷：/publish/{userId}/ 对外托管
+      - codify-published:/var/www/html/pub:ro
+    networks: [codify-net]
     restart: unless-stopped
 
 volumes:
-  mysql-data:
-  app-upload:
+  codify-mysql-data:
+  codify-app-upload:
+  codify-workspaces:
+  codify-published:
+  codify-git:
+  codify-gitea-data:
+  codify-archives:
+  codify-ide-data:
+  codify-minio-data:
 
 networks:
-  shellforge-net:
+  codify-net:

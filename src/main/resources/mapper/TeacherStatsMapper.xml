@@ -1,0 +1,156 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.github.kevin.codify.mapper.TeacherStatsMapper">
+
+    <!-- 数据范围：教师任课校验 -->
+    <select id="countTeachingCourse" resultType="long">
+        SELECT COUNT(*) FROM edu_teacher_course
+        WHERE user_id = #{teacherId} AND course_id = #{courseId}
+    </select>
+
+    <select id="firstTeachingCourseId" resultType="java.lang.Long">
+        SELECT course_id FROM edu_teacher_course
+        WHERE user_id = #{teacherId}
+        ORDER BY course_id
+        LIMIT 1
+    </select>
+
+    <select id="firstCourseId" resultType="java.lang.Long">
+        SELECT id FROM edu_course ORDER BY id LIMIT 1
+    </select>
+
+    <select id="countCourse" resultType="long">
+        SELECT COUNT(*) FROM edu_course WHERE id = #{courseId}
+    </select>
+
+    <select id="countClassInCourse" resultType="long">
+        SELECT COUNT(*) FROM edu_class
+        WHERE id = #{classId} AND course_id = #{courseId}
+    </select>
+
+    <select id="context"
+            resultType="io.github.kevin.codify.mapper.projection.TeacherStatsPO$ContextRow">
+        SELECT c.name AS courseName, cl.name AS className
+        FROM edu_course c
+        LEFT JOIN edu_class cl ON cl.id = #{classId} AND cl.course_id = c.id
+        WHERE c.id = #{courseId}
+    </select>
+
+    <select id="listClasses"
+            resultType="io.github.kevin.codify.mapper.projection.TeacherStatsPO$ClassOptionRow">
+        SELECT cl.id AS id, cl.name AS name
+        FROM edu_class cl
+        WHERE cl.course_id = #{courseId}
+        ORDER BY cl.id
+    </select>
+
+    <!-- A1/A2：班级学生集合上做一次聚合，活跃 = 工作区/学习记录/考试作答/作业提交任一行为 -->
+    <select id="overview"
+            resultType="io.github.kevin.codify.mapper.projection.TeacherStatsPO$OverviewRow">
+        SELECT COUNT(DISTINCT e.user_id) AS studentCount,
+               COUNT(DISTINCT CASE WHEN
+                   <choose>
+                       <when test="start != null">
+                           w.id IS NOT NULL OR lr.id IS NOT NULL OR er.id IS NOT NULL OR cs.id IS NOT NULL
+                       </when>
+                       <otherwise>1 = 1</otherwise>
+                   </choose>
+                   THEN e.user_id END) AS activeCount
+        FROM edu_enrollment e
+        LEFT JOIN ws_workspace w ON w.user_id = e.user_id AND w.course_id = e.course_id
+            <if test="start != null"> AND w.last_active_at &gt;= #{start}</if>
+        LEFT JOIN learning_record lr ON lr.user_id = e.user_id
+            <if test="start != null"> AND lr.updated_at &gt;= #{start}</if>
+        LEFT JOIN exam_record er ON er.user_id = e.user_id
+            <if test="start != null"> AND er.start_time &gt;= #{start}</if>
+        LEFT JOIN code_submission cs ON cs.student_id = e.user_id
+            <if test="start != null"> AND cs.submitted_at &gt;= #{start}</if>
+        LEFT JOIN edu_assignment a ON a.id = cs.assignment_id AND a.course_id = #{courseId}
+        WHERE e.course_id = #{courseId}
+        <if test="classId != null"> AND e.class_id = #{classId}</if>
+    </select>
+
+    <!-- B1：章节完成人数（左连接补零章节；分母在 Service 用 A1） -->
+    <select id="chapterCompletion"
+            resultType="io.github.kevin.codify.mapper.projection.TeacherStatsPO$ChapterRow">
+        SELECT ch.id AS chapterId, ch.name AS chapterName,
+               COUNT(DISTINCT lr.user_id) AS doneCount
+        FROM chapter ch
+        LEFT JOIN learning_record lr ON lr.chapter_id = ch.id AND lr.status = 'DONE'
+            AND EXISTS (
+                SELECT 1 FROM edu_enrollment e
+                WHERE e.user_id = lr.user_id AND e.course_id = #{courseId}
+                <if test="classId != null"> AND e.class_id = #{classId}</if>
+            )
+        GROUP BY ch.id, ch.name, ch.sort
+        ORDER BY ch.sort, ch.id
+    </select>
+
+    <!-- C1/C2/C3：正式考试口径 exam_answer_id IS NOT NULL，成绩 COALESCE(manual_score, score) -->
+    <select id="examAggregate"
+            resultType="io.github.kevin.codify.mapper.projection.TeacherStatsPO$ExamAggRow">
+        SELECT
+            (SELECT COUNT(DISTINCT s.user_id)
+             FROM exam_session s
+             JOIN edu_enrollment e ON e.user_id = s.user_id AND e.course_id = #{courseId}
+                 <if test="classId != null"> AND e.class_id = #{classId}</if>
+             WHERE s.submit_time IS NOT NULL
+                 <if test="examId != null"> AND s.exam_id = #{examId}</if>
+                 <if test="start != null"> AND s.submit_time &gt;= #{start}</if>
+            ) AS attendanceCount,
+            COUNT(r.id) AS scoredCount,
+            SUM(CASE WHEN COALESCE(r.manual_score, r.score) &gt;= #{passLine} THEN 1 ELSE 0 END) AS passCount,
+            AVG(COALESCE(r.manual_score, r.score)) AS avgScore,
+            MAX(COALESCE(r.manual_score, r.score)) AS maxScore,
+            MIN(COALESCE(r.manual_score, r.score)) AS minScore
+        FROM exam_record r
+        JOIN exam_answer ans ON ans.id = r.exam_answer_id
+        JOIN exam_session s ON s.id = ans.session_id
+        JOIN edu_enrollment e ON e.user_id = r.user_id AND e.course_id = #{courseId}
+            <if test="classId != null"> AND e.class_id = #{classId}</if>
+        WHERE r.exam_answer_id IS NOT NULL
+          AND (r.score IS NOT NULL OR r.manual_score IS NOT NULL)
+          <if test="examId != null"> AND s.exam_id = #{examId}</if>
+          <if test="start != null"> AND r.start_time &gt;= #{start}</if>
+    </select>
+
+    <!-- C4：分数分桶 -->
+    <select id="scoreDistribution"
+            resultType="io.github.kevin.codify.mapper.projection.TeacherStatsPO$ScoreBucketRow">
+        SELECT CASE
+                   WHEN sc &lt; 60 THEN '0-59'
+                   WHEN sc &lt; 70 THEN '60-69'
+                   WHEN sc &lt; 80 THEN '70-79'
+                   WHEN sc &lt; 90 THEN '80-89'
+                   ELSE '90-100'
+               END AS label,
+               COUNT(*) AS count
+        FROM (
+            SELECT COALESCE(r.manual_score, r.score) AS sc
+            FROM exam_record r
+            JOIN exam_answer ans ON ans.id = r.exam_answer_id
+            JOIN exam_session s ON s.id = ans.session_id
+            JOIN edu_enrollment e ON e.user_id = r.user_id AND e.course_id = #{courseId}
+                <if test="classId != null"> AND e.class_id = #{classId}</if>
+            WHERE r.exam_answer_id IS NOT NULL
+              AND (r.score IS NOT NULL OR r.manual_score IS NOT NULL)
+              <if test="examId != null"> AND s.exam_id = #{examId}</if>
+              <if test="start != null"> AND r.start_time &gt;= #{start}</if>
+        ) t
+        GROUP BY label
+        ORDER BY MIN(sc)
+    </select>
+
+    <!-- D1：作业提交次数与迟交数（含 LATE） -->
+    <select id="practice"
+            resultType="io.github.kevin.codify.mapper.projection.TeacherStatsPO$PracticeRow">
+        SELECT COUNT(*) AS submissionCount,
+               SUM(CASE WHEN cs.status = 'LATE' THEN 1 ELSE 0 END) AS lateCount
+        FROM code_submission cs
+        JOIN edu_assignment a ON a.id = cs.assignment_id AND a.course_id = #{courseId}
+        JOIN edu_enrollment e ON e.user_id = cs.student_id AND e.course_id = #{courseId}
+            <if test="classId != null"> AND e.class_id = #{classId}</if>
+        WHERE 1 = 1
+        <if test="start != null"> AND cs.submitted_at &gt;= #{start}</if>
+    </select>
+</mapper>

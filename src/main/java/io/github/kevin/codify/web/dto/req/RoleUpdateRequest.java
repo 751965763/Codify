@@ -1,0 +1,20 @@
+package io.github.kevin.codify.web.dto.req;
+
+import lombok.Getter;
+import lombok.Setter;
+
+/**
+ * 更新角色请求体（部分更新，所有字段均可为空）。
+ */
+@Getter
+@Setter
+public class RoleUpdateRequest {
+
+    private String name;
+
+    private String code;
+
+    private String description;
+
+    private Integer status;
+}

@@ -1,0 +1,52 @@
+# ==============================================================================
+# Codify 教学用 code-server 镜像
+# ------------------------------------------------------------------------------
+# 官方 codercom/code-server 镜像不包含 PATH 上的 node/npm，学生无法在终端里
+# 执行 npm install / vite build。这里在其基础上补齐 Node 工具链：
+#   - Debian bookworm 官方源安装 nodejs + npm（Node 18，满足 Vite 5/6 与 Vue 3）
+#   - npm 默认走 npmmirror 国内镜像，并预装 pnpm
+# 工作区以 root 身份挂载（codify-workspaces 卷由后端 app 以 root 写入），
+# 访问控制完全由 nginx auth_request + 后端 HMAC 短期令牌负责。
+# ==============================================================================
+FROM codercom/code-server:4.101.2
+
+USER root
+
+# 国内构建可通过 --build-arg DEBIAN_MIRROR=mirrors.aliyun.com 加速
+ARG DEBIAN_MIRROR=deb.debian.org
+
+RUN set -eux; \
+    if [ -f /etc/apt/sources.list.d/debian.sources ]; then \
+        sed -i "s|deb.debian.org|${DEBIAN_MIRROR}|g" /etc/apt/sources.list.d/debian.sources; \
+    fi; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends nodejs npm ca-certificates; \
+    rm -rf /var/lib/apt/lists/*; \
+    npm config set registry https://registry.npmmirror.com --global; \
+    npm install -g pnpm@9 >/dev/null 2>&1 || echo "pnpm 安装跳过（npm 仍可用）"; \
+    node -v; npm -v
+
+# 中文界面 + Vue 教学扩展：预装与 VS Code 1.101.x 兼容的扩展（离线可用，
+# 不依赖课堂外网），所有学生共享同一份只读扩展目录：
+#   - 简体中文语言包 1.101.0（与 VS Code 1.101.x 严格匹配）
+#   - Vue (Official) 3.3.14：Vue SFC 语法高亮 / 类型提示 / 模板补全（engines ^1.88）
+#   - Vue Vine 1.7.28：Vue Vine 宏语法高亮（engines ^1.84）
+# 扩展目录与用户数据目录分离：
+#   /opt/codify/extensions                      <- 镜像内只读扩展
+#   /root/.local/share/code-server（数据卷）    <- 学生个性化设置（主题等）
+# 运行时由 sandbox-manager 追加
+#   --extensions-dir /opt/codify/extensions --locale zh-cn
+COPY vscode-language-pack-zh-hans-1.101.0.vsix /tmp/lp.vsix
+COPY vue-volar-3.3.14.vsix /tmp/volar.vsix
+COPY vue-vine-1.7.28.vsix /tmp/vue-vine.vsix
+RUN set -eux; \
+    mkdir -p /opt/codify/extensions; \
+    for ext in /tmp/lp.vsix /tmp/volar.vsix /tmp/vue-vine.vsix; do \
+        code-server --extensions-dir /opt/codify/extensions \
+            --install-extension "$ext" --force; \
+    done; \
+    rm -f /tmp/*.vsix; \
+    chmod -R a+rX /opt/codify; \
+    ls /opt/codify/extensions
+
+USER coder

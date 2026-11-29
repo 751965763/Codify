@@ -1,0 +1,89 @@
+uid=74_1 RootWebArea "菜单管理 - Codify" focusable focused url="http://192.168.189.131:8090/#/system/menu"
+  uid=74_2 complementary
+    uid=74_3 link focusable url="javascript:void 0"
+    uid=74_4 generic focusable
+      uid=74_5 menu orientation="vertical"
+        uid=74_6 menuitem focusable
+          uid=74_7 generic focusable
+        uid=74_8 menuitem focusable
+          uid=74_9 generic focusable
+  uid=74_10 banner
+    uid=74_11 link focusable url="javascript:void 0"
+    uid=74_12 button focusable invalid="false"
+    uid=74_13 generic focusable
+      uid=74_14 button "light" focusable invalid="false" live="polite" relevant="additions text"
+    uid=74_15 generic focusable
+      uid=74_16 button expandable focusable hasPopup="menu" invalid="false"
+    uid=74_17 button focusable invalid="false"
+    uid=74_18 button focusable invalid="false"
+    uid=74_19 button focusable invalid="false"
+    uid=74_20 button focusable invalid="false"
+    uid=74_21 button focusable invalid="false"
+    uid=74_22 button "理员" expandable focusable hasPopup="menu" invalid="false"
+  uid=74_23 generic focusable
+    uid=74_24 StaticText "分析页"
+    uid=74_25 StaticText "我的课程"
+    uid=74_26 StaticText "课程管理"
+    uid=74_27 StaticText "章节管理"
+    uid=74_28 StaticText "上机考试"
+    uid=74_29 StaticText "分析页"
+    uid=74_30 StaticText "工作台"
+    uid=74_31 StaticText "求助工单"
+    uid=74_32 StaticText "上机题目管理"
+    uid=74_33 StaticText "上机练习"
+    uid=74_34 StaticText "练习记录"
+    uid=74_35 StaticText "上机任务统计"
+    uid=74_36 StaticText "用户管理"
+    uid=74_37 StaticText "角色管理"
+    uid=74_38 StaticText "权限管理"
+    uid=74_39 StaticText "组织管理"
+    uid=74_40 StaticText "水印管理"
+    uid=74_41 StaticText "代码生成"
+    uid=74_42 StaticText "菜单管理"
+    uid=74_43 StaticText "操作日志"
+    uid=74_44 StaticText "平台监控"
+  uid=74_45 button expandable focusable hasPopup="menu" invalid="false"
+  uid=74_46 main
+    uid=74_47 heading "数据表" level="2"
+    uid=74_48 button "刷新" focusable invalid="false"
+    uid=74_49 StaticText "表名"
+    uid=74_50 StaticText "注释"
+    uid=74_51 StaticText "无数据"
+    uid=74_52 heading "字段信息" level="2"
+    uid=74_53 StaticText "请选择左侧的数据表"
+    uid=74_54 heading "生成选项" level="2"
+    uid=74_55 form
+      uid=74_56 StaticText "模块名"
+      uid=74_57 textbox "默认：{菜单名}管理" editable="plaintext" focusable invalid="false" settable
+      uid=74_58 StaticText "默认：{菜单名}管理"
+      uid=74_59 StaticText "菜单名"
+      uid=74_60 textbox "默认：表注释" editable="plaintext" focusable invalid="false" settable
+      uid=74_61 StaticText "默认：表注释"
+      uid=74_62 StaticText "模块图标"
+      uid=74_63 textbox "请输入" editable="plaintext" focusable invalid="false" settable value="lucide:app-window"
+      uid=74_64 StaticText "模块排序"
+      uid=74_65 textbox "请输入" editable="plaintext" focusable invalid="false" settable value="50"
+      uid=74_66 button focusable invalid="false"
+      uid=74_67 button focusable invalid="false"
+      uid=74_68 StaticText "菜单排序"
+      uid=74_69 textbox "请输入" editable="plaintext" focusable invalid="false" settable value="10"
+      uid=74_70 button focusable invalid="false"
+      uid=74_71 button focusable invalid="false"
+      uid=74_72 StaticText "生成范围"
+      uid=74_73 checkbox "后端 Java" checked="true" focusable
+      uid=74_74 checkbox "前端 Vue" checked="true" focusable
+      uid=74_75 checkbox "权限 SQL" checked="true" focusable
+      uid=74_76 StaticText "覆盖已存在"
+      uid=74_77 checkbox checked="false" focusable
+      uid=74_78 button "生成" disableable disabled invalid="false"
+    uid=74_79 StaticText "菜单管理"
+    uid=74_80 button focusable invalid="false"
+    uid=74_81 StaticText "暂无菜单数据"
+    uid=74_82 image "loading"
+  uid=74_83 contentinfo
+    uid=74_84 StaticText "Copyright © 2026"
+    uid=74_85 link "Codify" focusable url="javascript:void(0)"
+      uid=74_86 StaticText "Codify"
+  uid=74_87 button "偏好设置" focusable invalid="false"
+  uid=74_88 StaticText "未登录或登录已过期"
+  uid=74_89 StaticText "未登录或登录已过期"

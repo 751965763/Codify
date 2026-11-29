@@ -1,10 +1,10 @@
--- ShellForge 数据库表结构（单一可信来源）
+-- Codify 数据库表结构（单一可信来源）
 -- 说明：
 --   1) 本文件由旧 schema.sql 迁移而来，已为每张表、每个字段补充 MySQL COMMENT。
 --   2) 新增 organization 表；user 表新增 org_id（软关联 organization.id，允许为空，不加外键）。
 --   3) Docker 启动时由 MySQL 容器挂载到 /docker-entrypoint-initdb.d 自动执行建库与建表。
---      本地开发可手动导入：mysql shellforge < SQL/1create_table.sql
---   字符集统一 utf8mb4，库名 shellforge。
+--      本地开发可手动导入：mysql codify < SQL/1create_table.sql
+--   字符集统一 utf8mb4，库名 codify。
 
 CREATE TABLE IF NOT EXISTS host (
   id            BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '主机ID',

@@ -23,7 +23,7 @@ import {
   SettingIcon, ShopIcon, SkinIcon, SmileIcon, SolutionIcon, StarIcon, SwitcherIcon, TableIcon,
   TagIcon, UsersIcon, ThunderboltIcon, ToolIcon, TrophyIcon, UngroupIcon, UnlockIcon, UserIcon,
   VideoCameraIcon, WalletIcon, WifiIcon, WindowsIcon,
-} from '../../shellforge/icons';
+} from '../../codify/icons';
 import type { Component } from 'vue';
 
 const message = useMessage();

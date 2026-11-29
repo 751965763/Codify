@@ -5,7 +5,7 @@ import type { DataTableColumns, FormInst } from 'naive-ui';
 import { NButton, NIcon, NTooltip, NSpace, NTag, useDialog, useMessage } from 'naive-ui';
 import { createOrganization, deleteOrganization, pageOrganizations, updateOrganization } from '#/api/system/organization';
 import type { OrganizationCreateRequest, OrganizationDTO, OrganizationUpdateRequest } from '#/api/system/organization';
-import { EditIcon, DeleteIcon } from '../../shellforge/icons';
+import { EditIcon, DeleteIcon } from '../../codify/icons';
 
 const message = useMessage();
 const dialog = useDialog();

@@ -135,7 +135,7 @@ import {
   DownloadIcon,
   EditIcon,
   EyeIcon,
-} from '../../shellforge/icons';
+} from '../../codify/icons';
 import LearningDrawer from './LearningDrawer.vue';
 
 const loading = ref(false);

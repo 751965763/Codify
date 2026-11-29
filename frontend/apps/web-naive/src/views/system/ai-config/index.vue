@@ -2,7 +2,7 @@
 defineOptions({ name: 'SystemAiConfigIndex' });
 import { onMounted, ref } from 'vue';
 import { useMessage } from 'naive-ui';
-import { aiConfigApi, type AiConfigVO } from '#/api/shellforge/ai-config';
+import { aiConfigApi, type AiConfigVO } from '#/api/codify/ai-config';
 
 const message = useMessage();
 

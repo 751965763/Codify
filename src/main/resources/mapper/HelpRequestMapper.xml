@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.github.kevin.codify.mapper.HelpRequestMapper">
+
+    <select id="listVisible" resultType="io.github.kevin.codify.entity.HelpRequest">
+        SELECT *
+        FROM help_request
+        <where>
+            <choose>
+                <when test="scope == 'COURSE'">
+                    AND course_id IN
+                    <foreach collection="courseIds" item="courseId" open="(" separator="," close=")">
+                        #{courseId}
+                    </foreach>
+                </when>
+                <when test="scope == 'STUDENT'">
+                    AND student_id = #{studentId}
+                </when>
+                <when test="scope == 'ALL'">
+                    AND 1 = 1
+                </when>
+                <otherwise>
+                    AND 1 = 0
+                </otherwise>
+            </choose>
+            <if test="courseId != null">
+                AND course_id = #{courseId}
+            </if>
+            <if test="status != null and status != ''">
+                AND status = #{status}
+            </if>
+        </where>
+        ORDER BY created_at DESC
+        LIMIT #{limit}
+    </select>
+</mapper>

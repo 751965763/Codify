@@ -1,0 +1,291 @@
+package io.github.kevin.codify.workspace;
+
+import io.github.kevin.codify.common.ApiCode;
+import io.github.kevin.codify.common.BusinessException;
+import io.github.kevin.codify.entity.Workspace;
+import io.github.kevin.codify.service.SysOperationLogService;
+import io.github.kevin.codify.web.dto.resp.SysOperationLogDTO;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.DirectoryStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.stream.Stream;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+
+/**
+ * 虚拟文件服务（FR-02-04 / AC-09）：工作区文件树的增删改查。
+ *
+ * <p>安全铁律：
+ * <ol>
+ *   <li>任何路径先经 {@link WorkspacePathUtils#normalizeAndValidate}，再
+ *       {@link WorkspacePathUtils#ensureInside} 二次前缀校验；</li>
+ *   <li>越界/非法路径一律 403 并写审计日志（AC-09：拒绝并留痕）；</li>
+ *   <li>隐藏文件（. 开头）不可见、不可写（nginx 预览域同步拦截）。</li>
+ * </ol>
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class WorkspaceFileService {
+
+    private final WorkspaceService workspaceService;
+    private final WorkspaceProperties properties;
+    private final SysOperationLogService operationLogService;
+
+    /** 文件树节点。 */
+    public record TreeNode(List<TreeNode> children, boolean dir, String path, long size) {
+    }
+
+    /** 文件内容。 */
+    public record FileContent(String content, String path, LocalDateTime updatedAt) {
+    }
+
+    // ===================== 树 =====================
+
+    TreeNode tree(Workspace ws) {
+        Path root = resolveRoot(ws);
+        return buildNode(root, root, true);
+    }
+
+    private TreeNode buildNode(Path root, Path current, boolean dir) {
+        String relative = root.relativize(current).toString().replace('\\', '/');
+        if (!dir) {
+            try {
+                return new TreeNode(null, false, relative, Files.size(current));
+            } catch (IOException e) {
+                return new TreeNode(null, false, relative, 0);
+            }
+        }
+        List<TreeNode> children = new ArrayList<>();
+        try (DirectoryStream<Path> stream = Files.newDirectoryStream(current)) {
+            for (Path child : stream) {
+                String name = child.getFileName().toString();
+                if (name.startsWith(".")) {
+                    continue; // 隐藏文件不出树
+                }
+                children.add(buildNode(root, child, Files.isDirectory(child)));
+            }
+        } catch (IOException e) {
+            log.warn("读取目录失败 {}: {}", current, e.getMessage());
+        }
+        children.sort(Comparator
+                .comparing((TreeNode n) -> !n.dir())
+                .thenComparing(TreeNode::path));
+        return new TreeNode(children, true, relative, 0);
+    }
+
+    // ===================== 读 =====================
+
+    FileContent read(Workspace ws, String rawPath) {
+        Path target = resolveSecure(ws, rawPath);
+        if (!Files.exists(target) || Files.isDirectory(target)) {
+            throw new BusinessException(ApiCode.NOT_FOUND, "文件不存在：" + rawPath);
+        }
+        try {
+            long size = Files.size(target);
+            if (size > properties.getMaxFileBytes()) {
+                throw new BusinessException(ApiCode.VALIDATION_ERROR,
+                        "文件超过 " + (properties.getMaxFileBytes() / 1024 / 1024) + "MB 上限，禁止读取");
+            }
+            return new FileContent(Files.readString(target, StandardCharsets.UTF_8),
+                    WorkspacePathUtils.normalizeAndValidate(rawPath),
+                    Files.getLastModifiedTime(target).toInstant()
+                            .atZone(java.time.ZoneId.systemDefault()).toLocalDateTime());
+        } catch (IOException e) {
+            throw new BusinessException(ApiCode.INTERNAL, "读取文件失败：" + e.getMessage());
+        }
+    }
+
+    // ===================== 写（编辑器自动保存/新建） =====================
+
+    void write(Workspace ws, String rawPath, String content, boolean overwrite,
+                      Long actorUserId) {
+        String path = WorkspacePathUtils.normalizeAndValidate(rawPath);
+        if (path.isEmpty()) {
+            throw new BusinessException(ApiCode.FORBIDDEN, "不能写工作区根目录");
+        }
+        Path root = resolveRoot(ws);
+        Path target = WorkspacePathUtils.ensureInside(root, root.resolve(path));
+        try {
+            if (Files.exists(target) && !overwrite) {
+                throw new BusinessException(ApiCode.VALIDATION_ERROR, "文件已存在：" + path);
+            }
+            ensureQuota(ws, root, content == null ? 0 : content.getBytes(StandardCharsets.UTF_8).length);
+            Files.createDirectories(target.getParent());
+            Files.writeString(target, content == null ? "" : content, StandardCharsets.UTF_8,
+                    StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
+            refreshSize(ws, root);
+        } catch (IOException e) {
+            throw new BusinessException(ApiCode.INTERNAL, "写入文件失败：" + e.getMessage());
+        }
+    }
+
+    // ===================== 目录 =====================
+
+    void mkdir(Workspace ws, String rawPath) {
+        String path = WorkspacePathUtils.normalizeAndValidate(rawPath);
+        if (path.isEmpty()) {
+            throw new BusinessException(ApiCode.FORBIDDEN, "目录名不能为空");
+        }
+        Path root = resolveRoot(ws);
+        Path target = WorkspacePathUtils.ensureInside(root, root.resolve(path));
+        try {
+            Files.createDirectories(target);
+        } catch (IOException e) {
+            throw new BusinessException(ApiCode.INTERNAL, "创建目录失败：" + e.getMessage());
+        }
+    }
+
+    // ===================== 删除 / 重命名 =====================
+
+    void delete(Workspace ws, String rawPath) {
+        String path = WorkspacePathUtils.normalizeAndValidate(rawPath);
+        if (path.isEmpty()) {
+            throw new BusinessException(ApiCode.FORBIDDEN, "不能删除工作区根目录");
+        }
+        Path root = resolveRoot(ws);
+        Path target = WorkspacePathUtils.ensureInside(root, root.resolve(path));
+        if (!Files.exists(target)) {
+            throw new BusinessException(ApiCode.NOT_FOUND, "路径不存在：" + path);
+        }
+        try (Stream<Path> walk = Files.walk(target)) {
+            walk.sorted(Comparator.reverseOrder()).forEach(p -> {
+                try {
+                    Files.deleteIfExists(p);
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+            });
+        } catch (IOException | UncheckedIOException e) {
+            throw new BusinessException(ApiCode.INTERNAL, "删除失败：" + e.getMessage());
+        }
+        refreshSize(ws, root);
+    }
+
+    void rename(Workspace ws, String rawFrom, String rawTo) {
+        String from = WorkspacePathUtils.normalizeAndValidate(rawFrom);
+        String to = WorkspacePathUtils.normalizeAndValidate(rawTo);
+        if (from.isEmpty() || to.isEmpty()) {
+            throw new BusinessException(ApiCode.FORBIDDEN, "重命名路径不能为空");
+        }
+        Path root = resolveRoot(ws);
+        Path source = WorkspacePathUtils.ensureInside(root, root.resolve(from));
+        Path target = WorkspacePathUtils.ensureInside(root, root.resolve(to));
+        if (!Files.exists(source)) {
+            throw new BusinessException(ApiCode.NOT_FOUND, "源路径不存在：" + from);
+        }
+        if (Files.exists(target)) {
+            throw new BusinessException(ApiCode.VALIDATION_ERROR, "目标已存在：" + to);
+        }
+        try {
+            Files.createDirectories(target.getParent());
+            Files.move(source, target);
+        } catch (IOException e) {
+            throw new BusinessException(ApiCode.INTERNAL, "重命名失败：" + e.getMessage());
+        }
+    }
+
+    // ===================== 上传（multipart 由 Controller 解析后传入） =====================
+
+    void upload(Workspace ws, String rawPath, byte[] bytes) {
+        if (bytes == null || bytes.length == 0) {
+            throw new BusinessException(ApiCode.VALIDATION_ERROR, "上传内容为空");
+        }
+        if (bytes.length > properties.getMaxFileBytes()) {
+            throw new BusinessException(ApiCode.VALIDATION_ERROR,
+                    "超过单文件 " + (properties.getMaxFileBytes() / 1024 / 1024) + "MB 上限");
+        }
+        Path root = resolveRoot(ws);
+        Path target = WorkspacePathUtils.ensureInside(root, root.resolve(
+                WorkspacePathUtils.normalizeAndValidate(rawPath)));
+        try {
+            ensureQuota(ws, root, bytes.length);
+            Files.createDirectories(target.getParent());
+            Files.write(target, bytes, StandardOpenOption.CREATE,
+                    StandardOpenOption.TRUNCATE_EXISTING);
+            refreshSize(ws, root);
+        } catch (IOException e) {
+            throw new BusinessException(ApiCode.INTERNAL, "上传失败：" + e.getMessage());
+        }
+    }
+
+    // ===================== 内部 =====================
+
+    private Path resolveRoot(Workspace ws) {
+        String namespace = WorkspacePathUtils.validateNamespace(ws.getNamespace());
+        return WorkspacePathUtils.ensureInside(workspaceService.workspaceRoot(),
+                workspaceService.workspaceRoot().resolve(namespace));
+    }
+
+    private Path resolveSecure(Workspace ws, String rawPath) {
+        try {
+            String path = WorkspacePathUtils.normalizeAndValidate(rawPath);
+            Path root = resolveRoot(ws);
+            return WorkspacePathUtils.ensureInside(root,
+                    path.isEmpty() ? root : root.resolve(path));
+        } catch (BusinessException e) {
+            // AC-09：路径越界尝试写审计日志（拒绝并留痕）
+            auditPathViolation(ws, rawPath, e.getMessage());
+            throw e;
+        }
+    }
+
+    private void auditPathViolation(Workspace ws, String rawPath, String reason) {
+        try {
+            SysOperationLogDTO opLog = new SysOperationLogDTO();
+            opLog.setOperUser("workspace:" + ws.getNamespace());
+            opLog.setOperPath(rawPath == null ? "" : rawPath);
+            opLog.setOperType("SECURITY");
+            opLog.setOperTime(LocalDateTime.now());
+            opLog.setRequestMethod("PATH");
+            opLog.setResponseStatus(403);
+            opLog.setOperParam(reason);
+            opLog.setDurationMs(0);
+            // 基线表的 created_at 无 DEFAULT，须显式赋值
+            opLog.setCreatedAt(LocalDateTime.now());
+            operationLogService.saveAsync(opLog);
+            log.warn("[AC-09] 路径越界已拦截并留痕 workspace={} path={} reason={}",
+                    ws.getNamespace(), rawPath, reason);
+        } catch (Exception e) {
+            log.error("写审计日志失败", e);
+        }
+    }
+
+    private void ensureQuota(Workspace ws, Path root, long incomingDelta) {
+        long current = dirSize(root);
+        if (current + incomingDelta > properties.getQuotaBytes()) {
+            throw new BusinessException(ApiCode.VALIDATION_ERROR,
+                    "超出工作区配额（" + (properties.getQuotaBytes() / 1024 / 1024) + "MB），请清理文件");
+        }
+    }
+
+    private void refreshSize(Workspace ws, Path root) {
+        ws.setSizeBytes(dirSize(root));
+    }
+
+    private long dirSize(Path dir) {
+        try (Stream<Path> walk = Files.walk(dir)) {
+            return walk.filter(Files::isRegularFile)
+                    .mapToLong(p -> {
+                        try {
+                            return Files.size(p);
+                        } catch (IOException e) {
+                            return 0;
+                        }
+                    })
+                    .sum();
+        } catch (IOException e) {
+            return 0;
+        }
+    }
+}

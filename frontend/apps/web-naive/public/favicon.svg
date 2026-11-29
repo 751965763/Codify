@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Codify">
+  <!-- 深色圆角底：保证白色线段在浅色标签栏上依然可见 -->
+  <rect width="64" height="64" rx="14" fill="#0B1220" />
+  <!-- 四色方形轮廓：每条边顺时针错开 6px，端点互不连接 -->
+  <path d="M21 15h28" stroke="#3B82F6" stroke-width="7" stroke-linecap="round" />
+  <path d="M49 21v28" stroke="#06B6D4" stroke-width="7" stroke-linecap="round" />
+  <path d="M43 49H15" stroke="#EF4444" stroke-width="7" stroke-linecap="round" />
+  <path d="M15 43V15" stroke="#FFFFFF" stroke-width="7" stroke-linecap="round" />
+</svg>

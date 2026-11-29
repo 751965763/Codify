@@ -9,10 +9,10 @@
         <relativePath/> <!-- lookup parent from repository -->
     </parent>
     <groupId>io.github.kevin</groupId>
-    <artifactId>ShellForge</artifactId>
+    <artifactId>Codify</artifactId>
     <version>0.0.1-SNAPSHOT</version>
-    <name>ShellForge</name>
-    <description>ShellForge</description>
+    <name>Codify</name>
+    <description>Codify - 在线 VS Code 编程教学平台（纯前端教学场景，零常驻容器）</description>
     <url/>
     <licenses>
         <license/>
@@ -55,6 +55,12 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.tngtech.archunit</groupId>
+            <artifactId>archunit-junit5</artifactId>
+            <version>1.5.1</version>
             <scope>test</scope>
         </dependency>
         <dependency>
@@ -138,17 +144,55 @@
             <artifactId>spring-security-crypto</artifactId>
         </dependency>
 
+        <!-- Flyway：数据库版本化迁移（Sprint 1 起 DDL 一律走 V*__*.sql，版本由 Boot 4 父 POM 锁定 12.x）。
+             Spring Boot 4 自动配置模块化：必须用 spring-boot-starter-flyway 携带 spring-boot-flyway 自动配置模块，
+             仅引 flyway-core 不会触发迁移执行。 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-flyway</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-mysql</artifactId>
+        </dependency>
+
+        <!-- SpringDoc OpenAPI 3：自动生成接口文档（/v3/api-docs + swagger-ui），供前端联调 -->
+        <dependency>
+            <groupId>org.springdoc</groupId>
+            <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+            <version>3.0.0</version>
+        </dependency>
+
+        <!-- Eclipse JGit 7：服务端完成 commit、tag、diff 与归档，无需安装 git 客户端（Sprint 0 PoC 验证） -->
+        <dependency>
+            <groupId>org.eclipse.jgit</groupId>
+            <artifactId>org.eclipse.jgit</artifactId>
+            <version>7.8.1.202611041320-r</version>
+        </dependency>
+        <!-- jgit-archive：为 ArchiveCommand 注册 zip/tar 等归档格式 -->
+        <dependency>
+            <groupId>org.eclipse.jgit</groupId>
+            <artifactId>org.eclipse.jgit.archive</artifactId>
+            <version>7.8.1.202611041320-r</version>
+        </dependency>
+
+        <!-- MinIO：快照归档包对象存储（Sprint 3，FR-04-03；S3 兼容便于未来上云） -->
+        <dependency>
+            <groupId>io.minio</groupId>
+            <artifactId>minio</artifactId>
+            <version>8.5.17</version>
+        </dependency>
+
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-autoconfigure</artifactId>
         </dependency>
 
-        <!-- 代码生成：后端 Java 模板引擎（Thymeleaf，TEXT 纯文本模式渲染源码） -->
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-thymeleaf</artifactId>
-        </dependency>
-        <!-- 代码生成：前端 Vue / SQL 模板引擎（Freemarker，纯文本模式渲染源码） -->
+        <!-- 代码生成：全部 Java、Vue 与 SQL 模板统一由 FreeMarker 纯文本渲染 -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-freemarker</artifactId>
@@ -223,6 +267,87 @@
                                     <version>0.2.0</version>
                                 </path>
                             </annotationProcessorPaths>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <version>0.8.16</version>
+                <executions>
+                    <execution>
+                        <id>prepare-agent</id>
+                        <goals>
+                            <goal>prepare-agent</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>report</id>
+                        <phase>test</phase>
+                        <goals>
+                            <goal>report</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>check-coverage</id>
+                        <phase>test</phase>
+                        <goals>
+                            <goal>check</goal>
+                        </goals>
+                        <configuration>
+                            <rules>
+                                <rule>
+                                    <element>BUNDLE</element>
+                                    <limits>
+                                        <limit>
+                                            <counter>LINE</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>0.21</minimum>
+                                        </limit>
+                                        <limit>
+                                            <counter>BRANCH</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>0.17</minimum>
+                                        </limit>
+                                    </limits>
+                                </rule>
+                                <rule>
+                                    <element>PACKAGE</element>
+                                    <includes>
+                                        <include>io.github.kevin.codify.security.*</include>
+                                    </includes>
+                                    <limits>
+                                        <limit>
+                                            <counter>LINE</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>0.90</minimum>
+                                        </limit>
+                                    </limits>
+                                </rule>
+                                <rule>
+                                    <element>CLASS</element>
+                                    <includes>
+                                        <include>io/github/kevin/codify/codegen/service/CodeGenerator</include>
+                                        <include>io/github/kevin/codify/codegen/service/TemplateEscapers</include>
+                                        <include>io/github/kevin/codify/security/RbacMutationPolicy</include>
+                                        <include>io/github/kevin/codify/converter/UserConvertMapperImpl</include>
+                                        <include>io/github/kevin/codify/converter/ExamRecordConvertMapperImpl</include>
+                                        <include>io/github/kevin/codify/service/impl/RefreshTokenServiceImpl</include>
+                                        <include>io/github/kevin/codify/service/impl/ExamAccessServiceImpl</include>
+                                        <include>io/github/kevin/codify/ssh/HostHandshakeInterceptor</include>
+                                        <include>io/github/kevin/codify/ssh/SshSessionManager</include>
+                                    </includes>
+                                    <limits>
+                                        <limit>
+                                            <counter>LINE</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>0.70</minimum>
+                                        </limit>
+                                    </limits>
+                                </rule>
+                            </rules>
                         </configuration>
                     </execution>
                 </executions>

@@ -1,0 +1,477 @@
+<script setup lang="ts">
+/**
+ * 教师作业管理与批改（Sprint 4，FR-05-01/04/05/06）：
+ * 作业 CRUD + 全班提交列表 + 成绩评语 + 只读页面复现 + 归档下载 + 多次提交版本对比。
+ */
+import { computed, onMounted, ref } from 'vue';
+
+import dayjs from 'dayjs';
+import {
+  NButton,
+  NDatePicker,
+  NDrawer,
+  NDrawerContent,
+  NForm,
+  NFormItem,
+  NInput,
+  NInputNumber,
+  NModal,
+  NPopconfirm,
+  NSwitch,
+  NTag,
+  useDialog,
+  useMessage,
+} from 'naive-ui';
+
+import {
+  assignmentApi,
+  type AssignmentApi,
+} from '#/api/codify/assignment';
+import type { SnapshotApi } from '#/api/codify/snapshot';
+import GiteaBranchBrowser from '#/views/codify/course/manage/components/GiteaBranchBrowser.vue';
+import SnapshotDiffModal from '#/views/codify/workspace/components/SnapshotDiffModal.vue';
+
+const props = defineProps<{ courseId: number }>();
+
+const message = useMessage();
+const dialog = useDialog();
+
+// ===================== 作业列表 =====================
+const loading = ref(false);
+const assignments = ref<AssignmentApi.AssignmentWithCount[]>([]);
+
+async function load() {
+  loading.value = true;
+  try {
+    assignments.value = (await assignmentApi.listByCourse(props.courseId)) ?? [];
+  } finally {
+    loading.value = false;
+  }
+}
+
+// ===================== 作业创建/编辑 =====================
+const modal = ref(false);
+const editing = ref<AssignmentApi.AssignmentDTO | null>(null);
+const form = ref({
+  allowLate: false,
+  deadlineTs: null as null | number,
+  description: '',
+  maxAttempts: 3,
+  title: '',
+});
+
+function openCreate() {
+  editing.value = null;
+  form.value = { allowLate: false, deadlineTs: dayjs().add(7, 'day').valueOf(), description: '', maxAttempts: 3, title: '' };
+  modal.value = true;
+}
+
+function openEdit(a: AssignmentApi.AssignmentDTO) {
+  editing.value = a;
+  form.value = {
+    allowLate: a.allowLate === 1,
+    deadlineTs: a.deadline ? dayjs(a.deadline).valueOf() : null,
+    description: a.description ?? '',
+    maxAttempts: a.maxAttempts,
+    title: a.title,
+  };
+  modal.value = true;
+}
+
+async function submit() {
+  if (!form.value.title.trim()) {
+    message.error('请填写作业标题');
+    return;
+  }
+  const payload: Partial<AssignmentApi.AssignmentDTO> & { courseId: number } = {
+    allowLate: form.value.allowLate ? 1 : 0,
+    courseId: props.courseId,
+    deadline: form.value.deadlineTs
+      ? dayjs(form.value.deadlineTs).format('YYYY-MM-DDTHH:mm:ss')
+      : null,
+    description: form.value.description,
+    maxAttempts: form.value.maxAttempts,
+    title: form.value.title.trim(),
+  };
+  try {
+    if (editing.value) {
+      await assignmentApi.update(editing.value.id, payload);
+      message.success('作业已更新');
+    } else {
+      await assignmentApi.create(payload);
+      message.success('作业已发布');
+    }
+    modal.value = false;
+    await load();
+  } catch {
+    // 拦截器统一提示
+  }
+}
+
+function confirmRemove(a: AssignmentApi.AssignmentDTO) {
+  dialog.warning({
+    title: '删除作业',
+    content: `确定删除「${a.title}」？已有提交的作业无法删除（请改用归档）。`,
+    positiveText: '删除',
+    negativeText: '取消',
+    async onPositiveClick() {
+      await assignmentApi.remove(a.id);
+      message.success('已删除');
+      await load();
+    },
+  });
+}
+
+// ===================== 提交列表与批改 =====================
+const submissionsDrawer = ref(false);
+const activeAssignment = ref<AssignmentApi.AssignmentDTO | null>(null);
+const submissions = ref<AssignmentApi.SubmissionRow[]>([]);
+const submissionsLoading = ref(false);
+/** 行内编辑的成绩/评语草稿 */
+const gradeDraft = ref<Record<number, { comment: string; score: null | number }>>({});
+
+/** 只读页面复现（AC-04：独立源沙箱 iframe） */
+const previewModal = ref(false);
+const previewUrl = ref('');
+const previewSandbox = ref('');
+const previewRow = ref<AssignmentApi.SubmissionRow | null>(null);
+
+/** 版本对比（同一作业两次提交，FR-05-06） */
+const diffModal = ref(false);
+const diffA = ref<SnapshotApi.SnapshotDTO | null>(null);
+const diffB = ref<SnapshotApi.SnapshotDTO | null>(null);
+
+const giteaModal = ref(false);
+const giteaAssignment = ref<AssignmentApi.AssignmentDTO | null>(null);
+const giteaInitialBranch = ref('');
+
+const submissionGroups = computed(() => {
+  const groups = new Map<number, AssignmentApi.SubmissionRow[]>();
+  for (const row of submissions.value) {
+    const rows = groups.get(row.studentId) ?? [];
+    rows.push(row);
+    groups.set(row.studentId, rows);
+  }
+  return [...groups.entries()].sort(([left], [right]) => left - right);
+});
+
+function openGitea(a: AssignmentApi.AssignmentDTO, branch = '') {
+  giteaAssignment.value = a;
+  giteaInitialBranch.value = branch;
+  giteaModal.value = true;
+}
+
+function openStudentGitea(studentId: number) {
+  if (!activeAssignment.value) return;
+  openGitea(activeAssignment.value, `a${activeAssignment.value.id}-u${studentId}`);
+}
+
+async function openSubmissions(a: AssignmentApi.AssignmentDTO) {
+  activeAssignment.value = a;
+  submissionsDrawer.value = true;
+  await loadSubmissions(a.id);
+}
+
+async function loadSubmissions(assignmentId: number) {
+  submissionsLoading.value = true;
+  try {
+    submissions.value = (await assignmentApi.listSubmissions(assignmentId)) ?? [];
+    gradeDraft.value = {};
+    for (const row of submissions.value) {
+      gradeDraft.value[row.id] = { comment: row.comment ?? '', score: row.score };
+    }
+  } finally {
+    submissionsLoading.value = false;
+  }
+}
+
+async function saveGrade(row: AssignmentApi.SubmissionRow) {
+  const draft = gradeDraft.value[row.id];
+  if (!draft) return;
+  try {
+    await assignmentApi.grade(row.id, { comment: draft.comment || null, score: draft.score });
+    message.success(`已登记成绩：${row.username} 第 ${row.attemptNo} 次提交`);
+    await loadSubmissions(row.assignmentId);
+  } catch {
+    // 拦截器统一提示
+  }
+}
+
+function updateGradeScore(row: AssignmentApi.SubmissionRow, value: null | number) {
+  const draft = gradeDraft.value[row.id];
+  if (draft) draft.score = value;
+}
+
+function updateGradeComment(row: AssignmentApi.SubmissionRow, value: string) {
+  const draft = gradeDraft.value[row.id];
+  if (draft) draft.comment = value;
+}
+
+async function openReproduce(row: AssignmentApi.SubmissionRow) {
+  const info = await assignmentApi.previewUrl(row.id);
+  previewRow.value = row;
+  previewUrl.value = info.url;
+  previewSandbox.value = info.sandbox;
+  previewModal.value = true;
+}
+
+/** 选择同一学生的两次提交做版本对比（FR-05-06） */
+const comparePick = ref<AssignmentApi.SubmissionRow | null>(null);
+function pickCompare(row: AssignmentApi.SubmissionRow) {
+  if (!comparePick.value) {
+    comparePick.value = row;
+    message.info(`已选基准：${row.username} 第 ${row.attemptNo} 次，再选择另一份提交完成对比`);
+    return;
+  }
+  if (comparePick.value.id === row.id) {
+    comparePick.value = null;
+    return;
+  }
+  if (comparePick.value.studentId !== row.studentId) {
+    message.error('版本对比需选择同一学生的两次提交');
+    comparePick.value = null;
+    return;
+  }
+  // 构造最小 SnapshotDTO 复用 diff 组件
+  diffA.value = {
+    archiveFailReason: null,
+    archiveStatus: 'DONE',
+    createdAt: comparePick.value.submittedAt,
+    fileCount: comparePick.value.fileCount,
+    gitCommit: comparePick.value.gitCommit,
+    id: comparePick.value.id,
+    label: `${comparePick.value.username} 第${comparePick.value.attemptNo}次`,
+    sizeBytes: comparePick.value.sizeBytes,
+    storageKey: null,
+    type: 'SUBMIT',
+    workspaceId: 0,
+  };
+  diffB.value = {
+    archiveFailReason: null,
+    archiveStatus: 'DONE',
+    createdAt: row.submittedAt,
+    fileCount: row.fileCount,
+    gitCommit: row.gitCommit,
+    id: row.id,
+    label: `${row.username} 第${row.attemptNo}次`,
+    sizeBytes: row.sizeBytes,
+    storageKey: null,
+    type: 'SUBMIT',
+    workspaceId: 0,
+  };
+  diffModal.value = true;
+}
+
+function onDiffClose() {
+  diffModal.value = false;
+  comparePick.value = null;
+}
+
+onMounted(load);
+</script>
+
+<template>
+  <div>
+    <div class="mb-3 flex items-center justify-between">
+      <div class="text-sm font-medium">作业</div>
+      <NButton size="small" type="primary" @click="openCreate">新增作业</NButton>
+    </div>
+
+    <div
+      v-if="assignments.length === 0"
+      class="rounded border border-dashed border-gray-300 px-4 py-6 text-center text-xs text-gray-400 dark:border-gray-700"
+    >
+      暂无作业，点击「新增作业」发布实验任务（学生将在工作台命令栏提交）
+    </div>
+
+    <div class="space-y-2">
+      <div
+        v-for="a in assignments"
+        :key="a.id"
+        class="rounded-lg border border-gray-200 p-3 text-sm dark:border-gray-700"
+      >
+        <div class="mb-1 flex flex-wrap items-center gap-2">
+          <span class="font-medium">{{ a.title }}</span>
+          <NTag size="small" :bordered="false" :type="a.status === 1 ? 'success' : 'default'">
+            {{ a.status === 1 ? '已发布' : '已归档' }}
+          </NTag>
+          <NTag v-if="a.deadline" size="small" :bordered="false">
+            截止 {{ dayjs(a.deadline).format('MM-DD HH:mm') }}
+          </NTag>
+          <NTag v-if="a.allowLate === 1" size="small" :bordered="false" type="warning">
+            允许迟交
+          </NTag>
+          <NTag size="small" :bordered="false" type="info">
+            最多 {{ a.maxAttempts }} 次
+          </NTag>
+        </div>
+        <div class="mb-2 text-xs text-gray-500">{{ a.description }}</div>
+        <div class="flex flex-wrap gap-2">
+          <NButton size="tiny" type="primary" ghost @click="openSubmissions(a)">
+            提交列表与批改
+          </NButton>
+          <NButton size="tiny" @click="openGitea(a)">Gitea 分支</NButton>
+          <NButton size="tiny" quaternary @click="openEdit(a)">编辑</NButton>
+          <NPopconfirm @positive-click="confirmRemove(a)">
+            <template #trigger>
+              <NButton size="tiny" type="error" quaternary>删除</NButton>
+            </template>
+            确认删除该作业？
+          </NPopconfirm>
+        </div>
+      </div>
+    </div>
+
+    <!-- 作业创建/编辑 -->
+    <NModal v-model:show="modal" preset="card" :title="editing ? '编辑作业' : '新增作业'" style="width: 520px">
+      <NForm label-placement="left" label-width="90">
+        <NFormItem label="作业标题">
+          <NInput v-model:value="form.title" placeholder="如 实验一：Vue 计数器" />
+        </NFormItem>
+        <NFormItem label="作业说明">
+          <NInput v-model:value="form.description" type="textarea" :rows="3" />
+        </NFormItem>
+        <NFormItem label="截止时间">
+          <NDatePicker
+            v-model:value="form.deadlineTs"
+            type="datetime"
+            clearable
+            class="w-full"
+          />
+        </NFormItem>
+        <NFormItem label="允许迟交">
+          <NSwitch v-model:value="form.allowLate" />
+        </NFormItem>
+        <NFormItem label="提交次数">
+          <NInputNumber v-model:value="form.maxAttempts" :min="1" :max="20" class="w-full" />
+        </NFormItem>
+      </NForm>
+      <template #footer>
+        <div class="flex justify-end gap-2">
+          <NButton @click="modal = false">取消</NButton>
+          <NButton type="primary" @click="submit">保存</NButton>
+        </div>
+      </template>
+    </NModal>
+
+    <!-- 提交列表与批改（FR-05-05） -->
+    <NDrawer v-model:show="submissionsDrawer" :width="760" placement="right">
+      <NDrawerContent :title="`提交列表 · ${activeAssignment?.title ?? ''}`" closable>
+        <div class="mb-2 text-xs text-gray-400">
+          按学生聚合提交记录；学生 ID 即 Gitea 用户名。点击「对比」选择同一学生的两次提交可查看版本差异。
+        </div>
+        <div
+          v-for="[studentId, rows] in submissionGroups"
+          :key="studentId"
+          class="mb-3 rounded-lg border border-gray-200 p-3 text-sm dark:border-gray-700"
+        >
+          <div class="mb-2 flex flex-wrap items-center gap-2 border-b border-gray-100 pb-2 dark:border-gray-800">
+            <span class="font-medium">{{ rows[0]?.nickname || rows[0]?.username }}</span>
+            <span class="text-xs text-gray-400">{{ rows[0]?.username }}</span>
+            <NTag size="small" :bordered="false" type="info">学生 ID {{ studentId }}</NTag>
+            <NTag size="small" :bordered="false">Gitea 用户名 {{ studentId }}</NTag>
+            <NButton
+              size="tiny"
+              @click="openStudentGitea(studentId)"
+            >
+              查看分支代码
+            </NButton>
+          </div>
+          <div v-for="row in rows" :key="row.id" class="mb-3 last:mb-0">
+            <div class="mb-1 flex flex-wrap items-center gap-2">
+              <NTag size="small" :bordered="false">第 {{ row.attemptNo }} 次</NTag>
+              <NTag
+                size="small"
+                :bordered="false"
+                :type="row.status === 'LATE' ? 'warning' : 'success'"
+              >
+                {{ row.status === 'LATE' ? '迟交' : '按时' }}
+              </NTag>
+              <span class="font-mono text-xs text-gray-400">{{ row.gitCommit?.slice(0, 8) }}</span>
+              <span class="text-xs text-gray-400">
+                {{ dayjs(row.submittedAt).format('MM-DD HH:mm') }} · {{ row.fileCount }} 文件
+              </span>
+            </div>
+            <div v-if="row.lateReason" class="mb-1 text-xs text-orange-500">
+              迟交原因：{{ row.lateReason }}
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <NInputNumber
+                :value="gradeDraft[row.id]?.score ?? null"
+                size="small"
+                class="!w-24"
+                :max="100"
+                :min="0"
+                placeholder="成绩"
+                @update:value="(value: null | number) => updateGradeScore(row, value)"
+              />
+              <NInput
+                :value="gradeDraft[row.id]?.comment ?? ''"
+                size="small"
+                class="!w-64"
+                placeholder="评语"
+                @update:value="(value: string) => updateGradeComment(row, value)"
+              />
+              <NButton size="tiny" type="primary" @click="saveGrade(row)">保存成绩</NButton>
+              <NButton size="tiny" @click="openReproduce(row)">页面复现</NButton>
+              <NButton size="tiny" tag="a" :href="assignmentApi.archiveUrl(row.id)" target="_blank">
+                下载归档
+              </NButton>
+              <NButton size="tiny" quaternary @click="pickCompare(row)">
+                {{ comparePick?.id === row.id ? '取消基准' : '对比' }}
+              </NButton>
+              <NTag
+                v-if="row.score !== null && row.score !== undefined"
+                size="small"
+                :bordered="false"
+                type="primary"
+              >
+                已评分 {{ row.score }}
+              </NTag>
+            </div>
+          </div>
+        </div>
+        <div
+          v-if="submissions.length === 0 && !submissionsLoading"
+          class="py-10 text-center text-xs text-gray-400"
+        >
+          暂无提交记录
+        </div>
+      </NDrawerContent>
+    </NDrawer>
+
+    <!-- 只读页面复现（AC-04：独立源沙箱） -->
+    <NModal
+      v-model:show="previewModal"
+      preset="card"
+      :title="`页面复现 · ${previewRow?.username ?? ''} 第 ${previewRow?.attemptNo ?? ''} 次提交`"
+      style="width: 900px"
+    >
+      <div class="mb-2 text-xs text-gray-400">
+        页面由提交时的快照在独立源沙箱中还原（与当时提交完全一致，不受学生后续修改影响）。
+      </div>
+      <iframe
+        v-if="previewModal && previewUrl"
+        :src="previewUrl"
+        :sandbox="previewSandbox || 'allow-scripts allow-forms allow-modals allow-popups'"
+        referrerpolicy="no-referrer"
+        class="h-[480px] w-full rounded border border-gray-200 bg-white dark:border-gray-700"
+        title="提交版本页面复现"
+      />
+    </NModal>
+
+    <!-- 提交版本对比（FR-05-06） -->
+    <SnapshotDiffModal
+      v-model:show="diffModal"
+      :snapshot-a="diffA"
+      :snapshot-b="diffB"
+      @closed="onDiffClose"
+    />
+    <GiteaBranchBrowser
+      v-model:show="giteaModal"
+      :assignment-id="giteaAssignment?.id ?? 0"
+      :initial-branch="giteaInitialBranch"
+      :title="giteaAssignment?.title ?? ''"
+    />
+  </div>
+</template>

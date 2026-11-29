@@ -15,7 +15,7 @@ export type ExerciseStatus =
  * <p>管理练习页面的生命周期状态：题目ID、主机ID、练习记录ID、提交状态。
  * 由练习页面（exercise/index.vue）在路由进入时初始化，提交评分后更新。
  */
-export const useExerciseStore = defineStore('shellforge-exercise', () => {
+export const useExerciseStore = defineStore('codify-exercise', () => {
   /** 当前练习题目 ID */
   const questionId = ref<number>(0);
 

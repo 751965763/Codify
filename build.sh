@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# ShellForge 本地一键构建脚本（前端 + 后端 jar，前后端分离部署）
+# Codify 本地一键构建脚本（前端 + 后端 jar，前后端分离部署）
 # 适用：Git Bash / WSL / macOS / Linux
 #
 # 运行前提（请提前装好）：
@@ -28,7 +28,7 @@ pnpm install
 cd apps/web-naive
 # 先把旧 dist 移出项目树（而不是原地删除），避免安全软件拦截批量删除导致旧 chunk 残留
 if [ -d dist ]; then
-    STALE_DIST="${TMPDIR:-/tmp}/shellforge-dist-stale-$(date +%Y%m%d-%H%M%S)"
+    STALE_DIST="${TMPDIR:-/tmp}/codify-dist-stale-$(date +%Y%m%d-%H%M%S)"
     mv dist "$STALE_DIST"
     echo "    旧 dist 已移至 $STALE_DIST（可手动清理）"
 fi
@@ -49,7 +49,7 @@ rm -rf src/main/resources/static
 UPLOAD_DIR="target/upload"
 UPLOAD_BACKUP=""
 if [ -d "$UPLOAD_DIR" ]; then
-    UPLOAD_BACKUP="${TMPDIR:-/tmp}/shellforge-upload-bak-$(date +%Y%m%d-%H%M%S)"
+    UPLOAD_BACKUP="${TMPDIR:-/tmp}/codify-upload-bak-$(date +%Y%m%d-%H%M%S)"
     cp -r "$UPLOAD_DIR" "$UPLOAD_BACKUP"
     echo "    已备份 target/upload -> $UPLOAD_BACKUP"
 fi
@@ -64,7 +64,7 @@ if [ -n "$UPLOAD_BACKUP" ]; then
 fi
 
 # jar 轻量复核：BOOT-INF/classes/static 条目数必须为 0（证明旧 static 已清干净）
-JAR_PATH="target/ShellForge-0.0.1-SNAPSHOT.jar"
+JAR_PATH="target/Codify-0.0.1-SNAPSHOT.jar"
 if [ -f "$JAR_PATH" ]; then
     STATIC_COUNT="$(unzip -l "$JAR_PATH" 'BOOT-INF/classes/static/*' 2>/dev/null | grep -c 'BOOT-INF/classes/static/' || true)"
     # unzip -l 的汇总行不含路径，grep 只匹配文件行；目录条目本身也计入，需为 0
@@ -78,5 +78,5 @@ else
     exit 1
 fi
 
-echo "完成：target/ShellForge-0.0.1-SNAPSHOT.jar 已生成，可执行 docker compose up -d --build"
+echo "完成：target/Codify-0.0.1-SNAPSHOT.jar 已生成，可执行 docker compose up -d --build"
 echo "（前端由 nginx 容器提供，访问 http://localhost）"

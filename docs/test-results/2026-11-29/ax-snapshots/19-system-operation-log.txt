@@ -1,0 +1,82 @@
+uid=75_1 RootWebArea "操作日志 - Codify" focusable focused url="http://192.168.189.131:8090/#/system/operation-log"
+  uid=75_2 complementary
+    uid=75_3 link focusable url="javascript:void 0"
+    uid=75_4 generic focusable
+      uid=75_5 menu orientation="vertical"
+        uid=75_6 menuitem focusable
+          uid=75_7 generic focusable
+        uid=75_8 menuitem focusable
+          uid=75_9 generic focusable
+  uid=75_10 banner
+    uid=75_11 link focusable url="javascript:void 0"
+    uid=75_12 button focusable invalid="false"
+    uid=75_13 generic focusable
+      uid=75_14 button "light" focusable invalid="false" live="polite" relevant="additions text"
+    uid=75_15 generic focusable
+      uid=75_16 button expandable focusable hasPopup="menu" invalid="false"
+    uid=75_17 button focusable invalid="false"
+    uid=75_18 button focusable invalid="false"
+    uid=75_19 button focusable invalid="false"
+    uid=75_20 button focusable invalid="false"
+    uid=75_21 button focusable invalid="false"
+    uid=75_22 button "理员" expandable focusable hasPopup="menu" invalid="false"
+  uid=75_23 generic focusable
+    uid=75_24 StaticText "分析页"
+    uid=75_25 StaticText "我的课程"
+    uid=75_26 StaticText "课程管理"
+    uid=75_27 StaticText "章节管理"
+    uid=75_28 StaticText "上机考试"
+    uid=75_29 StaticText "分析页"
+    uid=75_30 StaticText "工作台"
+    uid=75_31 StaticText "求助工单"
+    uid=75_32 StaticText "上机题目管理"
+    uid=75_33 StaticText "上机练习"
+    uid=75_34 StaticText "练习记录"
+    uid=75_35 StaticText "上机任务统计"
+    uid=75_36 StaticText "用户管理"
+    uid=75_37 StaticText "角色管理"
+    uid=75_38 StaticText "权限管理"
+    uid=75_39 StaticText "组织管理"
+    uid=75_40 StaticText "水印管理"
+    uid=75_41 StaticText "代码生成"
+    uid=75_42 StaticText "菜单管理"
+    uid=75_43 StaticText "操作日志"
+    uid=75_44 StaticText "平台监控"
+  uid=75_45 button expandable focusable hasPopup="menu" invalid="false"
+  uid=75_46 main
+    uid=75_47 textbox "操作用户" editable="plaintext" focusable invalid="false" settable
+    uid=75_48 StaticText "操作用户"
+    uid=75_49 generic focusable
+      uid=75_50 StaticText "操作类型"
+      uid=75_51 image "loading"
+    uid=75_52 textbox "菜单名称关键词" editable="plaintext" focusable invalid="false" settable
+    uid=75_53 StaticText "菜单名称关键词"
+    uid=75_54 generic focusable
+      uid=75_55 textbox "开始日期时间" editable="plaintext" focusable invalid="false" settable
+      uid=75_56 StaticText "开始日期时间"
+      uid=75_57 textbox "结束日期时间" editable="plaintext" focusable invalid="false" settable
+      uid=75_58 StaticText "结束日期时间"
+    uid=75_59 button "搜索" focusable invalid="false"
+    uid=75_60 button "重置" focusable invalid="false"
+    uid=75_61 button "清理日志" focusable invalid="false"
+    uid=75_62 button "导出" focusable invalid="false"
+    uid=75_63 generic focusable
+      uid=75_64 StaticText "操作用户"
+      uid=75_65 StaticText "操作菜单"
+      uid=75_66 StaticText "操作类型"
+      uid=75_67 StaticText "操作时间"
+      uid=75_68 StaticText "IP"
+      uid=75_69 StaticText "状态"
+      uid=75_70 StaticText "操作"
+      uid=75_71 StaticText "无数据"
+    uid=75_72 StaticText "共 0 条"
+    uid=75_73 StaticText "1"
+    uid=75_74 generic focusable
+      uid=75_75 StaticText "20 / 页"
+      uid=75_76 image "loading"
+  uid=75_77 contentinfo
+    uid=75_78 StaticText "Copyright © 2026"
+    uid=75_79 link "Codify" focusable url="javascript:void(0)"
+      uid=75_80 StaticText "Codify"
+  uid=75_81 button "偏好设置" focusable invalid="false"
+  uid=75_82 StaticText "未登录或登录已过期"

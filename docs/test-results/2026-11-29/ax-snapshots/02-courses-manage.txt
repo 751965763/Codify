@@ -1,0 +1,59 @@
+uid=58_1 RootWebArea "课程管理 - Codify" focusable focused url="http://192.168.189.131:8090/#/courses/manage"
+  uid=58_2 complementary
+    uid=58_3 link focusable url="javascript:void 0"
+    uid=58_4 generic focusable
+      uid=58_5 menu orientation="vertical"
+        uid=58_6 menuitem focusable
+          uid=58_7 generic focusable
+        uid=58_8 menuitem focusable
+          uid=58_9 generic focusable
+  uid=58_10 banner
+    uid=58_11 link focusable url="javascript:void 0"
+    uid=58_12 button focusable invalid="false"
+    uid=58_13 generic focusable
+      uid=58_14 button "light" focusable invalid="false" live="polite" relevant="additions text"
+    uid=58_15 generic focusable
+      uid=58_16 button expandable focusable hasPopup="menu" invalid="false"
+    uid=58_17 button focusable invalid="false"
+    uid=58_18 button focusable invalid="false"
+    uid=58_19 button focusable invalid="false"
+    uid=58_20 button focusable invalid="false"
+    uid=58_21 button focusable invalid="false"
+    uid=58_22 button "理员" expandable focusable hasPopup="menu" invalid="false"
+  uid=58_23 generic focusable
+    uid=58_24 StaticText "分析页"
+    uid=58_25 StaticText "我的课程"
+    uid=58_26 StaticText "课程管理"
+    uid=58_27 StaticText "章节管理"
+    uid=58_28 StaticText "上机考试"
+    uid=58_29 StaticText "分析页"
+    uid=58_30 StaticText "工作台"
+    uid=58_31 StaticText "求助工单"
+    uid=58_32 StaticText "上机题目管理"
+    uid=58_33 StaticText "上机练习"
+    uid=58_34 StaticText "练习记录"
+    uid=58_35 StaticText "上机任务统计"
+    uid=58_36 StaticText "用户管理"
+    uid=58_37 StaticText "角色管理"
+    uid=58_38 StaticText "权限管理"
+    uid=58_39 StaticText "组织管理"
+    uid=58_40 StaticText "水印管理"
+    uid=58_41 StaticText "代码生成"
+    uid=58_42 StaticText "菜单管理"
+    uid=58_43 StaticText "操作日志"
+    uid=58_44 StaticText "平台监控"
+  uid=58_45 button expandable focusable hasPopup="menu" invalid="false"
+  uid=58_46 main
+    uid=58_47 StaticText "暂无课程，请联系任课教师加入课程"
+    uid=58_48 StaticText "课程管理"
+    uid=58_49 StaticText "共 0 门课程，点击卡片进入课程管理"
+    uid=58_50 button "新增课程" focusable invalid="false"
+    uid=58_51 StaticText "暂无课程，点击右上角「新增课程」开始"
+    uid=58_52 button "新增课程" focusable invalid="false"
+  uid=58_53 contentinfo
+    uid=58_54 StaticText "Copyright © 2026"
+    uid=58_55 link "Codify" focusable url="javascript:void(0)"
+      uid=58_56 StaticText "Codify"
+  uid=58_57 button "偏好设置" focusable invalid="false"
+  uid=58_58 StaticText "未登录或登录已过期"
+  uid=58_59 StaticText "未登录或登录已过期"

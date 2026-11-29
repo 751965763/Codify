@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.github.kevin.codify.mapper.UserMapper">
+
+    <select id="selectIdsByOrgAndKeyword" resultType="java.lang.Long">
+        SELECT id
+        FROM `user`
+        <where>
+            <if test="orgId != null">
+                org_id = #{orgId}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND (username LIKE CONCAT('%', #{keyword}, '%')
+                     OR nickname LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+        </where>
+        LIMIT #{limit}
+    </select>
+
+    <select id="selectIdsByOrganization" resultType="java.lang.Long">
+        SELECT id
+        FROM `user`
+        <where>
+            <if test="orgId == null">
+                org_id IS NULL
+            </if>
+            <if test="orgId != null">
+                org_id = #{orgId}
+            </if>
+        </where>
+        LIMIT #{limit}
+    </select>
+    <select id="countByOrganization" resultType="io.github.kevin.codify.mapper.projection.OrgUserCountProjection$Row">
+        SELECT org_id AS orgId, COUNT(*) AS cnt
+        FROM `user`
+        WHERE org_id IS NOT NULL
+        GROUP BY org_id
+    </select>
+</mapper>

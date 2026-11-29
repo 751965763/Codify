@@ -1,0 +1,53 @@
+uid=57_1 RootWebArea "我的课程 - Codify" focusable focused url="http://192.168.189.131:8090/#/courses"
+  uid=57_2 complementary
+    uid=57_3 link focusable url="javascript:void 0"
+    uid=57_4 generic focusable
+      uid=57_5 menu orientation="vertical"
+        uid=57_6 menuitem focusable
+          uid=57_7 generic focusable
+        uid=57_8 menuitem focusable
+          uid=57_9 generic focusable
+  uid=57_10 banner
+    uid=57_11 link focusable url="javascript:void 0"
+    uid=57_12 button focusable invalid="false"
+    uid=57_13 generic focusable
+      uid=57_14 button "light" focusable invalid="false" live="polite" relevant="additions text"
+    uid=57_15 generic focusable
+      uid=57_16 button expandable focusable hasPopup="menu" invalid="false"
+    uid=57_17 button focusable invalid="false"
+    uid=57_18 button focusable invalid="false"
+    uid=57_19 button focusable invalid="false"
+    uid=57_20 button focusable invalid="false"
+    uid=57_21 button focusable invalid="false"
+    uid=57_22 button "理员" expandable focusable hasPopup="menu" invalid="false"
+  uid=57_23 generic focusable
+    uid=57_24 StaticText "分析页"
+    uid=57_25 StaticText "我的课程"
+    uid=57_26 StaticText "课程管理"
+    uid=57_27 StaticText "章节管理"
+    uid=57_28 StaticText "上机考试"
+    uid=57_29 StaticText "分析页"
+    uid=57_30 StaticText "工作台"
+    uid=57_31 StaticText "求助工单"
+    uid=57_32 StaticText "上机题目管理"
+    uid=57_33 StaticText "上机练习"
+    uid=57_34 StaticText "练习记录"
+    uid=57_35 StaticText "上机任务统计"
+    uid=57_36 StaticText "用户管理"
+    uid=57_37 StaticText "角色管理"
+    uid=57_38 StaticText "权限管理"
+    uid=57_39 StaticText "组织管理"
+    uid=57_40 StaticText "水印管理"
+    uid=57_41 StaticText "代码生成"
+    uid=57_42 StaticText "菜单管理"
+    uid=57_43 StaticText "操作日志"
+    uid=57_44 StaticText "平台监控"
+  uid=57_45 button expandable focusable hasPopup="menu" invalid="false"
+  uid=57_46 main
+    uid=57_47 StaticText "暂无课程，请联系任课教师加入课程"
+  uid=57_48 contentinfo
+    uid=57_49 StaticText "Copyright © 2026"
+    uid=57_50 link "Codify" focusable url="javascript:void(0)"
+      uid=57_51 StaticText "Codify"
+  uid=57_52 button "偏好设置" focusable invalid="false"
+  uid=57_53 StaticText "未登录或登录已过期"

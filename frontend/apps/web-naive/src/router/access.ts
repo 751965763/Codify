@@ -147,8 +147,14 @@ function transformMenuNodes(
           return;
         }
 
-        // 相对路径 = 模块路径之后的段（如 'user' from '/system/user'）
-        const relativePath: string = childSegments.slice(1).join('/');
+        // 相对路径 = 模块路径之后的段（如 'user' from '/system/user'）。
+        // 注意：模块下可能存在与模块前缀不同名的单段菜单（如教学管理下的
+        // /help-requests），此时 slice(1) 会得到空串，导致该菜单被注册成
+        // 模块首页（与「我的课程」内容相同）甚至 404，这里改为保留绝对路径。
+        const relativePath: string =
+          childSegments[0] === pathSegments[0]
+            ? childSegments.slice(1).join('/')
+            : `/${childSegments.join('/')}`;
 
         transformedChildren.push({
           name: generateRouteName(childPath, child.id),

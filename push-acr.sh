@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 #
-# 把本地 ShellForge 三个容器提交为镜像，推送到阿里云 ACR 公开仓库。
+# 把本地 Codify 三个容器提交为镜像，推送到阿里云 ACR 公开仓库。
 # 适用：Git Bash / WSL / macOS / Linux
 #
 # 仓库：registry.cn-hangzhou.aliyuncs.com/hbcit_linux/
-# 镜像：shellforge-app / shellforge-nginx / shellforge-mysql
+# 镜像：codify-app / codify-nginx / codify-mysql
 # 历史 v1.0 推送记录见 .workbuddy/memory/2026-09-15.md。
 #
 # 重要：dist / jar 是 COPY 进镜像的，不是挂载卷。若上次只跑了
@@ -54,11 +54,11 @@ done
 # Docker 凭据按 registry 主机名存储（不含命名空间），docker login 也用主机名
 REG_HOST="registry.cn-hangzhou.aliyuncs.com"
 REG="$REG_HOST/hbcit_linux"
-CONTAINERS=("shellforge-app" "shellforge-nginx" "shellforge-mysql")
+CONTAINERS=("codify-app" "codify-nginx" "codify-mysql")
 
 step() { echo ""; echo "==> $*"; }
 
-echo "ShellForge -> 阿里云 ACR 公开仓库 | tag=$TAG | registry=$REG"
+echo "Codify -> 阿里云 ACR 公开仓库 | tag=$TAG | registry=$REG"
 
 # ---------------------------------------------------------------- [1/5]
 step "[1/5] 检查 Docker daemon"
@@ -98,7 +98,7 @@ fi
 # ---------------------------------------------------------------- [4/5]
 step "[4/5] 校验三个容器都在运行"
 for c in "${CONTAINERS[@]}"; do
-    if [[ "$EXCLUDE_MYSQL" -eq 1 && "$c" == "shellforge-mysql" ]]; then continue; fi
+    if [[ "$EXCLUDE_MYSQL" -eq 1 && "$c" == "codify-mysql" ]]; then continue; fi
     state="$(docker inspect --format '{{.State.Running}}' "$c" 2>/dev/null || true)"
     if [[ "$state" != "true" ]]; then
         echo "容器 $c 不存在或未运行，请先执行 docker compose up -d --build" >&2
@@ -110,7 +110,7 @@ done
 # ---------------------------------------------------------------- [5/5]
 step "[5/5] docker commit + docker push"
 for c in "${CONTAINERS[@]}"; do
-    if [[ "$EXCLUDE_MYSQL" -eq 1 && "$c" == "shellforge-mysql" ]]; then continue; fi
+    if [[ "$EXCLUDE_MYSQL" -eq 1 && "$c" == "codify-mysql" ]]; then continue; fi
     target="$REG/$c:$TAG"
     echo "---- $c -> $target"
     docker commit "$c" "$target"

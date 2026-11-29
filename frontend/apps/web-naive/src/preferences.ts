@@ -14,10 +14,11 @@ export const overridesPreferences = defineOverridesPreferences({
     // 前端鉴权模式：菜单/路由按 meta.authority（角色）在前端过滤，
     // 按钮按权限码使用 v-access 指令细粒度控制。
     accessMode: 'backend',
-    // 后端使用 Sa-Token JWT，令牌不过期（无 refresh 端点），关闭前端刷新逻辑。
-    enableRefreshToken: false,
-    // 登录后落地页：打开首页即见真实数据看板（主机/练习会话/卡片/组织统计 + 排名 Top5）。
-    defaultHomePath: '/dashboard/analytics',
+    // Sa-Token JWT：30 分钟访问令牌（内存态）+ HttpOnly 刷新 Cookie（FR-01-02 / FR-02-08）
+    enableRefreshToken: true,
+    // 登录后落地页：「我的课程」对所有角色可见（学生选课 / 教师任课 / 超管全部），
+    // 避免落进学生无权限的 Dashboard 分析页导致 404。
+    defaultHomePath: '/courses',
   },
   widget: {
     // 关闭顶栏通知铃铛（本项目无站内通知功能）
@@ -30,7 +31,7 @@ export const overridesPreferences = defineOverridesPreferences({
     source: '',
   },
   copyright: {
-    companyName: 'ShellForge',
+    companyName: 'Codify',
     companySiteLink: '',
     date: '2026',
     enable: true,

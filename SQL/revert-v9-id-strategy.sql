@@ -6,7 +6,7 @@
 --          需先删 FK、改列、再加回 FK。
 --
 -- 适用：已执行过 migration-v9-id-strategy.sql 的存量库
--- 执行：mysql -u root -p shellforge < SQL/revert-v9-id-strategy.sql
+-- 执行：mysql -u root -p codify < SQL/revert-v9-id-strategy.sql
 -- ============================================================
 
 -- === sys_menu（有 FK，特殊处理） ===

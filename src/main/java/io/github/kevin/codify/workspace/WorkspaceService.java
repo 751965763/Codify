@@ -1,0 +1,252 @@
+package io.github.kevin.codify.workspace;
+
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import io.github.kevin.codify.common.ApiCode;
+import io.github.kevin.codify.common.BusinessException;
+import io.github.kevin.codify.entity.EduCourse;
+import io.github.kevin.codify.entity.Workspace;
+import io.github.kevin.codify.mapper.EduCourseMapper;
+import io.github.kevin.codify.mapper.WorkspaceMapper;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 工作区服务（FR-02-01 命名空间初始化 / FR-02-02 目录强隔离 / FR-02-10 活跃时间）。
+ *
+ * <p>命名空间 = c{courseId}-u{userId}（SRS 术语表：课程编号加用户编号）；
+ * 目录独立于预览域发布；重复进入不覆盖已有代码。
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class WorkspaceService {
+
+    /** 跨服务使用的工作区投影，不暴露持久化实体。 */
+    public record WorkspaceRef(Long id, Long userId, Long courseId, String namespace) {
+    }
+
+    private final WorkspaceMapper workspaceMapper;
+    private final EduCourseMapper courseMapper;
+    private final io.github.kevin.codify.mapper.EduEnrollmentMapper enrollmentMapper;
+    private final io.github.kevin.codify.mapper.EduTeacherCourseMapper teacherCourseMapper;
+    private final WorkspaceProperties workspaceProperties;
+    private final PreviewProperties previewProperties;
+    private final WorkspaceTemplateBackfillService templateBackfillService;
+
+    /**
+     * 课程数据范围校验（SRS 权限矩阵）：学生须已选课、教师须任课、超管放行。
+     */
+    @Transactional(readOnly = true)
+    public void assertCourseAccess(Long courseId, Long userId) {
+        EduCourse course = courseMapper.selectById(courseId);
+        if (course == null) {
+            throw new BusinessException(ApiCode.NOT_FOUND, "课程不存在");
+        }
+        if (cn.dev33.satoken.stp.StpUtil.hasRole("super-admin")) {
+            return;
+        }
+        if (cn.dev33.satoken.stp.StpUtil.hasRole("teacher")
+                && teacherCourseMapper.selectCount(new QueryWrapper<io.github.kevin.codify.entity.EduTeacherCourse>()
+                        .eq("course_id", courseId).eq("user_id", userId)) > 0) {
+            return;
+        }
+        if (cn.dev33.satoken.stp.StpUtil.hasRole("student")
+                && enrollmentMapper.selectCount(new QueryWrapper<io.github.kevin.codify.entity.EduEnrollment>()
+                        .eq("course_id", courseId).eq("user_id", userId)) > 0) {
+            return;
+        }
+        throw new BusinessException(ApiCode.FORBIDDEN, "未加入该课程，无法进入实验");
+    }
+
+    /**
+     * 创建或获取当前用户在某课程的工作区（幂等；首次填充课程模板，重复进入不覆盖）。
+     *
+     * @param userId 当前学生用户
+     * @param courseId 课程 ID；学生必须已选课、教师必须任课（数据范围在 Controller 校验）
+     */
+    @Transactional
+    public WorkspaceRef getOrCreateRef(Long userId, Long courseId) {
+        return toRef(getOrCreate(userId, courseId));
+    }
+
+    @Transactional
+    Workspace getOrCreate(Long userId, Long courseId) {
+        EduCourse course = courseMapper.selectById(courseId);
+        if (course == null || course.getStatus() == null || course.getStatus() == 0) {
+            throw new BusinessException(ApiCode.NOT_FOUND, "课程不存在或已归档");
+        }
+
+        Workspace existing = workspaceMapper.selectOne(new QueryWrapper<Workspace>()
+                .eq("user_id", userId)
+                .eq("course_id", courseId));
+        if (existing != null) {
+            // 目录缺失时补建（DB 记录与文件系统分离，如从宿主机目录迁移到容器卷）
+            ensureWorkspaceDir(existing, course);
+            touch(existing);
+            return existing;
+        }
+
+        String namespace = WorkspacePathUtils.validateNamespace(
+                "c" + courseId + "-u" + userId);
+        Workspace ws = new Workspace();
+        ws.setUserId(userId);
+        ws.setCourseId(courseId);
+        ws.setNamespace(namespace);
+        ws.setDirPath(namespace);
+        ws.setRuntimeMode("static");
+        ws.setSizeBytes(0L);
+        ws.setLastActiveAt(LocalDateTime.now());
+        ws.setPreviewDomain(buildPreviewUrl(namespace));
+        workspaceMapper.insert(ws);
+
+        ensureWorkspaceDir(ws, course);
+        return ws;
+    }
+
+    /** 初始化工作区目录并填充课程模板（仅目录缺失时；已存在不覆盖，FR-02-01）。 */
+    private void ensureWorkspaceDir(Workspace ws, EduCourse course) {
+        Path root = workspaceRoot().resolve(ws.getNamespace());
+        try {
+            if (Files.exists(root)) {
+                return;
+            }
+            Files.createDirectories(root);
+            Map<String, String> templates =
+                    CourseTemplates.files(course.getTemplateType(), course.getName());
+            for (Map.Entry<String, String> entry : templates.entrySet()) {
+                Path target = WorkspacePathUtils.ensureInside(root,
+                        root.resolve(entry.getKey()));
+                Files.createDirectories(target.getParent());
+                Files.writeString(target, entry.getValue(), StandardCharsets.UTF_8,
+                        StandardOpenOption.CREATE_NEW);
+            }
+            log.info("工作区已初始化：{}（课程 {}，模板 {}）",
+                    ws.getNamespace(), course.getName(), course.getTemplateType());
+        } catch (IOException e) {
+            throw new BusinessException(ApiCode.INTERNAL, "工作区目录初始化失败：" + e.getMessage());
+        }
+    }
+
+    /**
+     * 历史工作区模板回填（启动时执行，幂等）。
+     *
+     * <p>旧版所有课程共用同一份默认模板，导致不同课程首次进入时预览页面完全一致。
+     * 这里只替换旧版默认 title / 首屏文案，学生已修改的内容不会命中，因而不会被覆盖。
+     */
+    public void backfillLegacyTemplateTitles() {
+        templateBackfillService.apply(templateBackfillService.loadTargets());
+    }
+
+    /**
+     * 回填历史工作区的预览地址（启动时执行，幂等）。
+     *
+     * <p>preview_domain 是创建时写入数据库的静态字段，部署域名变更（例如从
+     * *.preview.localhost 切到 sslip.io 或正式域名）后旧记录仍指向旧地址，
+     * 学生浏览器的预览 iframe 会直接打不开，这里按当前模板重算并回写。
+     */
+    @Transactional
+    public void backfillPreviewDomains() {
+        int changed = 0;
+        for (Workspace ws : workspaceMapper.selectList(null)) {
+            if (ws.getNamespace() == null || ws.getNamespace().isBlank()) {
+                continue;
+            }
+            String expected = buildPreviewUrl(ws.getNamespace());
+            if (!expected.equals(ws.getPreviewDomain())) {
+                ws.setPreviewDomain(expected);
+                workspaceMapper.updateById(ws);
+                changed++;
+            }
+        }
+        if (changed > 0) {
+            log.info("已回填 {} 个工作区的预览地址", changed);
+        }
+    }
+
+    /** 按 ID 取工作区投影；userId 非空时校验归属。 */
+    @Transactional(readOnly = true)
+    public WorkspaceRef getOwnedRef(Long workspaceId, Long userId) {
+        return toRef(getOwned(workspaceId, userId));
+    }
+
+    /** 按 ID 取工作区；userId 非空时校验归属（FR-02-02 不得访问他人工作区）。 */
+    @Transactional(readOnly = true)
+    Workspace getOwned(Long workspaceId, Long userId) {
+        Workspace ws = workspaceMapper.selectById(workspaceId);
+        if (ws == null) {
+            throw new BusinessException(ApiCode.NOT_FOUND, "工作区不存在");
+        }
+        if (userId != null && !ws.getUserId().equals(userId)) {
+            // 记入审计由上层完成；这里直接拒绝（AC-09 语义）
+            throw new BusinessException(ApiCode.FORBIDDEN, "无权访问他人工作区");
+        }
+        return ws;
+    }
+
+    /** 仅按 ID 取工作区投影，不做归属校验。 */
+    @Transactional(readOnly = true)
+    public WorkspaceRef getWorkspaceRefById(Long workspaceId) {
+        return toRef(getWorkspaceById(workspaceId));
+    }
+
+    /** 仅按 ID 取工作区（内部服务用，不做归属校验）。 */
+    @Transactional(readOnly = true)
+    Workspace getWorkspaceById(Long workspaceId) {
+        Workspace ws = workspaceMapper.selectById(workspaceId);
+        if (ws == null) {
+            throw new BusinessException(ApiCode.NOT_FOUND, "工作区不存在");
+        }
+        return ws;
+    }
+
+    private static WorkspaceRef toRef(Workspace workspace) {
+        return new WorkspaceRef(workspace.getId(), workspace.getUserId(),
+                workspace.getCourseId(), workspace.getNamespace());
+    }
+
+    /** 工作区根目录（确保存在）。 */
+    public Path workspaceRoot() {
+        Path root = Path.of(workspaceProperties.getBaseDir()).toAbsolutePath().normalize();
+        try {
+            Files.createDirectories(root);
+        } catch (IOException e) {
+            throw new BusinessException(ApiCode.INTERNAL, "工作区根目录创建失败：" + e.getMessage());
+        }
+        return root;
+    }
+
+    /** 更新最近活跃时间（FR-02-10 秒级恢复依据）。 */
+    @Transactional
+    public void touch(Long workspaceId) {
+        touch(getWorkspaceById(workspaceId));
+    }
+
+    @Transactional
+    void touch(Workspace ws) {
+        ws.setLastActiveAt(LocalDateTime.now());
+        workspaceMapper.updateById(ws);
+    }
+
+    /** 由 URL 模板生成预览地址（FR-02-06 独立源）。 */
+    public String buildPreviewUrl(String namespace) {
+        return previewProperties.getUrlTemplate().replace("{namespace}", namespace);
+    }
+
+    /** 课程 IDE 模式：MONACO（默认）/ CODE_SERVER。 */
+    @Transactional(readOnly = true)
+    public String ideMode(Long courseId) {
+        EduCourse course = courseMapper.selectById(courseId);
+        return course == null || course.getIdeMode() == null
+                ? EduCourse.IDE_MONACO : course.getIdeMode();
+    }
+}

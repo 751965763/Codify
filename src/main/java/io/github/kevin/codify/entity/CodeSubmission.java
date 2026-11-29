@@ -1,0 +1,64 @@
+package io.github.kevin.codify.entity;
+
+import com.baomidou.mybatisplus.annotation.FieldFill;
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+import java.time.LocalDateTime;
+import lombok.Getter;
+import lombok.Setter;
+
+/**
+ * 作业提交实体（SRS code_submission）：默认以最后一次有效提交为评分依据（FR-05-06）。
+ */
+@Getter
+@Setter
+@TableName("code_submission")
+public class CodeSubmission {
+
+    public static final String STATUS_SUBMITTED = "SUBMITTED";
+    public static final String STATUS_LATE = "LATE";
+
+    @TableId(type = IdType.AUTO)
+    private Long id;
+
+    @TableField("assignment_id")
+    private Long assignmentId;
+
+    @TableField("workspace_id")
+    private Long workspaceId;
+
+    @TableField("student_id")
+    private Long studentId;
+
+    @TableField("snapshot_id")
+    private Long snapshotId;
+
+    @TableField("attempt_no")
+    private Integer attemptNo;
+
+    @TableField("git_commit")
+    private String gitCommit;
+
+    @TableField("status")
+    private String status = STATUS_SUBMITTED;
+
+    @TableField("late_reason")
+    private String lateReason;
+
+    @TableField("score")
+    private Integer score;
+
+    @TableField("comment")
+    private String comment;
+
+    @TableField("graded_by")
+    private Long gradedBy;
+
+    @TableField(value = "submitted_at", fill = FieldFill.INSERT)
+    private LocalDateTime submittedAt;
+
+    @TableField("graded_at")
+    private LocalDateTime gradedAt;
+}

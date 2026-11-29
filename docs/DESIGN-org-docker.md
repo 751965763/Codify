@@ -2,7 +2,7 @@
 
 > 文档类型：系统架构设计（System Design）+ 任务分解（Task Decomposition）
 > 编写人：高见远（Architect / Bob）
-> 适用范围：ShellForge SSH 实训平台
+> 适用范围：Codify SSH 实训平台
 > 对应 PRD：`docs/PRD-org-docker.md`
 > 技术栈：**Spring Boot 4.1.0 / Java 26（Maven）** + **vue-vben-admin 5.7（apps/web-antd，ant-design-vue + Pinia + @vben/request）**，沿用既有，不替换。
 
@@ -14,7 +14,7 @@
 
 | 层 | 选型 | 说明 |
 |---|---|---|
-| 后端 | Spring Boot 4.1.0 / Java 26（Maven，包 `io.github.kevin.shellforge`） | 沿用；组件扫描自根包，新增类无需额外配置 |
+| 后端 | Spring Boot 4.1.0 / Java 26（Maven，包 `io.github.kevin.codify`） | 沿用；组件扫描自根包，新增类无需额外配置 |
 | 持久层 | MyBatis-Plus 3.5.17 + MySQL 8 | `BaseMapper` 已提供 `selectCount/selectPage/insert/updateById` 等，组织 CRUD 与统计 count 直接复用，**无需新增依赖** |
 | 鉴权 | Sa-Token 1.45.0（JWT，`token-prefix: Bearer`） | 拦截器挂在 `/api/**`（`checkLogin()`），白名单已含 `/api/menu`、`/error`；写接口用 `@SaCheckPermission` 注解 |
 | 密码 | spring-security-crypto（BCrypt），Bean 定义于 `SecurityConfig` | 用户/组织/种子密码复用同一实例 |
@@ -39,7 +39,7 @@
 
 ## 2. 文件清单（本次新增 / 修改，相对项目根）
 
-### 2.1 后端（包根 `src/main/java/io/github/kevin/shellforge/`）
+### 2.1 后端（包根 `src/main/java/io/github/kevin/codify/`）
 
 | 动作 | 相对路径 | 说明 |
 |---|---|---|
@@ -61,14 +61,14 @@
 | 修改 | `web/dto/UserDTO.java` | 新增 `orgId` |
 | 修改 | `web/dto/UserCreateRequest.java` | 新增 `orgId` |
 | 修改 | `web/dto/UserUpdateRequest.java` | 新增 `orgId` |
-| 修改 | `startup/DataInitializer.java` | 扩展组织权限码 + 菜单；`shellforge.data-init.enabled` 开关 |
+| 修改 | `startup/DataInitializer.java` | 扩展组织权限码 + 菜单；`codify.data-init.enabled` 开关 |
 
 ### 2.2 资源 / SQL
 
 | 动作 | 相对路径 | 说明 |
 |---|---|---|
 | 删除 | `src/main/resources/schema.sql` | 迁为 `SQL/1create_table.sql`（PRD §3 需求③ P1） |
-| 修改 | `src/main/resources/application.yml` | 新增 `shellforge.data-init.enabled: true` |
+| 修改 | `src/main/resources/application.yml` | 新增 `codify.data-init.enabled: true` |
 | 新增 | `SQL/1create_table.sql` | 由 schema.sql 迁移 + 全表/全字段 COMMENT + `organization` 建表 + `user.org_id` |
 | 新增 | `SQL/2insert.sql` | 幂等种子（权限/菜单/角色/管理员），方案 A 下仅作备份 |
 | 删除(可选) | `SQL/CREATE.sql` | 当前为空占位文件，可删除避免混淆 |
@@ -123,7 +123,7 @@ CREATE TABLE IF NOT EXISTS organization (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='组织';
 ```
 
-> 其余 11 张表沿用 `schema.sql`，但**每张表与每个字段补充 MySQL `COMMENT`**（建库名 `shellforge`、字符集 `utf8mb4`，文件头注释更新）。完整 DDL 见 `SQL/1create_table.sql`。
+> 其余 11 张表沿用 `schema.sql`，但**每张表与每个字段补充 MySQL `COMMENT`**（建库名 `codify`、字符集 `utf8mb4`，文件头注释更新）。完整 DDL 见 `SQL/1create_table.sql`。
 
 ### 3.2 类图（Mermaid）
 
@@ -441,18 +441,18 @@ sequenceDiagram
 sequenceDiagram
     participant DC as docker compose
     participant MY as mysql 容器
-    participant APP as shellforge-app 容器
+    participant APP as codify-app 容器
     participant JAR as Spring Boot 应用
     participant DI as DataInitializer
-    participant DB as MySQL(shellforge)
+    participant DB as MySQL(codify)
     DC->>MY: 启动 mysql（挂载 SQL/1create_table.sql → /docker-entrypoint-initdb.d）
-    MY->>DB: 初始化 shellforge 库 + 建 11 表（含 organization, user.org_id）
+    MY->>DB: 初始化 codify 库 + 建 11 表（含 organization, user.org_id）
     MY->>MY: healthcheck: mysqladmin ping
     DC->>APP: depends_on mysql healthy → 启动 app（构建自 Dockerfile）
     APP->>JAR: java -jar app.jar
-    JAR->>DB: 连接 jdbc:mysql://mysql:3306/shellforge
+    JAR->>DB: 连接 jdbc:mysql://mysql:3306/codify
     JAR->>DI: ApplicationRunner.run()
-    alt shellforge.data-init.enabled=true 且 user 表为空
+    alt codify.data-init.enabled=true 且 user 表为空
         DI->>DB: 插入 super-admin 角色 + 权限码（含 organization:*、menu:system:organization）+ 菜单 + admin/admin123
     else user 表非空
         DI-->>JAR: 跳过
@@ -507,10 +507,10 @@ ENTRYPOINT ["java", "-jar", "app.jar"]
 services:
   mysql:
     image: mysql:8
-    container_name: shellforge-mysql
+    container_name: codify-mysql
     environment:
-      MYSQL_DATABASE: shellforge
-      MYSQL_ROOT_PASSWORD: ${SHELLFORGE_DB_PASSWORD:-shellforge123}
+      MYSQL_DATABASE: codify
+      MYSQL_ROOT_PASSWORD: ${CODIFY_DB_PASSWORD:-codify123}
       TZ: Asia/Shanghai
     ports:
       - "3306:3306"
@@ -519,37 +519,38 @@ services:
       # 方案 A：仅挂建表脚本；种子由 DataInitializer 注入（不挂 2insert.sql）
       - ./SQL/1create_table.sql:/docker-entrypoint-initdb.d/1create_table.sql:ro
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-p${SHELLFORGE_DB_PASSWORD:-shellforge123}"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-p${CODIFY_DB_PASSWORD:-codify123}"]
       interval: 10s
       timeout: 5s
       retries: 10
-    networks: [shellforge-net]
+    networks: [codify-net]
 
   app:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: shellforge-app
+    container_name: codify-app
     depends_on:
       mysql:
         condition: service_healthy
     environment:
-      SHELLFORGE_DB_HOST: mysql
-      SHELLFORGE_DB_PORT: 3306
-      SHELLFORGE_DB_NAME: shellforge
-      SHELLFORGE_DB_USER: root
-      SHELLFORGE_DB_PASSWORD: ${SHELLFORGE_DB_PASSWORD:-shellforge123}
-      SHELLFORGE_SA_JWT_SECRET: ${SHELLFORGE_SA_JWT_SECRET:-pleaseReplaceWithAStrongSecretAtLeast32Chars!!}
-      SHELLFORGE_SECURITY_AES_KEY: ${SHELLFORGE_SECURITY_AES_KEY:-GITPadhjsotJDYZHA21h2Bz11Y9DMcJYNybwkGJAJhI=}
-      SHELLFORGE_DATA_INIT_ENABLED: "true"
+      CODIFY_DB_HOST: mysql
+      CODIFY_DB_PORT: 3306
+      CODIFY_DB_NAME: codify
+      CODIFY_DB_USER: root
+      CODIFY_DB_PASSWORD: ${CODIFY_DB_PASSWORD:?请设置数据库密码}
+      CODIFY_SA_JWT_SECRET: ${CODIFY_SA_JWT_SECRET:?请设置 JWT 密钥}
+      CODIFY_SECURITY_AES_KEY: ${CODIFY_SECURITY_AES_KEY:?请设置 AES 密钥}
+      CODIFY_SECURITY_LEGACY_AES_KEY: ${CODIFY_SECURITY_LEGACY_AES_KEY:-}
+      CODIFY_DATA_INIT_ENABLED: "true"
     ports:
       - "8080:8080"
-    networks: [shellforge-net]
+    networks: [codify-net]
 
 volumes:
   mysql-data:
 networks:
-  shellforge-net:
+  codify-net:
 ```
 
 ### 5.3 SPA 回退实现要点（UiForwardController）
@@ -576,7 +577,7 @@ networks:
 - **依赖**：无
 - **优先级**：P0
 - **源文件**：`SQL/1create_table.sql`(N)、`SQL/2insert.sql`(N)、`src/main/resources/schema.sql`(D)、`src/main/resources/application.yml`(M)、`SQL/CREATE.sql`(D 可选)
-- **内容**：`schema.sql` 迁为 `SQL/1create_table.sql`，全表/全字段补 `COMMENT`，新增 `organization` 建表 + `user` 加 `org_id`（允许 NULL，软关联）；`SQL/2insert.sql` 写幂等 `INSERT IGNORE` 种子（角色/权限码含 `organization:*`/菜单 `menu:system:organization`/管理员 admin，密码哈希由工程师用 `BCrypt.encode("admin123")` 生成后填入占位）；`application.yml` 加 `shellforge.data-init.enabled: true`；删除根 `schema.sql` 与空 `SQL/CREATE.sql`。
+- **内容**：`schema.sql` 迁为 `SQL/1create_table.sql`，全表/全字段补 `COMMENT`，新增 `organization` 建表 + `user` 加 `org_id`（允许 NULL，软关联）；`SQL/2insert.sql` 写幂等 `INSERT IGNORE` 种子（角色/权限码含 `organization:*`/菜单 `menu:system:organization`/管理员 admin，密码哈希由工程师用 `BCrypt.encode("admin123")` 生成后填入占位）；`application.yml` 加 `codify.data-init.enabled: true`；删除根 `schema.sql` 与空 `SQL/CREATE.sql`。
 
 ### T2 — 后端实体与表字段（B）
 
@@ -611,7 +612,7 @@ networks:
 - **依赖**：T1（权限码与 `2insert.sql` 对齐）、T3（控制器权限码一致）
 - **优先级**：P0
 - **源文件**：`startup/DataInitializer.java`(M)
-- **内容**：按钮码新增 `organization:list/add/update/delete`；菜单 `menu:system:organization`（`/system/organization`，父 `menu:system`，icon `lucide:building`，sort 34）；`@Value("${shellforge.data-init.enabled:true}")` 开关，关闭则 `run()` 直接 return；保留既有"user 表空才种子"幂等逻辑。
+- **内容**：按钮码新增 `organization:list/add/update/delete`；菜单 `menu:system:organization`（`/system/organization`，父 `menu:system`，icon `lucide:building`，sort 34）；`@Value("${codify.data-init.enabled:true}")` 开关，关闭则 `run()` 直接 return；保留既有"user 表空才种子"幂等逻辑。
 
 ### T7 — 前端 API / 组织页 / 路由菜单（G）
 
@@ -667,7 +668,7 @@ graph TD
 
 ## 8. 共享知识（跨文件约定）
 
-- **包名**：后端统一 `io.github.kevin.shellforge`；子包 `entity / mapper / service / service.impl / web.controller / web.dto / config / startup / common / sa`。
+- **包名**：后端统一 `io.github.kevin.codify`；子包 `entity / mapper / service / service.impl / web.controller / web.dto / config / startup / common / sa`。
 - **统一响应体**：`R<T> { code, data, message }`，成功 `code=0`（`ApiCode.SUCCESS`）；失败用 `BusinessException(code, msg)` 由 `GlobalExceptionHandler` 转 `R.fail`。**所有 Controller 返回 `R<?>`**。
 - **DTO 命名**：对外 `XxxDTO`；入参 `XxxCreateRequest` / `XxxUpdateRequest`（部分更新，字段可空）；分页用 MyBatis-Plus `IPage<XxxDTO>`，入参 `keyword/current/size`。
 - **Sa-Token 权限码命名**：组织按钮 `organization:list/add/update/delete`；菜单资源码 `menu:system:organization`（资源 `/system/organization`，父 `menu:system`）。前端 `v-access="'organization:add'"` 等按码控制按钮；路由 `meta.authority: ['super-admin']` 控制菜单可见。

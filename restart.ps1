@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    ShellForge 停止并重启（含重建镜像），修复「改了代码但页面不生效」。
+    Codify 停止并重启（含重建镜像），修复「改了代码但页面不生效」。
 
 .DESCRIPTION
     根因：前端 dist 与后端 jar 是 COPY 进镜像的（Dockerfile.nginx / Dockerfile），
@@ -57,7 +57,7 @@ function Assert-Exit([string]$what) {
     }
 }
 
-Write-Host "ShellForge restart | 项目目录: $ROOT" -ForegroundColor Green
+Write-Host "Codify restart | 项目目录: $ROOT" -ForegroundColor Green
 Write-Host "说明：dist / jar 是 COPY 进镜像的，不是挂载卷；up -d 不带 --build 会复用旧镜像。"
 
 # ---------------------------------------------------------------- [1/6] Docker
@@ -93,7 +93,7 @@ if ($SkipBuild) {
 # ---------------------------------------------------------------- [4/6] 校验产物
 Write-Step "[4/6] 校验宿主机产物是否完整"
 $distIndex = Join-Path $ROOT "frontend\apps\web-naive\dist\index.html"
-$jarPath = Join-Path $ROOT "target\ShellForge-0.0.1-SNAPSHOT.jar"
+$jarPath = Join-Path $ROOT "target\Codify-0.0.1-SNAPSHOT.jar"
 if (-not (Test-Path $distIndex)) {
     Write-Host "缺少 $distIndex —— 前端产物不完整，已中止（避免发布空白页）" -ForegroundColor Red
     exit 1
@@ -105,11 +105,11 @@ if (-not (Test-Path $jarPath)) {
 Write-Host "    dist/index.html OK；jar OK"
 
 # ---------------------------------------------------------------- [5/6] 重建镜像
-Write-Step "[5/6] 重建 app / nginx 镜像（关键：不重建就还是旧页面）"
+Write-Step "[5/6] 重建 app / nginx / sandbox-manager 镜像（关键：不重建就还是旧页面）"
 if ($NoCache) {
-    docker compose build --no-cache app nginx
+    docker compose build --no-cache app nginx sandbox-manager
 } else {
-    docker compose build app nginx
+    docker compose build app nginx sandbox-manager
 }
 Assert-Exit "docker compose build"
 
@@ -124,7 +124,7 @@ Write-Step "校验：容器内 index.html 是否与宿主机新产物一致"
 $localHash = (Get-FileHash -Path $distIndex -Algorithm MD5).Hash.ToLowerInvariant()
 $remoteLine = ""
 for ($i = 1; $i -le 10; $i++) {
-    $remoteLine = (docker exec shellforge-nginx md5sum /usr/share/nginx/html/index.html 2>$null | Select-Object -First 1)
+    $remoteLine = (docker exec codify-nginx md5sum /usr/share/nginx/html/index.html 2>$null | Select-Object -First 1)
     if ($LASTEXITCODE -eq 0 -and $remoteLine) { break }
     Start-Sleep -Seconds 2
 }

@@ -1,13 +1,14 @@
-package [( ${names.packageName} )];
-import java.time.LocalDateTime;
+package ${names.rootPackage}.web.dto.req;
+
+import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import lombok.Getter;
 import lombok.Setter;
 
 @Getter
 @Setter
-public class [( ${names.pascalName} )]UpdateRequest {
-<th:block th:each="col : ${cols}">    private <th:block th:utext="${col.javaType}"/> <th:block th:utext="${col.javaName}"/>;
-</th:block>
-}
+public class ${names.pascalName}UpdateRequest {
+<#list cols as col>    private ${col.javaType} ${col.javaName};
+</#list>}

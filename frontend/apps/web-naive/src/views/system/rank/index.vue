@@ -6,7 +6,7 @@ import { exportTable } from '#/utils/export';
 import dayjs from 'dayjs';
 import { rankList, userSessions, rankDisplayName } from '#/api/system/rank';
 import type { RankRecord, RankVO } from '#/api/system/rank';
-import { EyeIcon } from '../../shellforge/icons';
+import { EyeIcon } from '../../codify/icons';
 
 const message = useMessage();
 

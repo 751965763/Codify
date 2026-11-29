@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.github.kevin.codify.mapper.EduClassMapper">
+
+    <select id="selectClassSummaries" resultType="io.github.kevin.codify.mapper.projection.CourseProjection$ClassRow">
+        SELECT cl.id, cl.course_id AS courseId, cl.name, cl.term, cl.created_at AS createdAt,
+               COALESCE(ec.student_count, 0) AS studentCount
+        FROM edu_class cl
+        LEFT JOIN (
+            SELECT class_id, COUNT(*) AS student_count
+            FROM edu_enrollment
+            WHERE class_id IS NOT NULL
+            GROUP BY class_id
+        ) ec ON ec.class_id = cl.id
+        WHERE cl.course_id = #{courseId}
+        ORDER BY cl.id
+    </select>
+</mapper>

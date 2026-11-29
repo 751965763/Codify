@@ -1,6 +1,6 @@
 -- MySQL dump 10.13  Distrib 8.4.11, for Linux (x86_64)
 --
--- Host: localhost    Database: shellforge
+-- Host: localhost    Database: codify
 -- ------------------------------------------------------
 -- Server version	8.4.11
 
@@ -654,7 +654,7 @@ CREATE TABLE `sys_menu` (
 
 LOCK TABLES `sys_menu` WRITE;
 /*!40000 ALTER TABLE `sys_menu` DISABLE KEYS */;
-INSERT INTO `sys_menu` VALUES (33,NULL,NULL,'主机列表','/hosts','shellforge/host/list',52,10,1,'2025-01-01 00:00:00','2026-08-02 21:22:32'),(35,NULL,NULL,'用户管理','/system/user','system/user/index',53,31,1,'2025-01-01 00:00:00','2026-08-02 21:22:32'),(36,NULL,NULL,'角色管理','/system/role','system/role/index',53,32,1,'2025-01-01 00:00:00','2026-08-02 21:22:32'),(37,NULL,NULL,'权限管理','/system/permission','system/permission/index',53,33,1,'2025-01-01 00:00:00','2026-08-02 21:22:32'),(38,NULL,NULL,'组织管理','/system/organization','system/organization/index',53,34,1,'2025-01-01 00:00:00','2026-08-02 21:22:32'),(39,'上机练习',NULL,'排名','/rank','system/rank/index',55,40,1,'2025-01-01 00:00:00','2026-08-03 21:23:20'),(40,NULL,NULL,'学习卡片','/cards','system/card/index',54,50,1,'2025-01-01 00:00:00','2026-08-02 21:22:32'),(52,'主机管理','lucide:server','主机管理',NULL,'BasicLayout',NULL,13,1,'2025-01-01 00:00:00','2026-08-03 21:24:58'),(53,'系统管理','lucide:settings','系统管理',NULL,'BasicLayout',NULL,30,1,'2025-01-01 00:00:00','2026-08-03 21:24:58'),(54,'学习卡片','lucide:book-open','学习卡片',NULL,'BasicLayout',NULL,10,1,'2025-01-01 00:00:00','2026-08-03 21:24:58'),(55,'排名','lucide:trophy','排名',NULL,'BasicLayout',NULL,11,1,'2025-01-01 00:00:00','2026-08-03 21:24:58'),(56,'终端管理','lucide:terminal','终端管理',NULL,'BasicLayout',NULL,22,1,'2025-01-01 00:00:00','2026-08-03 21:24:58'),(57,NULL,NULL,'终端管理','/terminal-manage','shellforge/terminal-manage/index',56,12,1,'2025-01-01 00:00:00','2026-08-02 21:22:32'),(58,NULL,NULL,'操作日志','/system/operation-log','shellforge/operation-log/index',53,35,1,'2025-01-01 00:00:00','2026-08-02 21:22:32'),(59,NULL,NULL,'AI配置','/system/ai-config','shellforge/ai-config/index',53,36,1,'2025-01-01 00:00:00','2026-08-02 21:22:32'),(60,'上机练习','lucide:play-circle',NULL,NULL,'BasicLayout',NULL,12,1,'2025-01-01 00:00:00','2026-08-02 21:22:32'),(61,NULL,NULL,'上机题目管理','/exam/questions','shellforge/exam-question/index',60,10,1,'2025-01-01 00:00:00','2026-08-02 21:22:32'),(62,NULL,NULL,'上机练习','/exam/list','shellforge/exam-list/index',60,20,1,'2025-01-01 00:00:00','2026-08-02 21:22:32'),(63,NULL,NULL,'练习记录','/exam/records','shellforge/exam-record/index',60,30,1,'2025-01-01 00:00:00','2026-08-02 21:22:32'),(64,NULL,NULL,'快速命令','/hosts/quick-command','shellforge/quick-command/index',52,20,1,'2025-01-01 00:00:00','2026-08-02 21:22:32'),(65,NULL,NULL,'菜单管理','/system/menu','system/menu/index',53,37,1,'2025-01-01 00:00:00','2026-08-02 21:22:32'),(66,NULL,NULL,'知识点','/cards/knowledge-points','system/knowledge-point/index',54,60,1,'2025-01-01 00:00:00','2026-08-02 21:22:32'),(67,'章节管理','lucide:layers',NULL,NULL,'BasicLayout',NULL,51,1,'2026-08-02 13:22:33','2026-08-02 13:22:33'),(68,NULL,NULL,'章节管理','/chapters','system/chapter/index',67,10,1,'2026-08-02 13:22:33','2026-08-02 13:22:33'),(69,'Dashboard','lucide:dashboard',NULL,NULL,'BasicLayout',NULL,1,1,'2026-08-02 13:22:33','2026-08-02 13:22:33'),(70,NULL,NULL,'分析页','/dashboard/analytics','dashboard/analytics/index',69,10,1,'2026-08-02 13:22:33','2026-08-02 13:22:33'),(71,NULL,NULL,'工作台','/dashboard/workspace','dashboard/workspace/index',69,20,1,'2026-08-02 13:22:33','2026-08-02 13:22:33'),(72,NULL,NULL,'代码生成','/system/code-gen','system/code-gen/index',53,60,1,'2026-08-05 07:22:43','2026-08-05 07:24:30'),(73,NULL,NULL,'水印管理','/system/watermark','system/watermark/index',53,57,1,'2026-08-05 07:24:19','2026-08-05 07:24:26'),(74,NULL,NULL,'学习','/cards/study','system/card/study',54,55,1,'2026-09-13 10:10:38','2026-09-13 10:10:38');
+INSERT INTO `sys_menu` VALUES (33,NULL,NULL,'主机列表','/hosts','codify/host/list',52,10,1,'2025-01-01 00:00:00','2026-08-02 21:22:32'),(35,NULL,NULL,'用户管理','/system/user','system/user/index',53,31,1,'2025-01-01 00:00:00','2026-08-02 21:22:32'),(36,NULL,NULL,'角色管理','/system/role','system/role/index',53,32,1,'2025-01-01 00:00:00','2026-08-02 21:22:32'),(37,NULL,NULL,'权限管理','/system/permission','system/permission/index',53,33,1,'2025-01-01 00:00:00','2026-08-02 21:22:32'),(38,NULL,NULL,'组织管理','/system/organization','system/organization/index',53,34,1,'2025-01-01 00:00:00','2026-08-02 21:22:32'),(39,'上机练习',NULL,'排名','/rank','system/rank/index',55,40,1,'2025-01-01 00:00:00','2026-08-03 21:23:20'),(40,NULL,NULL,'学习卡片','/cards','system/card/index',54,50,1,'2025-01-01 00:00:00','2026-08-02 21:22:32'),(52,'主机管理','lucide:server','主机管理',NULL,'BasicLayout',NULL,13,1,'2025-01-01 00:00:00','2026-08-03 21:24:58'),(53,'系统管理','lucide:settings','系统管理',NULL,'BasicLayout',NULL,30,1,'2025-01-01 00:00:00','2026-08-03 21:24:58'),(54,'学习卡片','lucide:book-open','学习卡片',NULL,'BasicLayout',NULL,10,1,'2025-01-01 00:00:00','2026-08-03 21:24:58'),(55,'排名','lucide:trophy','排名',NULL,'BasicLayout',NULL,11,1,'2025-01-01 00:00:00','2026-08-03 21:24:58'),(56,'终端管理','lucide:terminal','终端管理',NULL,'BasicLayout',NULL,22,1,'2025-01-01 00:00:00','2026-08-03 21:24:58'),(57,NULL,NULL,'终端管理','/terminal-manage','codify/terminal-manage/index',56,12,1,'2025-01-01 00:00:00','2026-08-02 21:22:32'),(58,NULL,NULL,'操作日志','/system/operation-log','codify/operation-log/index',53,35,1,'2025-01-01 00:00:00','2026-08-02 21:22:32'),(59,NULL,NULL,'AI配置','/system/ai-config','codify/ai-config/index',53,36,1,'2025-01-01 00:00:00','2026-08-02 21:22:32'),(60,'上机练习','lucide:play-circle',NULL,NULL,'BasicLayout',NULL,12,1,'2025-01-01 00:00:00','2026-08-02 21:22:32'),(61,NULL,NULL,'上机题目管理','/exam/questions','codify/exam-question/index',60,10,1,'2025-01-01 00:00:00','2026-08-02 21:22:32'),(62,NULL,NULL,'上机练习','/exam/list','codify/exam-list/index',60,20,1,'2025-01-01 00:00:00','2026-08-02 21:22:32'),(63,NULL,NULL,'练习记录','/exam/records','codify/exam-record/index',60,30,1,'2025-01-01 00:00:00','2026-08-02 21:22:32'),(64,NULL,NULL,'快速命令','/hosts/quick-command','codify/quick-command/index',52,20,1,'2025-01-01 00:00:00','2026-08-02 21:22:32'),(65,NULL,NULL,'菜单管理','/system/menu','system/menu/index',53,37,1,'2025-01-01 00:00:00','2026-08-02 21:22:32'),(66,NULL,NULL,'知识点','/cards/knowledge-points','system/knowledge-point/index',54,60,1,'2025-01-01 00:00:00','2026-08-02 21:22:32'),(67,'章节管理','lucide:layers',NULL,NULL,'BasicLayout',NULL,51,1,'2026-08-02 13:22:33','2026-08-02 13:22:33'),(68,NULL,NULL,'章节管理','/chapters','system/chapter/index',67,10,1,'2026-08-02 13:22:33','2026-08-02 13:22:33'),(69,'Dashboard','lucide:dashboard',NULL,NULL,'BasicLayout',NULL,1,1,'2026-08-02 13:22:33','2026-08-02 13:22:33'),(70,NULL,NULL,'分析页','/dashboard/analytics','dashboard/analytics/index',69,10,1,'2026-08-02 13:22:33','2026-08-02 13:22:33'),(71,NULL,NULL,'工作台','/dashboard/workspace','dashboard/workspace/index',69,20,1,'2026-08-02 13:22:33','2026-08-02 13:22:33'),(72,NULL,NULL,'代码生成','/system/code-gen','system/code-gen/index',53,60,1,'2026-08-05 07:22:43','2026-08-05 07:24:30'),(73,NULL,NULL,'水印管理','/system/watermark','system/watermark/index',53,57,1,'2026-08-05 07:24:19','2026-08-05 07:24:26'),(74,NULL,NULL,'学习','/cards/study','system/card/study',54,55,1,'2026-09-13 10:10:38','2026-09-13 10:10:38');
 /*!40000 ALTER TABLE `sys_menu` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -708,7 +708,7 @@ DROP TABLE IF EXISTS `sys_watermark_config`;
 CREATE TABLE `sys_watermark_config` (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT '配置ID（固定=1，全局单行）',
   `enabled` tinyint(1) NOT NULL DEFAULT '1' COMMENT '是否启用：1启用 0禁用',
-  `content` varchar(255) NOT NULL DEFAULT 'ShellForge' COMMENT '水印文本内容',
+  `content` varchar(255) NOT NULL DEFAULT 'Codify' COMMENT '水印文本内容',
   `font_color` varchar(64) NOT NULL DEFAULT 'rgba(0,0,0,0.12)' COMMENT '文字颜色(rgba)',
   `font_size` varchar(16) NOT NULL DEFAULT '16px' COMMENT '字号(带px)',
   `rows` int NOT NULL DEFAULT '2' COMMENT '水印行数',
@@ -726,7 +726,7 @@ CREATE TABLE `sys_watermark_config` (
 
 LOCK TABLES `sys_watermark_config` WRITE;
 /*!40000 ALTER TABLE `sys_watermark_config` DISABLE KEYS */;
-INSERT INTO `sys_watermark_config` VALUES (1,1,'ShellForge','rgba(187, 25, 25, 0.12)','29px',4,30,0.95,'2026-08-05 15:13:15','2026-08-05 07:33:05');
+INSERT INTO `sys_watermark_config` VALUES (1,1,'Codify','rgba(187, 25, 25, 0.12)','29px',4,30,0.95,'2026-08-05 15:13:15','2026-08-05 07:33:05');
 /*!40000 ALTER TABLE `sys_watermark_config` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -794,11 +794,11 @@ INSERT INTO `user_role` VALUES (1,1,1),(3,4,3),(203,204,3),(204,205,3),(205,206,
 UNLOCK TABLES;
 
 --
--- Dumping events for database 'shellforge'
+-- Dumping events for database 'codify'
 --
 
 --
--- Dumping routines for database 'shellforge'
+-- Dumping routines for database 'codify'
 --
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
 

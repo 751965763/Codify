@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.github.kevin.codify.mapper.ExamRecordMapper">
+
+    <sql id="rankAggregation">
+        SELECT r.user_id AS userId,
+               COUNT(*) AS sessionCount,
+               SUM(COALESCE(r.manual_score, r.score)) AS totalScore
+        FROM exam_record r
+        WHERE r.exam_answer_id IS NULL
+          AND r.status &lt;&gt; 'REVOKED'
+          AND (r.score IS NOT NULL OR r.manual_score IS NOT NULL)
+        GROUP BY r.user_id
+    </sql>
+
+    <sql id="rankRows">
+        SELECT ranked.userId AS userId,
+               u.username AS username,
+               COALESCE(u.nickname, '') AS nickname,
+               ranked.sessionCount AS sessionCount,
+               ranked.totalScore AS totalScore,
+               ranked.rank AS rank
+        FROM (
+            SELECT aggregated.*,
+                   DENSE_RANK() OVER (ORDER BY aggregated.totalScore DESC) AS rank
+            FROM (
+                <include refid="rankAggregation"/>
+            ) aggregated
+        ) ranked
+        JOIN `user` u ON u.id = ranked.userId
+    </sql>
+
+    <select id="rankList" resultType="io.github.kevin.codify.mapper.projection.RankPO">
+        <include refid="rankRows"/>
+        ORDER BY totalScore DESC, rank ASC, userId ASC
+    </select>
+
+    <select id="rankTop" resultType="io.github.kevin.codify.mapper.projection.RankPO">
+        <include refid="rankRows"/>
+        ORDER BY totalScore DESC, rank ASC, userId ASC
+        LIMIT #{limit}
+    </select>
+
+    <select id="listRankRecords" resultType="io.github.kevin.codify.mapper.projection.RankRecordPO">
+        SELECT r.id AS recordId,
+               q.title AS questionTitle,
+               h.name AS hostName,
+               h.ip AS hostIp,
+               r.start_time AS startTime,
+               r.duration_sec AS durationSec,
+               r.score AS score,
+               r.manual_score AS manualScore,
+               COALESCE(r.manual_score, r.score) AS displayScore,
+               r.status AS status
+        FROM exam_record r
+        LEFT JOIN exam_question q ON q.id = r.question_id
+        LEFT JOIN host h ON h.id = r.host_id
+        WHERE r.user_id = #{userId}
+          AND r.exam_answer_id IS NULL
+          AND r.status &lt;&gt; 'REVOKED'
+          AND (r.score IS NOT NULL OR r.manual_score IS NOT NULL)
+        ORDER BY r.start_time DESC
+    </select>
+
+    <select id="selectLatestInProgress" resultType="io.github.kevin.codify.entity.ExamRecord">
+        SELECT id,
+               question_id,
+               user_id,
+               host_id,
+               practice_session_id,
+               start_time,
+               end_time,
+               duration_sec,
+               score,
+               manual_score,
+               adjust_comment,
+               exam_answer_id,
+               score_detail,
+               ai_score,
+               ai_score_detail,
+               finish_time,
+               status,
+               created_at,
+               updated_at
+        FROM exam_record
+        WHERE user_id = #{userId}
+          AND question_id = #{questionId}
+          AND host_id = #{hostId}
+          AND status = #{status}
+        ORDER BY id DESC
+        LIMIT #{limit}
+    </select>
+
+    <!-- 代码练习复用：限定工作区（课程隔离），允许「进行中」与「已撤回」两种未结束状态。 -->
+    <select id="selectLatestOpenCodePractice" resultType="io.github.kevin.codify.entity.ExamRecord">
+        SELECT id,
+               question_id,
+               user_id,
+               host_id,
+               practice_session_id,
+               workspace_id,
+               snapshot_id,
+               start_time,
+               end_time,
+               duration_sec,
+               score,
+               manual_score,
+               adjust_comment,
+               exam_answer_id,
+               score_detail,
+               ai_score,
+               ai_score_detail,
+               finish_time,
+               revoke_time,
+               status,
+               created_at,
+               updated_at
+        FROM exam_record
+        WHERE user_id = #{userId}
+          AND question_id = #{questionId}
+          AND workspace_id = #{workspaceId}
+          AND host_id IS NULL
+          AND exam_answer_id IS NULL
+          AND status IN
+        <foreach collection="statuses" item="st" open="(" separator="," close=")">#{st}</foreach>
+        ORDER BY id DESC
+        LIMIT #{limit}
+    </select>
+</mapper>

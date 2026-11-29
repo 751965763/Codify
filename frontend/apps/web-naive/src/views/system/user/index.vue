@@ -3,19 +3,19 @@ defineOptions({ name: 'SystemUser' });
 import { computed, h, reactive, ref, resolveDirective, withDirectives } from 'vue';
 import type { DataTableColumns, FormInst } from 'naive-ui';
 import { NButton, NIcon, NTooltip, NSpace, NTag, useDialog, useMessage } from 'naive-ui';
-import {
-  assignUserRoles,
+import { assignUserRoles,
   createUser,
   deleteUser,
+  importUsers,
   pageUsers,
-  updateUser,
-} from '#/api/system/user';
+  updateUser,  resetUserPassword } from '#/api/system/user';
 import { listOrganizations } from '#/api/system/organization';
 import type { OrganizationDTO } from '#/api/system/organization';
 import { listRoles } from '#/api/system/role';
 import type { RoleDTO } from '#/api/system/role';
-import type { UserCreateRequest, UserDTO, UserUpdateRequest } from '#/api/system/user';
-import { EditIcon, DeleteIcon, SafetyIcon } from '../../shellforge/icons';
+import type { UserCreateRequest, UserDTO, UserImportResult, UserImportRow, UserUpdateRequest } from '#/api/system/user';
+import { courseApi } from '#/api/codify/course';
+import { EditIcon, DeleteIcon, SafetyIcon, BookIcon } from '../../codify/icons';
 
 const message = useMessage();
 const dialog = useDialog();
@@ -31,6 +31,11 @@ const pageSize = ref(20);
 
 const orgOptions = ref<{ label: string; value: number }[]>([]);
 const roleOptions = ref<{ label: string; value: number }[]>([]);
+const roles = ref<RoleDTO[]>([]);
+/** 学生角色 id 集合（用于判断列表行是否为可加入课程的学生） */
+const studentRoleIds = computed(() =>
+  roles.value.filter((r) => r.code === 'student').map((r) => r.id),
+);
 
 const statusOptions = [
   { label: '启用', value: 1 },
@@ -52,7 +57,8 @@ async function loadOrganizations() {
 async function loadRoles() {
   try {
     const list = await listRoles();
-    roleOptions.value = (list ?? []).map((r: RoleDTO) => ({
+    roles.value = list ?? [];
+    roleOptions.value = roles.value.map((r: RoleDTO) => ({
       label: r.name,
       value: r.id,
     }));
@@ -183,6 +189,24 @@ async function handleSubmit() {
   return false;
 }
 
+// ===================== 重置密码（管理员） =====================
+async function handleResetPassword(row: UserRow) {
+  dialog.warning({
+    title: '重置密码',
+    content: `确定重置「${row.username}」的密码？将自动生成 8 位临时密码，且该用户已登录的其他会话将失效。`,
+    positiveText: '重置',
+    negativeText: '取消',
+    async onPositiveClick() {
+      const resp = await resetUserPassword(row.id);
+      dialog.success({
+        title: '重置成功',
+        content: `「${row.username}」的临时密码为：${resp.tempPassword}，请转告学生并提醒首次登录后修改。`,
+        positiveText: '已记下',
+      });
+    },
+  });
+}
+
 // ===================== 编辑 / 删除 =====================
 function openEdit(row: UserDTO) {
   editingId.value = row.id;
@@ -244,6 +268,151 @@ async function handleAssignRoles() {
   return false;
 }
 
+// ===================== 加入课程（仅学生角色可用） =====================
+const enrollVisible = ref(false);
+const enrollSubmitting = ref(false);
+const enrollTarget = ref<null | UserDTO>(null);
+const enrollCourseId = ref<null | number>(null);
+const enrollClassId = ref<null | number>(null);
+const courseOptions = ref<{ label: string; value: number }[]>([]);
+const courseClassOptions = ref<{ label: string; value: number }[]>([]);
+
+function isStudentUser(row: UserDTO) {
+  return (row.roleIds ?? []).some((id) => studentRoleIds.value.includes(id));
+}
+
+async function openEnrollCourse(row: UserDTO) {
+  enrollTarget.value = row;
+  enrollCourseId.value = null;
+  enrollClassId.value = null;
+  courseClassOptions.value = [];
+  enrollVisible.value = true;
+  if (courseOptions.value.length === 0) {
+    try {
+      const list = await courseApi.listVisibleCourses();
+      courseOptions.value = (list ?? []).map((c) => ({
+        label: `${c.name}（${c.code}）`,
+        value: c.id,
+      }));
+    } catch {
+      // 错误提示由 request 拦截器统一处理
+    }
+  }
+}
+
+async function handleEnrollCourseChange(courseId: null | number) {
+  enrollClassId.value = null;
+  courseClassOptions.value = [];
+  if (courseId == null) {
+    return;
+  }
+  try {
+    const list = await courseApi.listClasses(courseId);
+    courseClassOptions.value = (list ?? []).map((c) => ({
+      label: c.name,
+      value: c.id,
+    }));
+  } catch {
+    // 错误提示由 request 拦截器统一处理
+  }
+}
+
+async function handleEnrollSubmit() {
+  if (!enrollTarget.value) {
+    return false;
+  }
+  if (enrollCourseId.value == null) {
+    message.warning('请选择课程');
+    return false;
+  }
+  enrollSubmitting.value = true;
+  try {
+    const res = await courseApi.importEnrollments(enrollCourseId.value, {
+      classId: enrollClassId.value,
+      usernames: [enrollTarget.value.username],
+    });
+    if (res.imported > 0) {
+      message.success(`已将「${enrollTarget.value.username}」加入课程`);
+    } else if ((res.skipped ?? []).length > 0) {
+      message.warning('该学生已在所选课程中，无需重复添加');
+    } else if ((res.notFound ?? []).length > 0) {
+      message.error('未找到该用户，添加失败');
+    } else {
+      message.warning('未添加任何记录');
+    }
+    enrollVisible.value = false;
+  } catch {
+    return false;
+  } finally {
+    enrollSubmitting.value = false;
+  }
+  return false;
+}
+
+// ===================== 批量导入 =====================
+const importVisible = ref(false);
+const importSubmitting = ref(false);
+const importText = ref('');
+const importResult = ref<null | UserImportResult>(null);
+
+function openImport() {
+  importText.value = '';
+  importResult.value = null;
+  importVisible.value = true;
+}
+
+/** 解析粘贴/CSV 文本：用户名[,\t;]昵称[,\t;]所属组织，自动跳过表头与空行。 */
+function parseImportRows(text: string): UserImportRow[] {
+  const rows: UserImportRow[] = [];
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line) continue;
+    const [username = '', nickname = '', orgName = ''] = line
+      .split(/[,;\t]/)
+      .map((s) => s.trim());
+    if (!username || /^(用户名|username)$/i.test(username)) continue;
+    rows.push({ username, nickname: nickname || undefined, orgName: orgName || undefined });
+  }
+  return rows;
+}
+
+function handleImportFileChange(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    importText.value = String(reader.result ?? '').replace(/^\uFEFF/, '');
+    importResult.value = null;
+  };
+  reader.readAsText(file, 'utf-8');
+  input.value = '';
+}
+
+async function handleImport() {
+  const rows = parseImportRows(importText.value);
+  if (rows.length === 0) {
+    message.warning('请粘贴至少一行数据（用户名,昵称,所属组织）');
+    return false;
+  }
+  importSubmitting.value = true;
+  try {
+    const res = await importUsers(rows);
+    importResult.value = res;
+    if (res.imported > 0) {
+      message.success(`成功导入 ${res.imported} 个用户，初始密码 ${res.defaultPassword}`);
+      loadUsers();
+    } else {
+      message.warning('没有导入任何用户，请查看失败原因');
+    }
+  } catch {
+    return false;
+  } finally {
+    importSubmitting.value = false;
+  }
+  return false;
+}
+
 const columns: DataTableColumns<UserDTO> = [
   { title: '用户名', key: 'username', width: 120, ellipsis: true },
   { title: '昵称', key: 'nickname', width: 110, ellipsis: true },
@@ -271,7 +440,7 @@ const columns: DataTableColumns<UserDTO> = [
   {
     title: '操作',
     key: 'actions',
-    width: 190,
+    width: 230,
     align: 'center',
     fixed: 'right',
     render: (row) =>
@@ -302,6 +471,27 @@ const columns: DataTableColumns<UserDTO> = [
                   NButton,
                   {
                     text: true,
+                    type: 'warning',
+                    size: 'small',
+                    onClick: () => handleResetPassword(row),
+                  },
+                  () => h(NIcon, null, () => h(DeleteIcon)),
+                ),
+                [[accessDirective!, 'user:update']],
+              ),
+            default: () => '重置密码',
+          },
+        ),
+        h(
+          NTooltip,
+          { trigger: 'hover' },
+          {
+            trigger: () =>
+              withDirectives(
+                h(
+                  NButton,
+                  {
+                    text: true,
                     type: 'primary',
                     size: 'small',
                     onClick: () => openAssignRoles(row),
@@ -313,6 +503,29 @@ const columns: DataTableColumns<UserDTO> = [
             default: () => '关联角色',
           },
         ),
+        isStudentUser(row)
+          ? h(
+              NTooltip,
+              { trigger: 'hover' },
+              {
+                trigger: () =>
+                  withDirectives(
+                    h(
+                      NButton,
+                      {
+                        text: true,
+                        type: 'info',
+                        size: 'small',
+                        onClick: () => openEnrollCourse(row),
+                      },
+                      () => h(NIcon, null, () => h(BookIcon)),
+                    ),
+                    [[accessDirective!, 'edu:enroll:import']],
+                  ),
+                default: () => '加入课程',
+              },
+            )
+          : null,
         h(
           NTooltip,
           { trigger: 'hover' },
@@ -361,6 +574,7 @@ loadUsers();
       />
       <n-button v-access="'user:list'"  @click="handleSearch">搜索</n-button>
       <n-button v-access="'user:add'" type="primary" @click="openCreate">新增用户</n-button>
+      <n-button v-access="'user:add'" @click="openImport">批量导入</n-button>
     </div>
 
     <!-- 查询结果列表（仅展示列，无操作列） -->
@@ -376,6 +590,69 @@ loadUsers();
       @update:page="(p: number) => handlePageChange(p, pageSize)"
       @update:page-size="(s: number) => handlePageChange(1, s)"
     />
+
+    <!-- 批量导入用户：用户名 / 昵称 / 所属组织 -->
+    <n-modal
+      v-model:show="importVisible"
+      title="批量导入用户"
+      preset="dialog"
+      positive-text="开始导入"
+      negative-text="关闭"
+      :positive-button-props="{ loading: importSubmitting, type: 'primary' }"
+      :style="{ width: '680px' }"
+      :mask-closable="false"
+      @positive-click="handleImport"
+      @negative-click="() => (importVisible = false)"
+    >
+      <div class="space-y-1 text-xs text-gray-500 dark:text-gray-400">
+        <div>
+          每行一个用户，格式：
+          <code class="rounded bg-gray-100 px-1 dark:bg-gray-800">用户名,昵称,所属组织</code>
+          （逗号 / 分号 / 制表符分隔，可直接从 Excel 粘贴，首行表头会自动跳过）。
+        </div>
+        <div>所属组织需在「组织管理」中已存在；昵称、组织可留空，昵称留空时使用用户名。</div>
+        <div>成功导入的用户初始密码统一为 <b>Codify@123</b>，用户名重复或组织不存在时仅跳过该行。</div>
+      </div>
+
+      <n-input
+        v-model:value="importText"
+        class="mt-3"
+        type="textarea"
+        :rows="9"
+        placeholder="student10,张三,计算机学院&#10;student11,李四,软件工程系&#10;student12,王五,"
+        @update:value="importResult = null"
+      />
+
+      <div class="mt-2 flex items-center justify-between">
+        <label class="cursor-pointer text-sm text-blue-500 hover:underline">
+          选择 CSV / TXT 文件
+          <input
+            class="hidden"
+            type="file"
+            accept=".csv,.txt,text/csv,text/plain"
+            @change="handleImportFileChange"
+          />
+        </label>
+        <span class="text-xs text-gray-400">
+          共 {{ parseImportRows(importText).length }} 行有效数据
+        </span>
+      </div>
+
+      <div
+        v-if="importResult"
+        class="mt-3 rounded-lg bg-gray-50 p-3 text-xs dark:bg-gray-800"
+      >
+        <div class="font-medium">
+          导入完成：成功 {{ importResult.imported }} 条，跳过 {{ importResult.skipped }} 条
+        </div>
+        <div
+          v-if="importResult.errors.length > 0"
+          class="mt-1 max-h-32 overflow-auto text-red-500"
+        >
+          <div v-for="(err, idx) in importResult.errors" :key="idx">{{ err }}</div>
+        </div>
+      </div>
+    </n-modal>
 
     <!-- 新增用户 -->
     <n-modal
@@ -467,6 +744,43 @@ loadUsers();
         placeholder="请选择角色"
         style="width: 100%"
       />
+    </n-modal>
+
+    <!-- 加入课程（仅学生） -->
+    <n-modal
+      v-model:show="enrollVisible"
+      :title="enrollTarget ? `加入课程 - ${enrollTarget.username}` : '加入课程'"
+      preset="dialog"
+      positive-text="确定"
+      negative-text="取消"
+      :positive-button-props="{ loading: enrollSubmitting, type: 'primary' }"
+      :style="{ width: '520px' }"
+      :mask-closable="false"
+      @positive-click="handleEnrollSubmit"
+      @negative-click="() => (enrollVisible = false)"
+    >
+      <n-form label-placement="top">
+        <n-form-item label="课程" required>
+          <n-select
+            v-model:value="enrollCourseId"
+            :options="courseOptions"
+            filterable
+            placeholder="请选择课程"
+            style="width: 100%"
+            @update:value="handleEnrollCourseChange"
+          />
+        </n-form-item>
+        <n-form-item label="班级">
+          <n-select
+            v-model:value="enrollClassId"
+            :options="courseClassOptions"
+            clearable
+            placeholder="可选，不选则仅加入课程"
+            style="width: 100%"
+            :disabled="enrollCourseId == null"
+          />
+        </n-form-item>
+      </n-form>
     </n-modal>
   </div>
 </template>

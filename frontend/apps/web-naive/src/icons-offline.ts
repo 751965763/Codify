@@ -1,7 +1,7 @@
 /**
  * 离线注册 Iconify 图标集。
  *
- * 背景：shellforge/icons.ts 用 createIconifyIcon 包装 @iconify/vue 的 <Icon>，
+ * 背景：codify/icons.ts 用 createIconifyIcon 包装 @iconify/vue 的 <Icon>，
  * 该组件默认会在运行时向 https://api.iconify.design 请求图标数据。
  * 内网/无外网环境下请求必然失败，导致主机卡片按钮、操作列、菜单图标全部空白。
  *

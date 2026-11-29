@@ -1,84 +1,125 @@
 # ==============================================================================
-# ShellForge 跨服务器部署编排（使用阿里云公开镜像，拉取无需 docker login）
+# Codify 跨服务器部署编排（使用阿里云公开镜像，拉取无需 docker login）
 # ------------------------------------------------------------------------------
 # 使用方法（目标服务器）：
-#   1. 把本 deploy/ 整个目录拷贝到目标服务器（须含 SQL/1create_table.sql）
-#   2. 进入本目录执行：docker compose up -d
-#   3. 访问 http://<服务器IP>/（默认账号 admin / admin123，首次启动自动注入种子数据）
+#   1. 把本 deploy/ 整个目录拷贝到目标服务器（须含 SQL/，本版本建表已由 Flyway 接管，
+#      SQL/ 目录仅保留存量参考，不再挂载进容器）
+#   2. 进入本目录执行：docker compose up -d（同时启动 Codify 托管的 Gitea）
+#   3. 主站访问 http://<服务器IP>:8090/；管理员密码由 CODIFY_INITIAL_ADMIN_PASSWORD 提供
+#   4. Gitea 浏览器入口 http://<服务器IP>:8090/gitea/；首次访问完成安装并创建管理员
+#   5. 预览子域 http://<命名空间>.preview.<服务器域名或 localhost>:8090/
+#      需在 DNS 上配置 *.preview.<域名> 泛解析到本服务器（Sprint 0 验证项）
 #
 # 说明：
-#   - 三个镜像均来自阿里云公开仓库，pull 不需要登录
-#   - 首次启动：mysql 容器自动执行建表脚本，后端 DataInitializer 自动补种数据
-#   - 生产环境建议：通过 .env 或环境变量覆盖默认密码与密钥（见下方 ${...:-默认值}）
-#   - 端口要求：80（对外）、3306（数据库，可按需删除 ports 段）
+#   - Codify 三个镜像均来自阿里云公开仓库，pull 不需要登录；Gitea 使用官方镜像
+#   - 镜像名与 ShellForge 完全独立，Gitea 由本 Compose 默认管理并持久化到独立命名卷
+#   - 首次启动：后端 Flyway 自动建表（V1 基线 + 增量迁移），DataInitializer 自动补种数据
+#   - 生产环境必须通过 .env 或环境变量提供数据库密码与 JWT 密钥，不使用内置默认值
+#   - 端口要求：8090（对外主站+预览子域）；数据库 3306 仅容器网络内可用
+#   - 生产必须补齐：通配符证书（*.preview.<域名>）与 443/TLS 监听，见 deploy/nginx/nginx.conf 头注释
 # ==============================================================================
+
+name: codify
 
 services:
   mysql:
-    image: registry.cn-hangzhou.aliyuncs.com/hbcit_linux/shellforge-mysql:v1.0
-    container_name: shellforge-mysql
+    image: registry.cn-hangzhou.aliyuncs.com/hbcit_linux/codify-mysql:v1.1
+    container_name: codify-mysql
     environment:
-      MYSQL_DATABASE: shellforge
-      MYSQL_ROOT_PASSWORD: ${SHELLFORGE_DB_PASSWORD:-shellforge123}
+      MYSQL_DATABASE: codify
+      MYSQL_ROOT_PASSWORD: ${CODIFY_DB_PASSWORD:?请设置 CODIFY_DB_PASSWORD}
       TZ: Asia/Shanghai
-    ports:
-      - "3306:3306"
     volumes:
-      - mysql-data:/var/lib/mysql
-      # 建表脚本 + 完整业务数据（按文件名字母序执行：先 1 建表，后 2 灌数据）
-      - ./SQL/1create_table.sql:/docker-entrypoint-initdb.d/1create_table.sql:ro
-      - ./SQL/2data.sql:/docker-entrypoint-initdb.d/2data.sql:ro
+      - codify-mysql-data:/var/lib/mysql
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-p${SHELLFORGE_DB_PASSWORD:-shellforge123}"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-p${CODIFY_DB_PASSWORD:?请设置 CODIFY_DB_PASSWORD}"]
       interval: 10s
       timeout: 5s
       retries: 10
-    networks: [shellforge-net]
+    networks: [codify-net]
     restart: unless-stopped
 
   app:
-    image: registry.cn-hangzhou.aliyuncs.com/hbcit_linux/shellforge-app:v1.0
-    container_name: shellforge-app
+    image: registry.cn-hangzhou.aliyuncs.com/hbcit_linux/codify-app:v1.1
+    container_name: codify-app
     depends_on:
       mysql:
         condition: service_healthy
+      gitea:
+        condition: service_started
     environment:
-      SHELLFORGE_DB_HOST: mysql
-      SHELLFORGE_DB_PORT: 3306
-      SHELLFORGE_DB_NAME: shellforge
-      SHELLFORGE_DB_USER: root
-      SHELLFORGE_DB_PASSWORD: ${SHELLFORGE_DB_PASSWORD:-shellforge123}
-      SHELLFORGE_SA_JWT_SECRET: ${SHELLFORGE_SA_JWT_SECRET:-pleaseReplaceWithAStrongSecretAtLeast32Chars!!}
-      SHELLFORGE_SECURITY_AES_KEY: ${SHELLFORGE_SECURITY_AES_KEY:-GITPadhjsotJDYZHA21h2Bz11Y9DMcJYNybwkGJAJhI=}
-      SHELLFORGE_DATA_INIT: "true"
-      # JVM 堆内存：上限 3G
-      JAVA_OPTS: "-Xms512m -Xmx3g -XX:+UseG1GC"
-    # 前后端分离：外部流量统一走 nginx:80，app 不对宿主机暴露 8080。
-    # 如需临时调试后端，放开以下注释：
-    # ports:
-    #   - "127.0.0.1:8080:8080"
+      TZ: Asia/Shanghai
+      CODIFY_DB_HOST: mysql
+      CODIFY_DB_PORT: 3306
+      CODIFY_DB_NAME: codify
+      CODIFY_DB_USER: root
+      CODIFY_DB_PASSWORD: ${CODIFY_DB_PASSWORD:?请设置 CODIFY_DB_PASSWORD}
+      CODIFY_SA_JWT_SECRET: ${CODIFY_SA_JWT_SECRET:?请设置 CODIFY_SA_JWT_SECRET}
+      CODIFY_SECURITY_AES_KEY: ${CODIFY_SECURITY_AES_KEY:?请设置 CODIFY_SECURITY_AES_KEY}
+      CODIFY_SECURITY_LEGACY_AES_KEY: ${CODIFY_SECURITY_LEGACY_AES_KEY:-}
+      # SSH/SFTP 主机密钥默认严格校验；普通连接不会自动写入 known_hosts
+      CODIFY_SSH_STRICT_HOST_KEY_CHECKING: ${CODIFY_SSH_STRICT_HOST_KEY_CHECKING:-yes}
+      CODIFY_DATA_INIT: "true"
+      CODIFY_INITIAL_ADMIN_PASSWORD: ${CODIFY_INITIAL_ADMIN_PASSWORD:-}
+      CODIFY_DEMO_ENABLED: ${CODIFY_DEMO_ENABLED:-false}
+      CODIFY_DEMO_TEACHER_PASSWORD: ${CODIFY_DEMO_TEACHER_PASSWORD:-}
+      CODIFY_DEMO_STUDENT_PASSWORD: ${CODIFY_DEMO_STUDENT_PASSWORD:-}
+      # 工作区根目录与预览地址模板：预览子域按命名空间对外发布
+      CODIFY_WORKSPACE_DIR: /srv/workspaces
+      # 生产请改为实际泛解析域名（含端口，若非 443）
+      CODIFY_PREVIEW_URL_TEMPLATE: "http://{namespace}.preview.localhost:8090"
+      # Gitea 服务由 Compose 默认托管；API 走容器网络，浏览器入口经 nginx /gitea
+      CODIFY_GITEA_ENABLED: ${CODIFY_GITEA_ENABLED:-false}
+      CODIFY_GITEA_API_URL: "http://gitea:3000/api/v1"
+      CODIFY_GITEA_WEB_URL: ${CODIFY_GITEA_WEB_URL:-http://${CODIFY_SITE_HOST:-192.168.189.131}:8090/gitea}
+      CODIFY_GITEA_ADMIN_TOKEN: ${CODIFY_GITEA_ADMIN_TOKEN:-}
+      CODIFY_GITEA_SYNC_ON_MANUAL: ${CODIFY_GITEA_SYNC_ON_MANUAL:-false}
+      # JVM 堆内存：上限 2G（纯前端教学场景无编译负载）
+      JAVA_OPTS: "-Xms512m -Xmx2g -XX:+UseG1GC -Duser.timezone=Asia/Shanghai"
     volumes:
       # 持久化用户上传图片（/uploads/** -> /app/target/upload），重建容器不丢图
-      - app-upload:/app/target/upload
-    dns:
-      - 8.8.8.8
-      - 114.114.114.114
-    networks: [shellforge-net]
+      - codify-app-upload:/app/target/upload
+      # 学生工作区目录：与 nginx 共享同一卷，预览子域按命名空间对外发布
+      - codify-workspaces:/srv/workspaces
+    networks: [codify-net]
     restart: unless-stopped
 
-  # 前端 nginx：托管 SPA 静态产物，并反向代理 /api、/ws、/uploads 到 app
+  # 前端 nginx：主站 SPA + /api 反代 + 预览子域泛域名分流（*.preview.*）
   nginx:
-    image: registry.cn-hangzhou.aliyuncs.com/hbcit_linux/shellforge-nginx:v1.0
-    container_name: shellforge-nginx
-    depends_on: [app]
+    image: registry.cn-hangzhou.aliyuncs.com/hbcit_linux/codify-nginx:v1.1
+    container_name: codify-nginx
+    depends_on: [app, gitea]
     ports:
-      - "80:80"
-    networks: [shellforge-net]
+      - "8090:80"
+    volumes:
+      # 只读挂载工作区卷：预览子域按命名空间映射到对应目录
+      - codify-workspaces:/srv/workspaces:ro
+    networks: [codify-net]
+    restart: unless-stopped
+
+  # Gitea：默认随主栈启动；SQLite 与仓库数据保存在独立命名卷。
+  # 浏览器统一经 nginx /gitea 访问，Codify 仅通过 gitea:3000 调用内部 API。
+  gitea:
+    image: docker.gitea.com/gitea:28.4.0
+    container_name: codify-gitea
+    environment:
+      GITEA__database__DB_TYPE: sqlite3
+      GITEA__database__PATH: /data/gitea/gitea.db
+      GITEA__server__DOMAIN: ${CODIFY_SITE_HOST:-192.168.189.131}
+      GITEA__server__ROOT_URL: ${CODIFY_GITEA_ROOT_URL:-http://${CODIFY_SITE_HOST:-192.168.189.131}:8090/gitea/}
+      GITEA__server__DISABLE_SSH: "true"
+      GITEA__service__DISABLE_REGISTRATION: "true"
+      TZ: Asia/Shanghai
+    volumes:
+      - codify-gitea-data:/data
+    networks: [codify-net]
     restart: unless-stopped
 
 volumes:
-  mysql-data:
-  app-upload:
+  codify-mysql-data:
+  codify-app-upload:
+  codify-workspaces:
+  codify-gitea-data:
 
 networks:
-  shellforge-net:
+  codify-net:

@@ -1,4 +1,4 @@
--- ShellForge 种子数据（可读备份 / 迁移脚本，方案 A 下 Docker 不自动执行）。
+-- Codify 种子数据（可读备份 / 迁移脚本，方案 A 下 Docker 不自动执行）。
 -- 说明：
 --   1) 本文件仅作离线备份与手工迁移使用；运行时种子由 DataInitializer 注入（幂等）。
 --   2) 所有 INSERT 使用 INSERT IGNORE，重复执行安全（依赖 permission.code / role.code / uk_* 唯一键）。

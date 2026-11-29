@@ -46,7 +46,7 @@ function setupCommonGuard(router: Router) {
  * @param router
  */
 function setupAccessGuard(router: Router) {
-  router.beforeEach(async (to, from) => {
+  router.beforeEach(async (to) => {
     const accessStore = useAccessStore();
     const userStore = useUserStore();
     const authStore = useAuthStore();
@@ -65,7 +65,6 @@ function setupAccessGuard(router: Router) {
       if (accessStore.accessToken && accessStore.isAccessChecked) {
         return decodeURIComponent(
           (to.query?.redirect as string) ||
-            userStore.userInfo?.homePath ||
             preferences.app.defaultHomePath,
         );
       }
@@ -79,15 +78,20 @@ function setupAccessGuard(router: Router) {
       if (to.meta.ignoreAccess) {
         return true;
       }
-      // 根路径不带 redirect 参数，避免登录后跳回空路径
-      const isRootPath = to.path === '/' || to.path === '';
-      return {
-        path: LOGIN_PATH,
-        query: isRootPath
-          ? {}
-          : { redirect: encodeURIComponent(to.fullPath) },
-        replace: true,
-      };
+      // 内存态令牌策略（FR-02-08）：页面刷新后 accessToken 丢失，
+      // 先用 HttpOnly 刷新 Cookie 静默续期一次，成功则继续本次导航
+      const refreshed = await authStore.tryRefreshToken();
+      if (!refreshed) {
+        // 根路径不带 redirect 参数，避免登录后跳回空路径
+        const isRootPath = to.path === '/' || to.path === '';
+        return {
+          path: LOGIN_PATH,
+          query: isRootPath
+            ? {}
+            : { redirect: encodeURIComponent(to.fullPath) },
+          replace: true,
+        };
+      }
     }
 
     // 基本路由，这些路由不需要进入权限拦截
@@ -95,7 +99,6 @@ function setupAccessGuard(router: Router) {
       if (to.path === LOGIN_PATH && accessStore.accessToken) {
         return decodeURIComponent(
           (to.query?.redirect as string) ||
-            userStore.userInfo?.homePath ||
             preferences.app.defaultHomePath,
         );
       }
@@ -131,9 +134,9 @@ function setupAccessGuard(router: Router) {
       accessStore.setAccessMenus(accessibleMenus);
       accessStore.setAccessRoutes(accessibleRoutes);
       accessStore.setIsAccessChecked(true);
-      const redirectPath = (from.query.redirect ??
+      const redirectPath = (to.query.redirect ??
         (to.path === preferences.app.defaultHomePath
-          ? userInfo.homePath || preferences.app.defaultHomePath
+          ? preferences.app.defaultHomePath
           : to.fullPath)) as string;
 
       return {

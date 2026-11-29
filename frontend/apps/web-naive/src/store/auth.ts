@@ -13,7 +13,13 @@ let _notifyFn: any = null;
 try { _notifyFn = (window as any).$notification; } catch {}
 import { defineStore } from 'pinia';
 
-import { getAccessCodesApi, getUserInfoApi, loginApi, logoutApi } from '#/api';
+import {
+  getAccessCodesApi,
+  getUserInfoApi,
+  loginApi,
+  logoutApi,
+  refreshTokenApi,
+} from '#/api';
 import { $t } from '#/locales';
 
 export const useAuthStore = defineStore('auth', () => {
@@ -58,9 +64,7 @@ export const useAuthStore = defineStore('auth', () => {
         } else {
           onSuccess
             ? await onSuccess?.()
-            : await router.push(
-                userInfo.homePath || preferences.app.defaultHomePath,
-              );
+            : await router.push(preferences.app.defaultHomePath);
         }
 
         if (userInfo?.realName) {
@@ -78,6 +82,30 @@ export const useAuthStore = defineStore('auth', () => {
     return {
       userInfo,
     };
+  }
+
+  /**
+   * 静默续期（FR-02-08 内存态令牌策略）：页面刷新后内存中的 accessToken 丢失，
+   * 用 HttpOnly Cookie（/api/v1/auth/refresh）换回新令牌并重建用户信息。
+   * 成功返回 true，失败返回 false（守卫将跳转登录页）。
+   */
+  async function tryRefreshToken() {
+    try {
+      const accessToken = await refreshTokenApi();
+      if (accessToken) {
+        accessStore.setAccessToken(accessToken);
+        const [fetchUserInfoResult, accessCodes] = await Promise.all([
+          fetchUserInfo(),
+          getAccessCodesApi(),
+        ]);
+        userStore.setUserInfo(fetchUserInfoResult);
+        accessStore.setAccessCodes(accessCodes);
+        return true;
+      }
+    } catch {
+      // 无有效刷新 Cookie / 已过期：跳登录页重新认证
+    }
+    return false;
   }
 
   async function logout(redirect: boolean = true) {
@@ -116,5 +144,6 @@ export const useAuthStore = defineStore('auth', () => {
     fetchUserInfo,
     loginLoading,
     logout,
+    tryRefreshToken,
   };
 });

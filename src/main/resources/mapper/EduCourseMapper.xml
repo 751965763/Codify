@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.github.kevin.codify.mapper.EduCourseMapper">
+
+    <sql id="courseQuery">
+        SELECT c.id, c.code, c.name, c.description, c.term, c.template_type AS templateType,
+               c.ide_mode AS ideMode, c.status, c.created_at AS createdAt,
+               COALESCE(ec.student_count, 0) AS studentCount,
+               COALESCE(cl.class_count, 0) AS classCount,
+               (#{superAdmin} = 1 OR EXISTS (
+                   SELECT 1 FROM edu_teacher_course tc
+                   WHERE tc.course_id = c.id AND tc.user_id = #{userId}
+               )) AS teaching,
+               (#{superAdmin} = 1 OR EXISTS (
+                   SELECT 1 FROM edu_enrollment e
+                   WHERE e.course_id = c.id AND e.user_id = #{userId}
+               )) AS learning
+        FROM edu_course c
+        LEFT JOIN (
+            SELECT course_id, COUNT(*) AS student_count
+            FROM edu_enrollment
+            GROUP BY course_id
+        ) ec ON ec.course_id = c.id
+        LEFT JOIN (
+            SELECT course_id, COUNT(*) AS class_count
+            FROM edu_class
+            GROUP BY course_id
+        ) cl ON cl.course_id = c.id
+    </sql>
+
+    <select id="selectVisibleCourses" resultType="io.github.kevin.codify.mapper.projection.CourseProjection$CourseRow">
+        <include refid="courseQuery"/>
+        WHERE #{superAdmin} = 1 OR EXISTS (
+            SELECT 1 FROM edu_teacher_course tc
+            WHERE tc.course_id = c.id AND tc.user_id = #{userId}
+        ) OR EXISTS (
+            SELECT 1 FROM edu_enrollment e
+            WHERE e.course_id = c.id AND e.user_id = #{userId}
+        )
+        ORDER BY c.id
+    </select>
+
+    <select id="selectCourseById" resultType="io.github.kevin.codify.mapper.projection.CourseProjection$CourseRow">
+        <include refid="courseQuery"/>
+        WHERE c.id = #{courseId}
+    </select>
+</mapper>

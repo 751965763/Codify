@@ -2,7 +2,7 @@ import { defineStore } from 'pinia';
 import { computed, ref, watch } from 'vue';
 
 /** localStorage 持久化 key */
-const STORAGE_KEY = 'shellforge-terminal-settings';
+const STORAGE_KEY = 'codify-terminal-settings';
 
 /** 终端背景色默认值（hex） */
 export const DEFAULT_BACKGROUND = '#1e1e1e';
@@ -137,7 +137,7 @@ function loadFromStorage(): TerminalSettingsPayload {
  * 保证刷新后终端外观保持一致。xterm 通过 {@link xtermBackground} 获取可用的背景色值。
  */
 export const useTerminalSettingsStore = defineStore(
-  'shellforge-terminal-settings',
+  'codify-terminal-settings',
   () => {
     const initial = loadFromStorage();
 

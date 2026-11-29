@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * ${names.menuName} 新增 / 编辑表单弹窗（由 ShellForge 代码生成器生成）。
+ * ${esc.lineComment(names.menuName)} 新增 / 编辑表单弹窗（由 Codify 代码生成器生成）。
  *
  * 通信约定：
  * - props.open          控制弹窗显隐
@@ -87,7 +87,7 @@ async function handleSubmit() {
       const payload: ${names.pascalName}UpdateRequest = {
 <#list cols as col>        ${col.javaName}: formState.${col.javaName}<#if col.javaType == 'String'> || undefined</#if>,
 </#list>      };
-      await update${names.camelName?cap_first}(props.${names.camelName}.id, payload);
+      await update${names.camelName?cap_first}(props.${names.camelName}.${pk.javaName}, payload);
       message.success('已更新');
     } else {
       const payload: ${names.pascalName}CreateRequest = {
@@ -110,7 +110,7 @@ async function handleSubmit() {
 <template>
   <n-modal
     :show="open"
-    :title="isEdit ? '编辑${names.menuName}' : '新增${names.menuName}'"
+    :title="isEdit ? '编辑${esc.jsString(names.menuName)}' : '新增${esc.jsString(names.menuName)}'"
     preset="dialog"
     positive-text="确定"
     negative-text="取消"
@@ -122,9 +122,9 @@ async function handleSubmit() {
   >
     <n-form ref="formRef" :model="formState" label-placement="top">
 <#list cols as col>      <n-form-item
-        label="${col.comment!col.javaName}"
+        label="${esc.htmlText(col.comment!col.javaName)}"
         path="${col.javaName}"
-<#if col.javaName != 'status' && col.javaType == 'String' && !col.nullable>        :rule="{ required: true, message: '请输入${col.comment!col.javaName}' }"
+<#if col.javaName != 'status' && col.javaType == 'String' && !col.nullable>        :rule="{ required: true, message: '请输入${esc.jsString(col.comment!col.javaName)}' }"
 </#if>      >
 <#if col.javaName == 'status'>        <n-select v-model:value="formState.status" :options="statusOptions" />
 <#elseif col.javaType == 'Boolean'>        <n-switch v-model:value="formState.${col.javaName}" />

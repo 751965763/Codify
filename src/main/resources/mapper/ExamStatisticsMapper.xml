@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.github.kevin.codify.mapper.ExamStatisticsMapper">
+
+    <sql id="practiceScope">
+        er.exam_answer_id IS NULL
+        AND er.status &lt;&gt; 'REVOKED'
+        <choose>
+            <when test="scope == 'USER'">AND er.user_id = #{scopeUserId}</when>
+            <when test="scope == 'ORG'">AND u.org_id = #{scopeOrgId}</when>
+            <when test="scope == 'ALL'"></when>
+            <otherwise>AND 1 = 0</otherwise>
+        </choose>
+    </sql>
+
+    <select id="countTotal" resultType="long">
+        SELECT COUNT(*)
+        FROM exam_record er
+        LEFT JOIN `user` u ON u.id = er.user_id
+        WHERE <include refid="practiceScope"/>
+    </select>
+
+    <select id="groupByOrg" resultType="io.github.kevin.codify.mapper.projection.ExamStatisticsProjection$GroupRow">
+        SELECT COALESCE(u.org_id, 0) AS id,
+               COALESCE(o.name, '未分组') AS name,
+               COUNT(*) AS cnt
+        FROM exam_record er
+        LEFT JOIN `user` u ON u.id = er.user_id
+        LEFT JOIN organization o ON o.id = u.org_id
+        WHERE <include refid="practiceScope"/>
+        GROUP BY COALESCE(u.org_id, 0), COALESCE(o.name, '未分组')
+        ORDER BY cnt DESC, id ASC
+    </select>
+
+    <select id="groupByChapter" resultType="io.github.kevin.codify.mapper.projection.ExamStatisticsProjection$GroupRow">
+        SELECT COALESCE(q.chapter_id, 0) AS id,
+               COALESCE(c.name, '未分章') AS name,
+               COUNT(*) AS cnt
+        FROM exam_record er
+        LEFT JOIN exam_question q ON q.id = er.question_id
+        LEFT JOIN chapter c ON c.id = q.chapter_id
+        LEFT JOIN `user` u ON u.id = er.user_id
+        WHERE <include refid="practiceScope"/>
+        GROUP BY COALESCE(q.chapter_id, 0), COALESCE(c.name, '未分章')
+        ORDER BY cnt DESC, id ASC
+    </select>
+
+    <select id="groupByStatus" resultType="io.github.kevin.codify.mapper.projection.ExamStatisticsProjection$GroupRow">
+        SELECT er.status AS id,
+               CASE er.status
+                   WHEN 'IN_PROGRESS' THEN '进行中'
+                   WHEN 'SUBMITTED' THEN '已提交'
+                   WHEN 'GRADED' THEN '已批阅'
+                   WHEN 'ABANDONED' THEN '已放弃'
+                   ELSE '未知'
+               END AS name,
+               COUNT(*) AS cnt
+        FROM exam_record er
+        LEFT JOIN `user` u ON u.id = er.user_id
+        WHERE <include refid="practiceScope"/>
+        GROUP BY er.status
+        ORDER BY cnt DESC
+    </select>
+
+    <select id="selectDetail" resultType="io.github.kevin.codify.mapper.projection.ExamStatisticsProjection$DetailRow">
+        SELECT er.id,
+               er.question_id AS questionId,
+               q.title AS questionTitle,
+               q.name AS questionName,
+               er.user_id AS userId,
+               u.username,
+               u.nickname AS userRealName,
+               o.name AS orgName,
+               er.host_id AS hostId,
+               h.name AS hostName,
+               h.ip AS hostIp,
+               er.practice_session_id AS practiceSessionId,
+               er.workspace_id AS workspaceId,
+               er.snapshot_id AS snapshotId,
+               er.revoke_time AS revokeTime,
+               er.start_time AS startTime,
+               er.end_time AS endTime,
+               er.finish_time AS finishTime,
+               er.submit_screenshot AS submitScreenshot,
+               er.submit_output AS submitOutput,
+               er.duration_sec AS durationSec,
+               er.score,
+               er.manual_score AS manualScore,
+               er.adjust_comment AS adjustComment,
+               er.exam_answer_id AS examAnswerId,
+               COALESCE(er.manual_score, er.score) AS displayScore,
+               er.score_detail AS scoreDetail,
+               er.status,
+               er.created_at AS createdAt,
+               er.updated_at AS updatedAt
+        FROM exam_record er
+        LEFT JOIN exam_question q ON q.id = er.question_id
+        LEFT JOIN `user` u ON u.id = er.user_id
+        LEFT JOIN organization o ON o.id = u.org_id
+        LEFT JOIN host h ON h.id = er.host_id
+        WHERE <include refid="practiceScope"/>
+        <choose>
+            <when test="dimension == 'org'">
+                <choose>
+                    <when test="groupId == 0">
+                        AND EXISTS (SELECT 1 FROM `user` grouped_user
+                                    WHERE grouped_user.id = er.user_id AND grouped_user.org_id IS NULL)
+                    </when>
+                    <otherwise>
+                        AND EXISTS (SELECT 1 FROM `user` grouped_user
+                                    WHERE grouped_user.id = er.user_id AND grouped_user.org_id = #{groupId})
+                    </otherwise>
+                </choose>
+            </when>
+            <when test="dimension == 'chapter'">
+                <choose>
+                    <when test="groupId == 0">
+                        AND EXISTS (SELECT 1 FROM exam_question grouped_question
+                                    WHERE grouped_question.id = er.question_id
+                                      AND grouped_question.chapter_id IS NULL)
+                    </when>
+                    <otherwise>
+                        AND EXISTS (SELECT 1 FROM exam_question grouped_question
+                                    WHERE grouped_question.id = er.question_id
+                                      AND grouped_question.chapter_id = #{groupId})
+                    </otherwise>
+                </choose>
+            </when>
+            <when test="dimension == 'status'">
+                <if test="nullStatus">AND er.status IS NULL</if>
+                <if test="status != null">AND er.status = #{status}</if>
+            </when>
+            <otherwise>AND 1 = 0</otherwise>
+        </choose>
+        ORDER BY er.id DESC
+    </select>
+</mapper>

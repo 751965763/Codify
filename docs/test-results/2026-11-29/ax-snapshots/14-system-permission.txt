@@ -1,0 +1,74 @@
+uid=70_1 RootWebArea "权限管理 - Codify" focusable focused url="http://192.168.189.131:8090/#/system/permission"
+  uid=70_2 complementary
+    uid=70_3 link focusable url="javascript:void 0"
+    uid=70_4 generic focusable
+      uid=70_5 menu orientation="vertical"
+        uid=70_6 menuitem focusable
+          uid=70_7 generic focusable
+        uid=70_8 menuitem focusable
+          uid=70_9 generic focusable
+  uid=70_10 banner
+    uid=70_11 link focusable url="javascript:void 0"
+    uid=70_12 button focusable invalid="false"
+    uid=70_13 generic focusable
+      uid=70_14 button "light" focusable invalid="false" live="polite" relevant="additions text"
+    uid=70_15 generic focusable
+      uid=70_16 button expandable focusable hasPopup="menu" invalid="false"
+    uid=70_17 button focusable invalid="false"
+    uid=70_18 button focusable invalid="false"
+    uid=70_19 button focusable invalid="false"
+    uid=70_20 button focusable invalid="false"
+    uid=70_21 button focusable invalid="false"
+    uid=70_22 button "理员" expandable focusable hasPopup="menu" invalid="false"
+  uid=70_23 generic focusable
+    uid=70_24 StaticText "分析页"
+    uid=70_25 StaticText "我的课程"
+    uid=70_26 StaticText "课程管理"
+    uid=70_27 StaticText "章节管理"
+    uid=70_28 StaticText "上机考试"
+    uid=70_29 StaticText "分析页"
+    uid=70_30 StaticText "工作台"
+    uid=70_31 StaticText "求助工单"
+    uid=70_32 StaticText "上机题目管理"
+    uid=70_33 StaticText "上机练习"
+    uid=70_34 StaticText "练习记录"
+    uid=70_35 StaticText "上机任务统计"
+    uid=70_36 StaticText "用户管理"
+    uid=70_37 StaticText "角色管理"
+    uid=70_38 StaticText "权限管理"
+    uid=70_39 StaticText "组织管理"
+    uid=70_40 StaticText "水印管理"
+    uid=70_41 StaticText "代码生成"
+    uid=70_42 StaticText "菜单管理"
+    uid=70_43 StaticText "操作日志"
+    uid=70_44 StaticText "平台监控"
+  uid=70_45 button expandable focusable hasPopup="menu" invalid="false"
+  uid=70_46 main
+    uid=70_47 StaticText "菜单列表"
+    uid=70_48 StaticText "（点击菜单节点查看权限）"
+    uid=70_49 StaticText "暂无菜单数据"
+    uid=70_50 StaticText "权限列表"
+    uid=70_51 textbox "按名称 / 编码搜索" editable="plaintext" focusable invalid="false" settable
+    uid=70_52 StaticText "按名称 / 编码搜索"
+    uid=70_53 button "搜索" focusable invalid="false"
+    uid=70_54 button "新增权限" disableable disabled invalid="false"
+    uid=70_55 button "导出" focusable invalid="false"
+    uid=70_56 generic focusable
+      uid=70_57 StaticText "权限名称"
+      uid=70_58 StaticText "权限编码"
+      uid=70_59 StaticText "类型"
+      uid=70_60 StaticText "排序"
+      uid=70_61 StaticText "状态"
+      uid=70_62 StaticText "操作"
+      uid=70_63 StaticText "请在左侧选择一个菜单节点以查看其权限"
+    uid=70_64 StaticText "共 0 条"
+    uid=70_65 StaticText "1"
+    uid=70_66 generic focusable
+      uid=70_67 StaticText "20 / 页"
+      uid=70_68 image "loading"
+  uid=70_69 contentinfo
+    uid=70_70 StaticText "Copyright © 2026"
+    uid=70_71 link "Codify" focusable url="javascript:void(0)"
+      uid=70_72 StaticText "Codify"
+  uid=70_73 button "偏好设置" focusable invalid="false"
+  uid=70_74 StaticText "未登录或登录已过期"

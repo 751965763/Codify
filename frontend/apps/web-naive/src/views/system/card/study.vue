@@ -18,7 +18,7 @@ import type {
   ProgressResponse,
 } from '#/api/system/chapter';
 import { getChapterProgress, listChapters } from '#/api/system/chapter';
-import { BookIcon, EyeIcon } from '../../shellforge/icons';
+import { BookIcon, EyeIcon } from '../../codify/icons';
 import LearningDrawer from './LearningDrawer.vue';
 import dayjs from 'dayjs';
 

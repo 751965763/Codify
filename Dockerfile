@@ -1,10 +1,10 @@
 # ==============================================================================
-# ShellForge 后端运行镜像（前后端分离部署：本镜像只含 Spring Boot jar，不含前端）
+# Codify 后端运行镜像（前后端分离部署：本镜像只含 Spring Boot jar，不含前端）
 # ------------------------------------------------------------------------------
 # 说明：
 #   - 构建采用“方案3：本地预打包”：前端（vue-vben-admin monorepo）与后端（Maven 打包）
 #     均在【宿主机本地】完成，由 build.sh（Linux / macOS / Git Bash）或
-#     build.ps1（Windows PowerShell）一键构建，产物为 target/ShellForge-0.0.1-SNAPSHOT.jar。
+#     build.ps1（Windows PowerShell）一键构建，产物为 target/Codify-0.0.1-SNAPSHOT.jar。
 #     jar 内不再内嵌前端静态资源（前后端分离），前端由 nginx 容器（Dockerfile.nginx）提供。
 #   - 本 Dockerfile 仅为“运行”阶段：把宿主机已构建好的 jar COPY 进镜像并启动，
 #     容器内不再安装 Node、不再执行 Maven，彻底消除从 Maven 中央仓库 / Docker Hub 下载依赖。

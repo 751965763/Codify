@@ -1,17 +1,20 @@
-package [( ${names.packageName} )];
+package ${names.rootPackage}.service;
 
-import com.baomidou.mybatisplus.core.metadata.IPage;
+import io.github.kevin.codify.common.PageResult;
+import io.github.kevin.codify.web.dto.req.${names.pascalName}CreateRequest;
+import io.github.kevin.codify.web.dto.req.${names.pascalName}UpdateRequest;
+import io.github.kevin.codify.web.dto.resp.${names.pascalName}DTO;
 import java.util.List;
 
-public interface [( ${names.pascalName} )]Service {
+public interface ${names.pascalName}Service {
 
-    IPage<[( ${names.pascalName} )]DTO> page(String keyword, long current, long size);
+    PageResult<${names.pascalName}DTO> page(String keyword, long current, long size);
 
-    List<[( ${names.pascalName} )]DTO> list();
+    List<${names.pascalName}DTO> list();
 
-    [( ${names.pascalName} )]DTO create([( ${names.pascalName} )]CreateRequest request);
+    ${names.pascalName}DTO create(${names.pascalName}CreateRequest request);
 
-    [( ${names.pascalName} )]DTO update(Long id, [( ${names.pascalName} )]UpdateRequest request);
+    ${names.pascalName}DTO update(Long id, ${names.pascalName}UpdateRequest request);
 
     void delete(Long id);
 }

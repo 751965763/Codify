@@ -1,4 +1,4 @@
--- ShellForge V6 增量迁移脚本（已存在库使用，新库请直接用 1create_table.sql）
+-- Codify V6 增量迁移脚本（已存在库使用，新库请直接用 1create_table.sql）
 -- 说明：
 --   1) 本脚本对"已存在 V3/V4/V5 数据的库"幂等执行：新表 CREATE TABLE IF NOT EXISTS；
 --      V6 权限码以 code 唯一键 / INSERT IGNORE 保证可重复执行。

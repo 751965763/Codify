@@ -38,7 +38,7 @@ import {
   FolderIcon,
   MenuIcon,
   SearchIcon,
-} from '../../shellforge/icons';
+} from '../../codify/icons';
 
 const accessDirective = resolveDirective('access');
 

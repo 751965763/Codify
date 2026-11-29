@@ -1,4 +1,4 @@
-# ShellForge 学习卡片「章节 + 时长 + 进度解锁」系统设计与任务分解
+# Codify 学习卡片「章节 + 时长 + 进度解锁」系统设计与任务分解
 
 > 架构师：高见远（Bob）｜版本：v1.0｜基于 PRD（许清楚）与代码现状探查
 > 说明：本设计已采纳 PRD 的 4 项推荐方案（时长语义 / 扁平有序章节 / 前章全完成解锁 / 进度展示）；第 6 节 8 项待明确均已与产品（许清楚）确认，结论见该节，【T 系列任务可按确认结论落地】。
@@ -102,36 +102,36 @@ WHERE p.code IN ('learning:study','learning:progress');
 
 ### 3. 文件列表（相对路径）
 
-**后端（包名 `io.github.kevin.shellforge`）**
+**后端（包名 `io.github.kevin.codify`）**
 | 文件 | 操作 |
 |---|---|
-| `src/main/java/io/github/kevin/shellforge/entity/Chapter.java` | 新增 |
-| `src/main/java/io/github/kevin/shellforge/entity/LearningRecord.java` | 新增 |
-| `src/main/java/io/github/kevin/shellforge/entity/LearningCard.java` | 修改（+chapterId, +requiredDurationSec） |
-| `src/main/java/io/github/kevin/shellforge/common/enums/LearningStatus.java` | 新增（LEARNING / DONE） |
-| `src/main/java/io/github/kevin/shellforge/mapper/ChapterMapper.java` | 新增 |
-| `src/main/java/io/github/kevin/shellforge/mapper/LearningRecordMapper.java` | 新增 |
-| `src/main/java/io/github/kevin/shellforge/mapper/LearningCardMapper.java` | 修改（可选：按 chapterId 查询） |
-| `src/main/java/io/github/kevin/shellforge/service/ChapterService.java` | 新增 |
-| `src/main/java/io/github/kevin/shellforge/service/impl/ChapterServiceImpl.java` | 新增 |
-| `src/main/java/io/github/kevin/shellforge/service/LearningRecordService.java` | 新增 |
-| `src/main/java/io/github/kevin/shellforge/service/impl/LearningRecordServiceImpl.java` | 新增 |
-| `src/main/java/io/github/kevin/shellforge/service/ProgressService.java` | 新增 |
-| `src/main/java/io/github/kevin/shellforge/service/impl/ProgressServiceImpl.java` | 新增 |
-| `src/main/java/io/github/kevin/shellforge/web/controller/ChapterController.java` | 新增 |
-| `src/main/java/io/github/kevin/shellforge/web/controller/LearningRecordController.java` | 新增 |
-| `src/main/java/io/github/kevin/shellforge/web/controller/ProgressController.java` | 新增 |
-| `src/main/java/io/github/kevin/shellforge/web/dto/ChapterDTO.java` | 新增 |
-| `src/main/java/io/github/kevin/shellforge/web/dto/ChapterCreateRequest.java` | 新增 |
-| `src/main/java/io/github/kevin/shellforge/web/dto/ChapterUpdateRequest.java` | 新增 |
-| `src/main/java/io/github/kevin/shellforge/web/dto/LearningRecordDTO.java` | 新增 |
-| `src/main/java/io/github/kevin/shellforge/web/dto/GlobalProgressVO.java` | 新增 |
-| `src/main/java/io/github/kevin/shellforge/web/dto/ChapterProgressVO.java` | 新增 |
-| `src/main/java/io/github/kevin/shellforge/web/dto/LearningCardDTO.java` | 修改（+chapterId/+chapterName/+requiredDurationSec/+learningStatus/+accumulatedDurationSec） |
-| `src/main/java/io/github/kevin/shellforge/web/dto/LearningCardCreateRequest.java` | 修改（+chapterId, +requiredDurationSec @Min(15)） |
-| `src/main/java/io/github/kevin/shellforge/web/dto/LearningCardUpdateRequest.java` | 修改（+chapterId, +requiredDurationSec @Min(15)） |
-| `src/main/java/io/github/kevin/shellforge/service/impl/LearningCardServiceImpl.java` | 修改（create/update/toDTO 处理章节与时长） |
-| `src/main/java/io/github/kevin/shellforge/startup/DataInitializer.java` | 修改（ensureTablesExist 补表/列） |
+| `src/main/java/io/github/kevin/codify/entity/Chapter.java` | 新增 |
+| `src/main/java/io/github/kevin/codify/entity/LearningRecord.java` | 新增 |
+| `src/main/java/io/github/kevin/codify/entity/LearningCard.java` | 修改（+chapterId, +requiredDurationSec） |
+| `src/main/java/io/github/kevin/codify/common/enums/LearningStatus.java` | 新增（LEARNING / DONE） |
+| `src/main/java/io/github/kevin/codify/mapper/ChapterMapper.java` | 新增 |
+| `src/main/java/io/github/kevin/codify/mapper/LearningRecordMapper.java` | 新增 |
+| `src/main/java/io/github/kevin/codify/mapper/LearningCardMapper.java` | 修改（可选：按 chapterId 查询） |
+| `src/main/java/io/github/kevin/codify/service/ChapterService.java` | 新增 |
+| `src/main/java/io/github/kevin/codify/service/impl/ChapterServiceImpl.java` | 新增 |
+| `src/main/java/io/github/kevin/codify/service/LearningRecordService.java` | 新增 |
+| `src/main/java/io/github/kevin/codify/service/impl/LearningRecordServiceImpl.java` | 新增 |
+| `src/main/java/io/github/kevin/codify/service/ProgressService.java` | 新增 |
+| `src/main/java/io/github/kevin/codify/service/impl/ProgressServiceImpl.java` | 新增 |
+| `src/main/java/io/github/kevin/codify/web/controller/ChapterController.java` | 新增 |
+| `src/main/java/io/github/kevin/codify/web/controller/LearningRecordController.java` | 新增 |
+| `src/main/java/io/github/kevin/codify/web/controller/ProgressController.java` | 新增 |
+| `src/main/java/io/github/kevin/codify/web/dto/ChapterDTO.java` | 新增 |
+| `src/main/java/io/github/kevin/codify/web/dto/ChapterCreateRequest.java` | 新增 |
+| `src/main/java/io/github/kevin/codify/web/dto/ChapterUpdateRequest.java` | 新增 |
+| `src/main/java/io/github/kevin/codify/web/dto/LearningRecordDTO.java` | 新增 |
+| `src/main/java/io/github/kevin/codify/web/dto/GlobalProgressVO.java` | 新增 |
+| `src/main/java/io/github/kevin/codify/web/dto/ChapterProgressVO.java` | 新增 |
+| `src/main/java/io/github/kevin/codify/web/dto/LearningCardDTO.java` | 修改（+chapterId/+chapterName/+requiredDurationSec/+learningStatus/+accumulatedDurationSec） |
+| `src/main/java/io/github/kevin/codify/web/dto/LearningCardCreateRequest.java` | 修改（+chapterId, +requiredDurationSec @Min(15)） |
+| `src/main/java/io/github/kevin/codify/web/dto/LearningCardUpdateRequest.java` | 修改（+chapterId, +requiredDurationSec @Min(15)） |
+| `src/main/java/io/github/kevin/codify/service/impl/LearningCardServiceImpl.java` | 修改（create/update/toDTO 处理章节与时长） |
+| `src/main/java/io/github/kevin/codify/startup/DataInitializer.java` | 修改（ensureTablesExist 补表/列） |
 
 **SQL**
 | 文件 | 操作 |
@@ -147,7 +147,7 @@ WHERE p.code IN ('learning:study','learning:progress');
 | `views/system/chapter/index.vue` | 新增（章节管理页） |
 | `views/system/card/index.vue` | 修改（章节筛选、时长字段、进度条、锁定态） |
 | `views/system/card/StudyDialog.vue` | 新增（学习弹窗：计时+标记完成） |
-| `router/routes/modules/shellforge.ts` | 修改（注册 `/chapters` 路由） |
+| `router/routes/modules/codify.ts` | 修改（注册 `/chapters` 路由） |
 
 ### 4. 数据结构与接口（Mermaid classDiagram）
 
@@ -379,10 +379,10 @@ sequenceDiagram
 - 内容：`globalProgress`（全部启用卡 done/total + 解锁章节数）、`chapterProgress`（每章 done/total + `isUnlocked` 派生计算）；仅统计 `status=1`；`GET /api/progress` 返回聚合结果。
 
 **T6｜前端章节管理页**
-- 源文件：`api/system/chapter.ts`、`views/system/chapter/index.vue`、`router/routes/modules/shellforge.ts`
+- 源文件：`api/system/chapter.ts`、`views/system/chapter/index.vue`、`router/routes/modules/codify.ts`
 - 依赖：T2
 - 优先级：P1
-- 内容：章节列表（sort 升序）、新增/编辑弹窗（`preset="dialog"`）、删除确认；在 `shellforge.ts` 注册 `/chapters` 路由（注意：当前实际路由文件为 `shellforge.ts`，非 PRD 所述 `system.ts`）。
+- 内容：章节列表（sort 升序）、新增/编辑弹窗（`preset="dialog"`）、删除确认；在 `codify.ts` 注册 `/chapters` 路由（注意：当前实际路由文件为 `codify.ts`，非 PRD 所述 `system.ts`）。
 
 **T7｜前端卡片页扩展（章节 / 时长字段 + 进度条 + 锁定态）**
 - 源文件：`api/system/card.ts`、`views/system/card/index.vue`
@@ -411,7 +411,7 @@ sequenceDiagram
 - **前端约定**：naive-ui 组件经 `src/adapter/naive-components.ts` 全局注册，**页面勿手动 `import n-*`**；组件需用 `import * as NaiveUI from 'naive-ui'` 命名空间导入（Vite8/Rolldown，`具名根入口导入会报 MISSING_EXPORT`）；弹窗统一 `preset="dialog"` + `positive-text`/`negative-text` + `@positive-click`/`@negative-click`；API 用 `requestClient`（`#/api/request`），新增 API 文件放 `src/api/system/`。
 - **前端计时细节（产品确认）**：心跳间隔 5s；监听 `visibilitychange`，`document.hidden === true` 时暂停计时、回到 `visible` 恢复；未达标提前关闭弹窗保留 LEARNING 记录（下次续学累计），不删除。
 - **权限码命名与授权（产品确认）**：`chapter:list/add/update/delete`（章节管理，端点 `@SaCheckPermission`，仅 super-admin 授权）；`learning:study` / `learning:progress`（学习/进度，端点仅 `@SaCheckLogin`，权限码须授权全部学员角色）；进度端点返回当前登录用户自身数据（用户隔离：userId = 当前登录用户，非站点级聚合）；管理员站点级统计为独立需求，本次不纳入。
-- **路由注册**：新增页面在 `src/router/routes/modules/shellforge.ts` 注册（当前实际文件为 `shellforge.ts`，PRD 所述 `system.ts` 已不存在/合并）。
+- **路由注册**：新增页面在 `src/router/routes/modules/codify.ts` 注册（当前实际文件为 `codify.ts`，PRD 所述 `system.ts` 已不存在/合并）。
 - **已知现状差异（非本次范围）**：前端 `card.ts` / `index.vue` 已引用 `bgColor` 字段，但后端 `LearningCard` 实体/DTO 无该字段；本次不处理，后端只新增 `chapterId` / `requiredDurationSec`，避免混淆。
 
 ### 10. 任务依赖图（Mermaid graph）

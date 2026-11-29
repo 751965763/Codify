@@ -12,25 +12,25 @@ import type { PageResult } from './user';
   </#switch>
 </#function>
 
-/** ${names.menuName} DTO（由 ShellForge 代码生成器生成）。 */
+/** ${esc.lineComment(names.menuName)} DTO（由 Codify 代码生成器生成）。 */
 export interface ${names.pascalName}DTO {
-  id: number;
+  ${pk.javaName}: ${tsType(pk.javaType)};
 <#list cols as col>  ${col.javaName}?: ${tsType(col.javaType)};
 </#list><#if meta.hasAudit>  createdAt?: string;
   updatedAt?: string;
 </#if>}
 
-/** ${names.menuName} 新建请求体（由 ShellForge 代码生成器生成）。 */
+/** ${esc.lineComment(names.menuName)} 新建请求体（由 Codify 代码生成器生成）。 */
 export interface ${names.pascalName}CreateRequest {
 <#list cols as col>  ${col.javaName}?: ${tsType(col.javaType)};
 </#list>}
 
-/** ${names.menuName} 更新请求体（由 ShellForge 代码生成器生成）。 */
+/** ${esc.lineComment(names.menuName)} 更新请求体（由 Codify 代码生成器生成）。 */
 export interface ${names.pascalName}UpdateRequest {
 <#list cols as col>  ${col.javaName}?: ${tsType(col.javaType)};
 </#list>}
 
-/** 分页查询 ${names.menuName}。 */
+/** 分页查询 ${esc.lineComment(names.menuName)}。 */
 export function page${names.camelName?cap_first}s(params: {
   keyword?: string;
   current?: number;
@@ -39,22 +39,22 @@ export function page${names.camelName?cap_first}s(params: {
   return requestClient.get<PageResult<${names.pascalName}DTO>>('/${names.restResource}', { params });
 }
 
-/** 列表查询全部 ${names.menuName}。 */
+/** 列表查询全部 ${esc.lineComment(names.menuName)}。 */
 export function list${names.camelName?cap_first}s() {
   return requestClient.get<${names.pascalName}DTO[]>('/${names.restResource}/all');
 }
 
-/** 新建 ${names.menuName}。 */
+/** 新建 ${esc.lineComment(names.menuName)}。 */
 export function create${names.camelName?cap_first}(body: ${names.pascalName}CreateRequest) {
   return requestClient.post<${names.pascalName}DTO>('/${names.restResource}', body);
 }
 
-/** 更新 ${names.menuName}。 */
+/** 更新 ${esc.lineComment(names.menuName)}。 */
 export function update${names.camelName?cap_first}(id: number | string, body: ${names.pascalName}UpdateRequest) {
-  return requestClient.put<${names.pascalName}DTO>(`/${names.restResource}/$\{id}`, body);
+  return requestClient.put<${names.pascalName}DTO>(`/${names.restResource}/${'$'}{id}`, body);
 }
 
-/** 删除 ${names.menuName}。 */
+/** 删除 ${esc.lineComment(names.menuName)}。 */
 export function delete${names.camelName?cap_first}(id: number | string) {
-  return requestClient.delete(`/${names.restResource}/$\{id}`);
+  return requestClient.delete(`/${names.restResource}/${'$'}{id}`);
 }

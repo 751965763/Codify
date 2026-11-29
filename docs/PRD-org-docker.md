@@ -1,9 +1,9 @@
-# PRD：ShellForge 组织管理 + 首页改造 + SQL 迁移与种子数据 + Docker 容器化
+# PRD：Codify 组织管理 + 首页改造 + SQL 迁移与种子数据 + Docker 容器化
 
 > 文档类型：**简单 PRD**（默认规格，不含竞品分析）
 > 编写人：许清楚（Product Manager）
 > 语言：简体中文
-> 适用范围：ShellForge SSH 实训平台
+> 适用范围：Codify SSH 实训平台
 
 ---
 
@@ -11,10 +11,10 @@
 
 - **Language**：简体中文
 - **Programming Language**：
-  - 后端：Spring Boot 4.1.0 / Java 26（Maven，包名 `io.github.kevin.shellforge`）
+  - 后端：Spring Boot 4.1.0 / Java 26（Maven，包名 `io.github.kevin.codify`）
   - 前端：Vite + vue-vben-admin 5.7 monorepo（激活 app `apps/web-antd`，UI = ant-design-vue，状态 = Pinia，HTTP = `@vben/request`）
   - > 说明：本项目已有固定技术栈，**不套用** 通用默认（Vite+React+MUI+Tailwind）。沿用现有技术栈。
-- **Project Name**：`shellforge`
+- **Project Name**：`codify`
 - **原始需求复述**：共 4 项——① 组织管理（后端 CRUD + 前端页 + SQL）；② 首页改造（真实数据看板 + 去广告/开源推广）；③ SQL 文件迁移与种子数据（`1create_table.sql` 加 COMMENT + 新增 `2insert.sql`，与 `DataInitializer` 协调）；④ Docker 容器化（MySQL + 项目一体，多阶段构建 + compose）。
 
 ### 1.1 代码核对结论（已读取真实代码，给架构师的关键事实）
@@ -26,7 +26,7 @@
 | 控制器 | 9 个：`AuthController / MenuController / HostController / UserController / RoleController / PermissionController / RankController / LearningCardController / KnowledgePointController`。**无任何 dashboard/stats/overview 聚合接口**（已 grep 确认）。 |
 | 现有聚合能力 | `HostController.list()`→`List<HostDTO>`（需 count）；`RankController.rank()`→`List<RankVO>`（取 Top N）；`LearningCardController.list()`→列表（需 count）；练习会话（`practice_session`）**无 count 接口**。 |
 | DataInitializer | `startup/DataInitializer.java`：幂等 `ApplicationRunner`，仅当 `user` 表为空时执行。注入 `admin/admin123`、`super-admin` 角色、28 个按钮权限码、6 个 MENU 权限（host / system / system:user / system:role / system:permission / rank / cards）。**不含组织菜单/权限**。类注释明确："生产环境可通过初始化脚本替代，删除本类不影响业务"。 |
-| application.yml | `server.port=8080`；datasource 用环境变量 `SHELLFORGE_DB_*`；mybatis-plus 开启 `map-underscore-to-camel-case`；Sa-Token JWT（`token-prefix: Bearer`）。 |
+| application.yml | `server.port=8080`；datasource 用环境变量 `CODIFY_DB_*`；mybatis-plus 开启 `map-underscore-to-camel-case`；Sa-Token JWT（`token-prefix: Bearer`）。 |
 | 前端构建 | 包管理器 **pnpm**（`preinstall` 强制 only-allow pnpm）；构建命令 `pnpm build:antd`（`--filter=@vben/web-antd`），产物 `frontend/apps/web-antd/dist`。 |
 | 现有 Docker | `frontend/scripts/deploy/` 下仅有 **playground** 前端镜像（nginx，`try_files $uri $uri/ /index.html` 做 SPA 回退），**与本项目 web-antd 无关**；后端**尚无 Dockerfile**。 |
 | 路由机制 | 路由经 `router/index.ts` 的 `import.meta.glob` 自动注册；系统菜单定义在 `router/routes/modules/system.ts`；侧边栏菜单**动态来自** `GET /api/menu`（MenuController 返回 MENU 类型权限树）。 |
@@ -48,7 +48,7 @@
 - **作为平台管理员**，我希望在"系统管理"下看到"组织管理"菜单，能新建/编辑/删除组织并查看每个组织下的用户，以便按团队管理实训成员。
 - **作为平台管理员**，我希望创建/编辑用户时能为其指定所属组织，以便统计各组织的练习情况。
 - **作为登录用户**，我希望打开首页就能看到本平台真实的关键数据（而非无关的演示图表），以便快速了解平台运行状态。
-- **作为运维/部署人员**，我希望一条 `docker compose up --build` 就能拉起包含数据库与前后端的完整 ShellForge，以便快速交付演示或测试环境。
+- **作为运维/部署人员**，我希望一条 `docker compose up --build` 就能拉起包含数据库与前后端的完整 Codify，以便快速交付演示或测试环境。
 - **作为开发者**，我希望表结构带中文 COMMENT、种子数据有统一来源，以便维护与排查。
 
 ---
@@ -85,20 +85,20 @@
 | **P0** | 表结构迁移 + COMMENT | 将 `src/main/resources/schema.sql` 移动为 **`SQL/1create_table.sql`**；为**每张表与每个字段**补充 MySQL `COMMENT`；新增 `organization` 建表语句；`user` 表在 CREATE 中直接加入 `org_id BIGINT DEFAULT NULL COMMENT '所属组织ID'`（外键语义，软关联 `organization.id`）。 |
 | **P0** | 种子数据 `2insert.sql` | 新增 **`SQL/2insert.sql`**（**幂等**：`INSERT IGNORE` / `ON DUPLICATE KEY UPDATE`），包含：管理员账号、角色、全部权限码（按钮 + 菜单，**含新增 `menu:system:organization` 与 `organization:list/add/update/delete` 按钮码**）、菜单记录（含组织管理）。 |
 | **P0** | 与 DataInitializer 协调 | 见 §5 决策建议（推荐：保留 DataInitializer 做最小化扩展，作为种子单一来源；`2insert.sql` 为可读迁移/备份脚本）。 |
-| **P1** | 清理 | 移动后删除根目录遗留 `schema.sql`；更新 `1create_table.sql` 头注释（建库名 `shellforge`，字符集 `utf8mb4`）。 |
-| **P1** | 配置兼容 | 保留 `application.yml` 的 `SHELLFORGE_DB_*` 变量；新增开关 `shellforge.data-init.enabled`（默认 `true`）以允许切换为纯 SQL 初始化。 |
+| **P1** | 清理 | 移动后删除根目录遗留 `schema.sql`；更新 `1create_table.sql` 头注释（建库名 `codify`，字符集 `utf8mb4`）。 |
+| **P1** | 配置兼容 | 保留 `application.yml` 的 `CODIFY_DB_*` 变量；新增开关 `codify.data-init.enabled`（默认 `true`）以允许切换为纯 SQL 初始化。 |
 
 ### 需求④：Docker 容器化部署
 
 | 优先级 | 条目 | 落地说明 |
 |---|---|---|
 | **P0** | 多阶段 Dockerfile（项目根） | `frontend` 阶段：`node:22` + `corepack` + `pnpm install --frozen-lockfile` + `pnpm build:antd` → 产物 `frontend/apps/web-antd/dist`；`backend` 阶段：复制前端 `dist` 到 `src/main/resources/static`（**必须在 `./mvnw package` 之前**，确保被打进 jar）→ `./mvnw package -DskipTests` 出 jar；`runtime` 阶段：`eclipse-temurin:26-jre`（或等价 JDK26 运行镜像），`EXPOSE 8080`，`java -jar`。 |
-| **P0** | compose.yaml | 重写为 `services`：`mysql`（mysql:8，`MYSQL_DATABASE=shellforge`，挂载 SQL 合并脚本到 `/docker-entrypoint-initdb.d`）+ `app`（构建自 Dockerfile，`environment`: `SHELLFORGE_DB_HOST=mysql`、`SHELLFORGE_DB_NAME=shellforge`、`SHELLFORGE_DB_USER/PASSWORD`，`depends_on: mysql: condition: service_healthy`，`ports: 8080:8080`）。 |
+| **P0** | compose.yaml | 重写为 `services`：`mysql`（mysql:8，`MYSQL_DATABASE=codify`，挂载 SQL 合并脚本到 `/docker-entrypoint-initdb.d`）+ `app`（构建自 Dockerfile，`environment`: `CODIFY_DB_HOST=mysql`、`CODIFY_DB_NAME=codify`、`CODIFY_DB_USER/PASSWORD`，`depends_on: mysql: condition: service_healthy`，`ports: 8080:8080`）。 |
 | **P0** | SQL 合并脚本 | 新增 `SQL/build_all.sql`（或 `merge-sql.sh`/`merge-sql.ps1`），将 `1create_table.sql` + `2insert.sql` 按序合并为单一文件供 MySQL 初始化目录执行；或直接利用 compose 挂载整个 `SQL/` 目录（MySQL 按文件名顺序执行，命名 `1…`/`2…` 已满足先后）。 |
 | **P0** | SPA 回退 | 后端新增 `web/controller/UiForwardController`（兜底 `@RequestMapping`，排除 `/api`、`/ws`、静态资源前缀，`forward:/index.html`），否则刷新子路由 404。 |
 | **P1** | .dockerignore | 排除 `node_modules`、`.git`、`target`、`frontend` 中无需部分，加速构建。 |
 | **P1** | 启动说明 | 项目 README/ docs 增加 `docker compose up --build` 一键启动说明。 |
-| **P2** | 密钥注入 | Sa-Token JWT secret、`shellforge.security.aes-key` 通过 env 注入，生产不写死默认弱密钥。 |
+| **P2** | 密钥注入 | Sa-Token JWT secret、`codify.security.aes-key` 通过 env 注入，生产不写死默认弱密钥。 |
 
 ---
 
@@ -175,13 +175,13 @@ erDiagram
 
 - **DataInitializer 保留并扩展**：新增组织相关权限码（`organization:list/add/update/delete`）、MENU 权限 `menu:system:organization` 及其菜单记录；它继续作为**运行时种子数据的单一来源**（幂等，已验证）。
 - **Docker 中仅挂载 `1create_table.sql`** 到 MySQL 初始化目录（`/docker-entrypoint-initdb.d`），种子数据由应用启动时的 DataInitializer 注入——无需在容器里跑 SQL 种子，规避重复插入与 BCrypt 难题。
-- **`2insert.sql` 定位**：作为**可读的迁移/备份脚本**（幂等 `INSERT IGNORE`），供人工初始化、SQL 评审或离线环境使用；不进入 Docker 自动初始化路径（或仅在 `shellforge.data-init.enabled=false` 时挂载）。
+- **`2insert.sql` 定位**：作为**可读的迁移/备份脚本**（幂等 `INSERT IGNORE`），供人工初始化、SQL 评审或离线环境使用；不进入 Docker 自动初始化路径（或仅在 `codify.data-init.enabled=false` 时挂载）。
 - **优点**：沿用已验证的幂等逻辑；Docker 仅管表结构；避免 SQL 无法调用 BCrypt 加密管理员密码的问题。
 
 ### 备选方案 B：纯 SQL 初始化（移除 DataInitializer）
 
 - 删除 `DataInitializer`，全部种子逻辑写入 `2insert.sql`（管理员密码需预置 BCrypt 哈希值）；Docker 挂载合并后的 `1create_table.sql` + `2insert.sql`。
-- 需为 `2insert.sql` 配置 `shellforge.data-init.enabled=false`，并解决"密码哈希如何生成/同步"的问题。
+- 需为 `2insert.sql` 配置 `codify.data-init.enabled=false`，并解决"密码哈希如何生成/同步"的问题。
 - 优点：种子完全声明式、可评审；缺点：失去 Java 层幂等与 BCrypt 便利，SQL 需严格幂等。
 
 > **PRD 结论**：默认按方案 A 实施；若团队偏好纯声明式，可在 §6 确认后切到方案 B（通过开关切换，代码改动小）。

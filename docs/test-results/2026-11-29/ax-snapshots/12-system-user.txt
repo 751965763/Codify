@@ -1,0 +1,81 @@
+uid=68_1 RootWebArea "用户管理 - Codify" focusable focused url="http://192.168.189.131:8090/#/system/user"
+  uid=68_2 complementary
+    uid=68_3 link focusable url="javascript:void 0"
+    uid=68_4 generic focusable
+      uid=68_5 menu orientation="vertical"
+        uid=68_6 menuitem focusable
+          uid=68_7 generic focusable
+        uid=68_8 menuitem focusable
+          uid=68_9 generic focusable
+  uid=68_10 banner
+    uid=68_11 link focusable url="javascript:void 0"
+    uid=68_12 button focusable invalid="false"
+    uid=68_13 generic focusable
+      uid=68_14 button "light" focusable invalid="false" live="polite" relevant="additions text"
+    uid=68_15 generic focusable
+      uid=68_16 button expandable focusable hasPopup="menu" invalid="false"
+    uid=68_17 button focusable invalid="false"
+    uid=68_18 button focusable invalid="false"
+    uid=68_19 button focusable invalid="false"
+    uid=68_20 button focusable invalid="false"
+    uid=68_21 button focusable invalid="false"
+    uid=68_22 button "理员" expandable focusable hasPopup="menu" invalid="false"
+  uid=68_23 generic focusable
+    uid=68_24 StaticText "分析页"
+    uid=68_25 StaticText "我的课程"
+    uid=68_26 StaticText "课程管理"
+    uid=68_27 StaticText "章节管理"
+    uid=68_28 StaticText "上机考试"
+    uid=68_29 StaticText "分析页"
+    uid=68_30 StaticText "工作台"
+    uid=68_31 StaticText "求助工单"
+    uid=68_32 StaticText "上机题目管理"
+    uid=68_33 StaticText "上机练习"
+    uid=68_34 StaticText "练习记录"
+    uid=68_35 StaticText "上机任务统计"
+    uid=68_36 StaticText "用户管理"
+    uid=68_37 StaticText "角色管理"
+    uid=68_38 StaticText "权限管理"
+    uid=68_39 StaticText "组织管理"
+    uid=68_40 StaticText "水印管理"
+    uid=68_41 StaticText "代码生成"
+    uid=68_42 StaticText "菜单管理"
+    uid=68_43 StaticText "操作日志"
+    uid=68_44 StaticText "平台监控"
+  uid=68_45 button expandable focusable hasPopup="menu" invalid="false"
+  uid=68_46 main
+    uid=68_47 heading "上机统计" level="2"
+    uid=68_48 StaticText "按组织 / 章节 / 状态统计上机会话数量，点击数字查看明细"
+    uid=68_49 StaticText "上机会话总数"
+    uid=68_50 StaticText "0"
+    uid=68_51 heading "组织分布" level="2"
+    uid=68_52 StaticText "暂无数据"
+    uid=68_53 heading "章节分布" level="2"
+    uid=68_54 StaticText "暂无数据"
+    uid=68_55 heading "状态分布" level="2"
+    uid=68_56 StaticText "暂无数据"
+    uid=68_57 textbox "按用户名 / 昵称搜索" editable="plaintext" focusable invalid="false" settable
+    uid=68_58 StaticText "按用户名 / 昵称搜索"
+    uid=68_59 generic focusable
+      uid=68_60 textbox editable="plaintext" focusable invalid="false" settable
+      uid=68_61 StaticText "所属组织"
+      uid=68_62 image "loading"
+    uid=68_63 button "搜索" focusable invalid="false"
+    uid=68_64 button "新增用户" focusable invalid="false"
+    uid=68_65 button "批量导入" focusable invalid="false"
+    uid=68_66 StaticText "无数据"
+    uid=68_67 StaticText "共 0 条"
+    uid=68_68 StaticText "1"
+    uid=68_69 generic focusable
+      uid=68_70 StaticText "20 / 页"
+      uid=68_71 image "loading"
+    uid=68_72 image "loading"
+  uid=68_73 contentinfo
+    uid=68_74 StaticText "Copyright © 2026"
+    uid=68_75 link "Codify" focusable url="javascript:void(0)"
+      uid=68_76 StaticText "Codify"
+  uid=68_77 button "偏好设置" focusable invalid="false"
+  uid=68_78 StaticText "未登录或登录已过期"
+  uid=68_79 StaticText "未登录或登录已过期"
+  uid=68_80 StaticText "未登录或登录已过期"
+  uid=68_81 StaticText "未登录或登录已过期"

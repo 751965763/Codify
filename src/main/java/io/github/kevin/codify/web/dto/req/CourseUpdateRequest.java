@@ -1,0 +1,35 @@
+package io.github.kevin.codify.web.dto.req;
+
+import jakarta.validation.constraints.Size;
+import lombok.Getter;
+import lombok.Setter;
+
+/** 更新课程请求（字段可选，null 不更新）。 */
+@Getter
+@Setter
+public class CourseUpdateRequest {
+
+    @Size(max = 128)
+    private String name;
+
+    @Size(max = 512)
+    private String description;
+
+    @Size(max = 32)
+    private String term;
+
+    /** VUE / JQUERY / EMPTY。 */
+    private String templateType;
+
+    /** IDE 模式：MONACO / CODE_SERVER。 */
+    private String ideMode;
+
+    /** CDN 白名单 JSON 字符串；空串表示恢复默认。 */
+    private String cdnAllowlist;
+
+    /** 预览域基名覆盖。 */
+    private String previewBase;
+
+    /** 1 启用 0 归档。 */
+    private Integer status;
+}

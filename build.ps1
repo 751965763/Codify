@@ -1,4 +1,4 @@
-﻿# ShellForge 本地一键构建脚本（前端 + 后端 jar，前后端分离部署）
+﻿# Codify 本地一键构建脚本（前端 + 后端 jar，前后端分离部署）
 # 适用：Windows PowerShell（推荐 Windows + Docker Desktop 用户使用 Windows Terminal / PowerShell）
 #
 # 运行前提（请提前装好）：
@@ -36,7 +36,7 @@ Set-Location apps\web-naive
 # 沙箱/安全软件可能拦截批量删除，若只改名不删除，旧 chunk 会残留。
 $distDir = "dist"
 if (Test-Path $distDir) {
-    $staleDist = Join-Path $env:TEMP ("shellforge-dist-stale-" + (Get-Date -Format "yyyyMMdd-HHmmss"))
+    $staleDist = Join-Path $env:TEMP ("codify-dist-stale-" + (Get-Date -Format "yyyyMMdd-HHmmss"))
     Move-Item -Force $distDir $staleDist
     Write-Host "    旧 dist 已移至 $staleDist（可手动清理）"
 }
@@ -61,7 +61,7 @@ if ($staleDirs) {
 # 否则该目录会被 maven 继续打进 jar 虚胖 44MB。
 $staticDir = [System.IO.Path]::Combine("src", "main", "resources", "static")
 if (Test-Path $staticDir) {
-    $legacyStatic = Join-Path $env:TEMP ("shellforge-static-legacy-" + (Get-Date -Format "yyyyMMdd-HHmmss"))
+    $legacyStatic = Join-Path $env:TEMP ("codify-static-legacy-" + (Get-Date -Format "yyyyMMdd-HHmmss"))
     Move-Item -Force $staticDir $legacyStatic
     Write-Host "    历史遗留 static 已移至 $legacyStatic（jar 不再内嵌前端，可手动清理）"
 }
@@ -70,7 +70,7 @@ if (Test-Path $staticDir) {
 $uploadDir = [System.IO.Path]::Combine("target", "upload")
 $uploadBackup = $null
 if (Test-Path $uploadDir) {
-    $uploadBackup = Join-Path $env:TEMP ("shellforge-upload-bak-" + (Get-Date -Format "yyyyMMdd-HHmmss"))
+    $uploadBackup = Join-Path $env:TEMP ("codify-upload-bak-" + (Get-Date -Format "yyyyMMdd-HHmmss"))
     Copy-Item -Recurse -Force $uploadDir $uploadBackup
     Write-Host "    已备份 target/upload -> $uploadBackup"
 }
@@ -94,7 +94,7 @@ if ($uploadBackup) {
 
 # jar 轻量复核：jar 必须存在，且 BOOT-INF/classes/static 条目数必须为 0
 # （>0 说明历史遗留 static 未清干净，前端仍被打进 jar）
-$jarPath = Join-Path $ROOT "target\ShellForge-0.0.1-SNAPSHOT.jar"
+$jarPath = Join-Path $ROOT "target\Codify-0.0.1-SNAPSHOT.jar"
 if (-not (Test-Path $jarPath)) {
     Write-Error "未找到 $jarPath，打包产物异常"
     exit 1
@@ -110,5 +110,5 @@ if ($staticEntries.Count -gt 0) {
 }
 Write-Host "    jar 复核通过：BOOT-INF/classes/static 条目数为 0（前后端分离，无内嵌前端）"
 
-Write-Host "完成：target/ShellForge-0.0.1-SNAPSHOT.jar 已生成，可执行 docker compose up -d --build"
+Write-Host "完成：target/Codify-0.0.1-SNAPSHOT.jar 已生成，可执行 docker compose up -d --build"
 Write-Host "（前端由 nginx 容器提供，访问 http://localhost）"
