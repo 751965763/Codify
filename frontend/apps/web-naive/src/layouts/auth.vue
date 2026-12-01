@@ -24,18 +24,7 @@ const logoDark = computed(() => preferences.logo.sourceDark);
     <template #logo>
       <div class="codify-logo" aria-label="Codify">
         <span class="codify-logo__mark" aria-hidden="true">
-          <svg
-            width="18"
-            height="18"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          >
-            <path d="M8 7L3 12l5 5M16 7l5 5-5 5" />
-          </svg>
+          <img src="/favicon.svg" alt="" width="34" height="34" />
         </span>
         <span class="codify-logo__wordmark">Codify</span>
       </div>
@@ -158,9 +147,12 @@ const logoDark = computed(() => preferences.logo.sourceDark);
   height: 34px;
   display: grid;
   place-items: center;
-  border: 1px solid hsl(var(--primary-foreground) / 0.45);
-  border-radius: 9px;
   flex: none;
+}
+.codify-logo__mark img {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 .codify-logo__wordmark {
   font-size: 17px;

@@ -28,8 +28,9 @@ export const overridesPreferences = defineOverridesPreferences({
   logo: {
     enable: true,
     showText: true,
-    // 不使用外部 logo 图片，仅显示项目名称文字
-    source: '',
+    // 品牌图标：菱形九宫格（与浏览器 favicon 同一份资源）
+    source: '/favicon.svg',
+    sourceDark: '/favicon.svg',
   },
   copyright: {
     companyName: 'Codify',
