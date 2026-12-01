@@ -19,6 +19,9 @@ public class CodeSubmission {
 
     public static final String STATUS_SUBMITTED = "SUBMITTED";
     public static final String STATUS_LATE = "LATE";
+    public static final String SYNC_PENDING = "PENDING";
+    public static final String SYNC_SYNCED = "SYNCED";
+    public static final String SYNC_FAILED = "FAILED";
 
     @TableId(type = IdType.AUTO)
     private Long id;
@@ -61,4 +64,13 @@ public class CodeSubmission {
 
     @TableField("graded_at")
     private LocalDateTime gradedAt;
+
+    @TableField("sync_status")
+    private String syncStatus = SYNC_PENDING;
+
+    @TableField("sync_fail_reason")
+    private String syncFailReason;
+
+    @TableField("synced_at")
+    private LocalDateTime syncedAt;
 }

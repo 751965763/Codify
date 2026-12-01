@@ -60,8 +60,8 @@ export const authenticateResponseInterceptor = ({
   return {
     rejected: async (error) => {
       const { config, response } = error;
-      // 如果不是 401 错误，直接抛出异常
-      if (response?.status !== 401) {
+      // 未携带访问令牌的请求（例如登录）不尝试刷新令牌。
+      if (response?.status !== 401 || !config.headers?.Authorization) {
         throw error;
       }
       // 判断是否启用了 refreshToken 功能

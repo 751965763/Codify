@@ -18,6 +18,10 @@ public final class CourseTemplates {
 
     /** 模板文件集：相对路径 -> 内容。 */
     public static Map<String, String> files(String templateType, String courseName) {
+        return files(templateType, courseName, null);
+    }
+
+    public static Map<String, String> files(String templateType, String courseName, String cdnAllowlist) {
         String type = templateType == null ? "VUE" : templateType;
         // 课程名写入页面标题与首屏文案，避免不同课程进入工作区后看到完全相同的空白模板
         String displayName = (courseName == null || courseName.isBlank())
@@ -27,7 +31,7 @@ public final class CourseTemplates {
             case "EMPTY" -> emptyTemplate(displayName);
             default -> vueTemplate(displayName);
         };
-        files.put("cdn-loader.js", cdnLoader(type));
+        files.put("cdn-loader.js", cdnLoader(type, cdnAllowlist));
         return files;
     }
 
@@ -39,6 +43,10 @@ public final class CourseTemplates {
      * 全部失败时页面降级提示（R-07）。
      */
     public static String cdnLoader(String templateType) {
+        return cdnLoader(templateType, null);
+    }
+
+    public static String cdnLoader(String templateType, String cdnAllowlist) {
         String type = templateType == null ? "VUE" : templateType;
         List<String> urls = new java.util.ArrayList<>();
         if (!"JQUERY".equals(type) && !"EMPTY".equals(type)) {
@@ -47,7 +55,7 @@ public final class CourseTemplates {
             // 相对路径运行时（导出接口会自动把 vendor/vue.global.prod.js 打进压缩包）
             urls.add("./vendor/vue.global.prod.js");
         }
-        urls.addAll(switch (type) {
+        urls.addAll(PreviewCspPolicy.filterUrls(switch (type) {
             case "JQUERY" -> List.of(
                     "https://cdn.jsdelivr.net/npm/jquery@3.7.1/dist/jquery.min.js",
                     "https://unpkg.com/jquery@3.7.1/dist/jquery.min.js",
@@ -57,8 +65,9 @@ public final class CourseTemplates {
                     "https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.global.prod.js",
                     "https://unpkg.com/vue@3.5.13/dist/vue.global.prod.js",
                     "https://cdnjs.cloudflare.com/ajax/libs/vue/3.5.13/vue.global.prod.min.js");
-        });
-        return cdnLoader(urls, "app.js");
+        }, cdnAllowlist));
+        urls.addAll(PreviewCspPolicy.customScriptUrls(cdnAllowlist));
+        return cdnLoader(urls.stream().distinct().toList(), "app.js");
     }
 
     /** CDN 回退加载器：按序尝试白名单源，框架库就绪后再加载 app.js，全败时降级提示。 */

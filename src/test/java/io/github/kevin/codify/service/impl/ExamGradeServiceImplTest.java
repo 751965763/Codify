@@ -73,6 +73,33 @@ class ExamGradeServiceImplTest {
     }
 
     @Test
+    @DisplayName("已完成但未评分的练习可以自动评分")
+    void gradeAcceptsSubmittedPractice() {
+        AiAccessPolicy.Operator operator = new AiAccessPolicy.Operator(9L, 2L, false, false);
+        when(accessPolicy.authorizeTeacher("exam:grade")).thenReturn(operator);
+        ExamRecord record = new ExamRecord();
+        record.setId(5L);
+        record.setQuestionId(3L);
+        record.setUserId(8L);
+        record.setStatus("SUBMITTED");
+        when(examRecordMapper.selectById(5L)).thenReturn(record);
+        ExamQuestion question = new ExamQuestion();
+        question.setId(3L);
+        question.setScore(100);
+        question.setReferenceAnswer("{\"commands\":[{\"command\":\"pwd\"}]}");
+        when(examQuestionMapper.selectById(3L)).thenReturn(question);
+        GradeRequest request = new GradeRequest();
+        request.setExamRecordId(5L);
+        request.setCommands(List.of("pwd"));
+
+        GradeResultDTO result = service.grade(request);
+
+        assertThat(result.getScore()).isEqualTo(100);
+        assertThat(record.getStatus()).isEqualTo("GRADED");
+        verify(examRecordMapper).updateById(record);
+    }
+
+    @Test
     @DisplayName("按记录与题目 ID 评分且不暴露实体参数")
     void gradeInternalUsesIdsAndCommandStrings() {
         ExamQuestion question = new ExamQuestion();

@@ -47,8 +47,10 @@ if (-not $ROOT) { $ROOT = (Get-Location).Path }
 Set-Location $ROOT
 
 # Docker 凭据按 registry 主机名存储（不含命名空间），docker login 也用主机名
-$REG_HOST = "registry.cn-hangzhou.aliyuncs.com"
-$REG = "$REG_HOST/hbcit_linux"
+# 默认上海 ACR（2026-12-01 起 212 会话登录的是上海实例）；可用环境变量 CODIFY_ACR_REGISTRY 覆盖
+$REG = $env:CODIFY_ACR_REGISTRY
+if (-not $REG) { $REG = "registry.cn-shanghai.aliyuncs.com/hbcit_linux" }
+$REG_HOST = ($REG -split '/')[0]
 $CONTAINERS = @(
     @{ Name = "codify-app";   Repo = "codify-app" },
     @{ Name = "codify-nginx"; Repo = "codify-nginx" },
@@ -131,7 +133,8 @@ foreach ($c in $CONTAINERS) {
     Write-Host "---- $name -> $target"
     docker commit $name $target
     Assert-Exit "docker commit $name"
-    docker push $target
+    # --platform linux/amd64 排除 OCI attestation，兼容 ACR 老网关
+    docker push --platform linux/amd64 $target
     Assert-Exit "docker push $target"
 }
 

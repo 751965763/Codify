@@ -58,6 +58,9 @@ public interface CourseService {
      */
     int setCourseOrgs(Long courseId, CourseOrgsRequest request);
 
+    /** 校验当前用户可访问该课程（本人选课、任课或 super-admin），否则抛业务异常。 */
+    void assertCourseAccess(Long courseId);
+
     /** 校验当前用户可管理该课程（任课教师或 super-admin），否则抛业务异常。 */
     void assertCourseManageable(Long courseId);
 }

@@ -53,7 +53,8 @@ public class DataInitializer implements ApplicationRunner {
             "self:profile:view", "self:password:update", "self:dashboard:view",
             "self:progress:view", "self:learning:manage", "self:browser-error:report",
             "self:watermark:view", "self:image:upload", "self:share:access",
-            "self:snapshot:manage", "self:help:manage");
+            "self:snapshot:manage", "self:help:manage",
+            "self:message:view", "self:message:update");
 
     private final UserMapper userMapper;
     private final RoleMapper roleMapper;
@@ -140,6 +141,12 @@ public class DataInitializer implements ApplicationRunner {
             log.info("已初始化内置管理员账号：{}", DEFAULT_USERNAME);
         }
 
+        // ===== 阶段 3.5：确保内置 admin 始终绑定 super-admin（幂等自愈）=====
+        // 历史库可能出现 admin 只绑定 student 的情况（初始化顺序异常、人工调整、
+        // 跨环境数据迁移等），导致权限管理页无数据、管理接口返回 40301。
+        // 每次启动补齐缺失绑定，保证远程升级后同样生效；不删除任何已有角色。
+        ensureAdminSuperAdminRole(superAdmin);
+
         // ===== 阶段 4：V8 权限码兜底（menu:* 菜单管理权限码运行时注入）=====
         ensureV8Permissions(superAdmin, now);
 
@@ -167,6 +174,8 @@ public class DataInitializer implements ApplicationRunner {
 
         // ===== 阶段 7（Sprint 1）：教学角色 / 演示账号 / 演示课程 / 教学菜单 =====
         ensureEduSeed(now);
+
+        ensureCourseActivityMenuStructure(now);
 
         // ===== 阶段 8：历史工作区默认模板回填课程名 =====
         // 旧版本所有课程共用同一份默认模板，导致不同课程首次进入时预览页面完全一致；
@@ -270,6 +279,9 @@ public class DataInitializer implements ApplicationRunner {
                 "edu:assignment:add", "edu:assignment:edit", "edu:assignment:remove",
                 "edu:submission:create", "edu:submission:list",
                 "edu:submission:grade", "edu:submission:download",
+                // V20 课程案例模板（教师维护课程首套默认代码）
+                "edu:course-template:list", "edu:course-template:add",
+                "edu:course-template:update", "edu:course-template:delete",
                 // 教师班级视图统计
                 "stats:teacher:view"
         ));
@@ -367,10 +379,7 @@ public class DataInitializer implements ApplicationRunner {
             jdbcTemplate.update("UPDATE sys_menu SET component = 'BasicLayout' "
                     + "WHERE (parent_id IS NULL OR parent_id = 0) AND component IS NULL");
 
-            // (2) 补全「章节管理」模块+菜单（独立模块，与前端 codify.ts 一致）
-            Long chapterModuleId = ensureModule("章节管理", "lucide:layers", 51, now);
-            ensureMenuNode("章节管理", "/chapters", "system/chapter/index",
-                    chapterModuleId, 10, now);
+            // (2) 章节管理菜单由后续课程活动结构修整统一挂载到教学管理。
 
             // (3) 补全 Dashboard 模块+菜单（backend 模式必需）
             Long dashboardModuleId = ensureModule("Dashboard", "lucide:layout-dashboard", 1, now);
@@ -378,8 +387,6 @@ public class DataInitializer implements ApplicationRunner {
             // ensureModule 只在不存在时插入，不会更新既有记录的 module_icon，故需单独幂等修正。
             jdbcTemplate.update("UPDATE sys_menu SET module_icon = 'lucide:layout-dashboard' "
                     + "WHERE module_name = 'Dashboard' AND parent_id IN (0, NULL) AND menu_path IS NULL");
-            ensureMenuNode("分析页", "/dashboard/analytics", "dashboard/analytics/index",
-                    dashboardModuleId, 10, now);
             ensureMenuNode("工作台", "/dashboard/workspace", "dashboard/workspace/index",
                     dashboardModuleId, 20, now);
             ensureMenuNode("教学统计", "/dashboard/teacher-stats", "codify/teacher-stats/index",
@@ -404,58 +411,9 @@ public class DataInitializer implements ApplicationRunner {
                 grantStudyMenuToCardRoles();
             }
 
-            // (6) V11 上机考试模块菜单。
-            //     ⚠️ 前端路由推导约束（access.ts transformMenuNodes）：模块路由的 path 与 name
-            //     取「第一个子菜单路径的第一段」（/exam/* → path=/exam, name=ExamModule）。
-            //     首版把「考试管理」「上机考试」建成独立模块，与旧「上机练习」模块
-            //     （子菜单 /exam/questions|list|records）三方同名同路径，
-            //     vue-router addRoute 同名覆盖 → 除最后注册的 /exam/take 外 /exam/* 全部 404。
-            //     修复约定：**/exam 前缀全局只允许一个模块**。
-            // (6a) 清理首版错误写入的独立模块与子菜单（幂等；排除下方复用的既有模块）
+            // (6) 清理 V11 首版错误写入的独立考试模块；当前课程活动结构由后续方法统一修整。
             Long examHomeModuleId = findModuleIdByMenuPath("/exam/questions");
             cleanupV11WrongExamMenus(examHomeModuleId);
-            // (6b) 「考试管理」菜单挂载到 /exam 前缀的既有模块，并把模块更名为「考试管理」
-            //      （侧边栏：考试管理 = 上机题目管理 / 上机练习 / 练习记录 / 考试管理）
-            if (examHomeModuleId != null) {
-                jdbcTemplate.update("UPDATE sys_menu SET module_name = '考试管理', "
-                        + "module_icon = 'lucide:clipboard-check' "
-                        + "WHERE id = ? AND parent_id IS NULL AND menu_path IS NULL",
-                        examHomeModuleId);
-                ensureMenuNode("考试管理", "/exam/manage", "codify/exam-manage/index",
-                        examHomeModuleId, 40, now);
-                grantMenuToRolesWithPermission("/exam/manage", "exam:paper:list");
-                // V15 远程文件管理：挂到既有 /exam 模块，绝不新建模块（见上方 addRoute 同名覆盖说明）
-                ensureMenuNode("文件管理", "/exam/files", "codify/exam-files/index",
-                        examHomeModuleId, 50, now);
-                grantMenuToRolesWithPermission("/exam/files", "exam:file:list");
-            } else {
-                // (6b-1) 兜底：线上库若缺失 /exam/questions 菜单（历史种子断裂），上方整块会被
-                // 跳过，导致上机四菜单从未创建。此处用「上机练习」模块（ensureModule 按
-                // module_name 幂等）重建模块，避免再次出现菜单全缺。注意本分支不执行上方
-                // 的模块更名，下次启动 findModuleIdByMenuPath 已能命中，不会重复建模块。
-                examHomeModuleId = ensureModule("上机练习", "lucide:play-circle", 12, now);
-            }
-            // (6b-2) 上机四菜单：模块无论是既有还是兜底创建，均按 menu_path 幂等补齐。
-            // 四个菜单同属 /exam 前缀的唯一模块，避免多模块 addRoute 同名覆盖导致 404。
-            if (examHomeModuleId != null) {
-                ensureMenuNode("上机题目管理", "/exam/questions", "codify/exam-question/index",
-                        examHomeModuleId, 10, now);
-                ensureMenuNode("上机练习", "/exam/list", "codify/exam-list/index",
-                        examHomeModuleId, 20, now);
-                ensureMenuNode("练习记录", "/exam/records", "codify/exam-record/index",
-                        examHomeModuleId, 30, now);
-                ensureMenuNode("上机任务统计", "/exam/statistics", "codify/exam-statistics/index",
-                        examHomeModuleId, 40, now);
-                grantMenuToRolesWithPermission("/exam/questions", "exam:question:list");
-                grantMenuToRolesWithPermission("/exam/list", "exam:list");
-                grantMenuToRolesWithPermission("/exam/records", "exam:record:list");
-                grantMenuToRolesWithPermission("/exam/statistics", "exam:record:list");
-            }
-            // (6c) 学生端「上机考试」独立模块：/my-exam（避开 /exam 前缀 → 模块名 MyExamModule）
-            Long examTakeModuleId = ensureModule("上机考试", "lucide:monitor-check", 53, now);
-            ensureMenuNode("上机考试", "/my-exam", "codify/exam-take/index",
-                    examTakeModuleId, 10, now);
-            grantMenuToRolesWithPermission("/my-exam", "exam:take");
 
             log.info("V1.2 菜单种子数据兜底完成");
         } catch (Exception e) {
@@ -1459,11 +1417,7 @@ public class DataInitializer implements ApplicationRunner {
             grantMenuToRolesWithPermission("/courses", "edu:course:mine");
             grantMenuToRolesWithPermission("/courses/manage", "edu:course:list");
 
-            Long assignmentModuleId = ensureModule("作业管理", "lucide:clipboard-list", 4, now);
-            ensureMenuNode("作业管理", "/assignments/manage", "codify/assignment/manage/index",
-                    assignmentModuleId, 10, now);
-            ensureMenuPermissionNow("/assignments/manage", now);
-            grantMenuToRolesWithPermission("/assignments/manage", "edu:assignment:list");
+            // 作业管理菜单由后续课程活动结构修整统一挂载到课程活动。
 
             // V17：上机练习菜单可见性重授。阶段 5 的菜单授权早于本阶段发放学生 exam:* 权限码，
             // 首启库里学生角色会「有权限码但看不到菜单」，这里在权限码就绪后再跑一次（幂等）。
@@ -1484,8 +1438,8 @@ public class DataInitializer implements ApplicationRunner {
             ensureMenuNode("平台监控", "/admin/metrics", "codify/admin/metrics/index",
                     opsModuleId, 10, now);
 
-            // Sprint 6 补全：Dashboard 分析页/工作台对所有教学角色可见（内容按角色区分）
-            for (String dashPath : List.of("/dashboard/analytics", "/dashboard/workspace")) {
+            // Sprint 6 补全：Dashboard 工作台对所有教学角色可见（内容按角色区分）
+            for (String dashPath : List.of("/dashboard/workspace")) {
                 SysMenu dashMenu = sysMenuMapper.selectOne(
                         new QueryWrapper<SysMenu>().eq("menu_path", dashPath));
                 if (dashMenu == null) {
@@ -1515,6 +1469,97 @@ public class DataInitializer implements ApplicationRunner {
         }
     }
 
+    private void ensureCourseActivityMenuStructure(LocalDateTime now) {
+        try {
+            Long teachingModuleId = ensureModule("教学管理", "lucide:graduation-cap", 3, now);
+            Long activityModuleId = ensureModule("课程活动", "lucide:calendar-check", 4, now);
+            if (teachingModuleId == null || activityModuleId == null) {
+                log.warn("课程活动菜单结构初始化跳过：教学管理或课程活动模块创建失败");
+                return;
+            }
+            jdbcTemplate.update("UPDATE sys_menu SET module_icon = ?, sort = ?, status = 1, "
+                            + "component = 'BasicLayout', updated_at = ? WHERE id = ?",
+                    "lucide:graduation-cap", 3, now, teachingModuleId);
+            jdbcTemplate.update("UPDATE sys_menu SET module_icon = ?, sort = ?, status = 1, "
+                            + "component = 'BasicLayout', updated_at = ? WHERE id = ?",
+                    "lucide:calendar-check", 4, now, activityModuleId);
+
+            ensureMenuNode("章节管理", "/chapters", "system/chapter/index",
+                    teachingModuleId, 25, now);
+            moveMenuNode("/chapters", teachingModuleId, 25, now);
+
+            ensureMenuNode("作业管理", "/assignments/manage", "codify/assignment/manage/index",
+                    activityModuleId, 10, now);
+            ensureMenuNode("课程案例模板", "/course-templates", "codify/course_template/index",
+                    activityModuleId, 15, now);
+            ensureMenuNode("上机题目管理", "/exam/questions", "codify/exam-question/index",
+                    activityModuleId, 20, now);
+            ensureMenuNode("上机练习", "/exam/list", "codify/exam-list/index",
+                    activityModuleId, 30, now);
+            ensureMenuNode("上机考试", "/my-exam", "codify/exam-take/index",
+                    activityModuleId, 40, now);
+            ensureMenuNode("练习记录", "/exam/records", "codify/exam-record/index",
+                    activityModuleId, 50, now);
+            ensureMenuNode("上机任务统计", "/exam/statistics", "codify/exam-statistics/index",
+                    activityModuleId, 60, now);
+            ensureMenuNode("考试管理", "/exam/manage", "codify/exam-manage/index",
+                    activityModuleId, 70, now);
+            ensureMenuNode("文件管理", "/exam/files", "codify/exam-files/index",
+                    activityModuleId, 80, now);
+
+            moveMenuNode("/assignments/manage", activityModuleId, 10, now);
+            moveMenuNode("/course-templates", activityModuleId, 15, now);
+            moveMenuNode("/exam/questions", activityModuleId, 20, now);
+            moveMenuNode("/exam/list", activityModuleId, 30, now);
+            moveMenuNode("/my-exam", activityModuleId, 40, now);
+            moveMenuNode("/exam/records", activityModuleId, 50, now);
+            moveMenuNode("/exam/statistics", activityModuleId, 60, now);
+            moveMenuNode("/exam/manage", activityModuleId, 70, now);
+            moveMenuNode("/exam/files", activityModuleId, 80, now);
+
+            cleanupEmptyLegacyMenuModules();
+
+            for (String menuPath : List.of("/chapters", "/assignments/manage", "/course-templates",
+                    "/exam/questions",
+                    "/exam/list", "/my-exam", "/exam/records", "/exam/statistics",
+                    "/exam/manage", "/exam/files")) {
+                ensureMenuPermissionNow(menuPath, now);
+            }
+            grantMenuToRolesWithPermission("/chapters", "chapter:list");
+            grantMenuToRolesWithPermission("/assignments/manage", "edu:assignment:list");
+            grantMenuToRolesWithPermission("/course-templates", "edu:course-template:list");
+            grantMenuToRolesWithPermission("/exam/questions", "exam:question:list");
+            grantMenuToRolesWithPermission("/exam/list", "exam:list");
+            grantMenuToRolesWithPermission("/my-exam", "exam:take");
+            grantMenuToRolesWithPermission("/exam/records", "exam:record:list");
+            grantMenuToRolesWithPermission("/exam/statistics", "exam:record:list");
+            grantMenuToRolesWithPermission("/exam/manage", "exam:paper:list");
+            grantMenuToRolesWithPermission("/exam/files", "exam:file:list");
+        } catch (Exception e) {
+            log.warn("课程活动菜单结构初始化失败: {}", e.getMessage());
+        }
+    }
+
+    private void moveMenuNode(String menuPath, Long parentId, int sort, LocalDateTime now) {
+        jdbcTemplate.update("UPDATE sys_menu SET parent_id = ?, sort = ?, status = 1, updated_at = ? "
+                + "WHERE menu_path = ?", parentId, sort, now, menuPath);
+    }
+
+    private void cleanupEmptyLegacyMenuModules() {
+        List<Long> moduleIds = jdbcTemplate.queryForList(
+                "SELECT id FROM sys_menu WHERE module_name IN "
+                        + "('章节管理', '作业管理', '上机练习', '考试管理', '上机考试') "
+                        + "AND (parent_id IS NULL OR parent_id = 0)",
+                Long.class);
+        for (Long moduleId : moduleIds) {
+            Long childCount = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM sys_menu WHERE parent_id = ?", Long.class, moduleId);
+            if (childCount == null || childCount == 0) {
+                deleteMenuWithPermission(moduleId);
+            }
+        }
+    }
+
     private record TeachingRoles(Role teacher, Role student) {
     }
 
@@ -1528,6 +1573,8 @@ public class DataInitializer implements ApplicationRunner {
                     "edu:assignment:list", "edu:assignment:add", "edu:assignment:edit",
                     "edu:assignment:remove",
                     "edu:submission:list", "edu:submission:grade", "edu:submission:download",
+                    "edu:course-template:list", "edu:course-template:add",
+                    "edu:course-template:update", "edu:course-template:delete",
                     "stats:teacher:view")) {
                 grantPermissionToRole(teacher, code, now);
             }
@@ -1552,6 +1599,32 @@ public class DataInitializer implements ApplicationRunner {
         } catch (Exception e) {
             log.warn("教学角色初始化失败: {}", e.getMessage());
             return new TeachingRoles(null, null);
+        }
+    }
+
+    /**
+     * 幂等确保内置 admin 用户绑定 super-admin 角色。
+     *
+     * <p>只补缺失的绑定，不改动已有角色关系（teacher/student 等），
+     * 因此不会影响人工授权的自定义角色，也不会重复插入。
+     */
+    private void ensureAdminSuperAdminRole(Role superAdmin) {
+        if (superAdmin == null) {
+            return;
+        }
+        User admin = userMapper.selectOne(
+                new QueryWrapper<User>().eq("username", DEFAULT_USERNAME));
+        if (admin == null) {
+            return;
+        }
+        Long count = userRoleMapper.selectCount(new QueryWrapper<UserRole>()
+                .eq("user_id", admin.getId()).eq("role_id", superAdmin.getId()));
+        if (count == 0) {
+            UserRole ur = new UserRole();
+            ur.setUserId(admin.getId());
+            ur.setRoleId(superAdmin.getId());
+            userRoleMapper.insert(ur);
+            log.info("已为内置管理员 {} 补齐 super-admin 角色绑定", DEFAULT_USERNAME);
         }
     }
 

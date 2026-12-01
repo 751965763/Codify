@@ -191,7 +191,7 @@ onMounted(loadRank);
       :columns="columns"
       :data="data"
       :loading="loading"
-      :row-key="(row) => row.userId"
+      :row-key="(row: RankVO) => row.userId"
       :pagination="pagination"
       :scroll-x="800"
     />

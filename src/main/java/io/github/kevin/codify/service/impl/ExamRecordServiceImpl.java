@@ -41,7 +41,13 @@ import io.github.kevin.codify.workspace.WorkspaceService;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -135,7 +141,8 @@ public class ExamRecordServiceImpl implements ExamRecordService {
         long pageSize = Math.min(100, Math.max(1, size));
         Page<ExamRecord> page = examRecordMapper.selectPage(
                 new Page<>(pageCurrent, pageSize), wrapper);
-        return PageResult.of(page.convert(this::toDTO));
+        return PageResult.of(new Page<ExamRecordDTO>(page.getCurrent(), page.getSize(), page.getTotal())
+                .setRecords(toDTOList(page.getRecords())));
     }
 
     @Override
@@ -179,6 +186,90 @@ public class ExamRecordServiceImpl implements ExamRecordService {
         }
 
         return dto;
+    }
+
+    private List<ExamRecordDTO> toDTOList(List<ExamRecord> records) {
+        if (records.isEmpty()) {
+            return List.of();
+        }
+        List<Long> userIds = ids(records, ExamRecord::getUserId);
+        Map<Long, User> users = userIds.isEmpty() ? Map.of() : userMapper.selectBatchIds(userIds).stream()
+                .collect(Collectors.toMap(User::getId, Function.identity()));
+        return toDTOList(records, users);
+    }
+
+    private List<ExamRecordDTO> toDTOList(List<ExamRecord> records, Map<Long, User> users) {
+        List<Long> questionIds = ids(records, ExamRecord::getQuestionId);
+        Map<Long, ExamQuestion> questions = questionIds.isEmpty() ? Map.of()
+                : examQuestionMapper.selectBatchIds(questionIds).stream()
+                        .collect(Collectors.toMap(ExamQuestion::getId, Function.identity()));
+        List<Long> hostIds = ids(records, ExamRecord::getHostId);
+        Map<Long, Host> hosts = hostIds.isEmpty() ? Map.of()
+                : hostMapper.selectBatchIds(hostIds).stream()
+                        .collect(Collectors.toMap(Host::getId, Function.identity()));
+        return records.stream().map(record -> {
+            ExamRecordDTO dto = examRecordConvertMapper.toDTO(record);
+            Long questionId = record.getQuestionId();
+            ExamQuestion question = questionId != null ? questions.get(questionId) : null;
+            if (question != null) {
+                dto.setQuestionTitle(question.getTitle());
+                dto.setQuestionName(question.getName());
+            }
+            Long recordUserId = record.getUserId();
+            User user = recordUserId != null ? users.get(recordUserId) : null;
+            if (user != null) {
+                dto.setUsername(user.getUsername());
+            }
+            Long hostId = record.getHostId();
+            Host host = hostId != null ? hosts.get(hostId) : null;
+            if (host != null) {
+                dto.setHostName(host.getName());
+                dto.setHostIp(host.getIp());
+            }
+            return dto;
+        }).toList();
+    }
+
+    private List<ExamRecordDTO> toDTOEnrichedList(List<ExamRecord> records) {
+        if (records.isEmpty()) {
+            return List.of();
+        }
+        List<Long> userIds = ids(records, ExamRecord::getUserId);
+        Map<Long, User> users = userIds.isEmpty() ? Map.of()
+                : userMapper.selectBatchIds(userIds).stream()
+                        .collect(Collectors.toMap(User::getId, Function.identity()));
+        List<Long> orgIds = users.values().stream().map(User::getOrgId)
+                .filter(java.util.Objects::nonNull).distinct().toList();
+        Map<Long, Organization> organizations = orgIds.isEmpty() ? Map.of()
+                : organizationMapper.selectBatchIds(orgIds).stream()
+                        .collect(Collectors.toMap(Organization::getId, Function.identity()));
+        Map<Long, Integer> scores = new HashMap<>();
+        for (ExamRecord record : records) {
+            scores.put(record.getId(), record.getManualScore() != null
+                    ? record.getManualScore() : record.getScore());
+        }
+        return toDTOList(records, users).stream().map(dto -> {
+            User user = dto.getUserId() != null ? users.get(dto.getUserId()) : null;
+            if (user != null) {
+                dto.setUserRealName(user.getNickname());
+                Organization organization = user.getOrgId() != null
+                        ? organizations.get(user.getOrgId()) : null;
+                dto.setOrgName(organization != null ? organization.getName() : null);
+            }
+            dto.setDisplayScore(dto.getId() != null ? scores.get(dto.getId()) : null);
+            return dto;
+        }).toList();
+    }
+
+    private static List<Long> ids(List<ExamRecord> records,
+                                 Function<ExamRecord, Long> field) {
+        Set<Long> ids = new LinkedHashSet<>();
+        for (ExamRecord record : records) {
+            if (field.apply(record) != null) {
+                ids.add(field.apply(record));
+            }
+        }
+        return List.copyOf(ids);
     }
 
     // ==================== V11 新增：教师端查询增强 + 改分 / 重跑 ====================
@@ -225,7 +316,8 @@ public class ExamRecordServiceImpl implements ExamRecordService {
         long pageSize = Math.min(100, Math.max(1, q.getSize()));
         Page<ExamRecord> page = examRecordMapper.selectPage(
                 new Page<>(pageCurrent, pageSize), wrapper);
-        return PageResult.of(page.convert(this::toDTOEnriched));
+        return PageResult.of(new Page<ExamRecordDTO>(page.getCurrent(), page.getSize(), page.getTotal())
+                .setRecords(toDTOEnrichedList(page.getRecords())));
     }
 
     @Override

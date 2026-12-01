@@ -470,6 +470,16 @@ public class SshSessionManager {
         }
     }
 
+    public void disconnectByExamSession(Long examSessionId) {
+        for (SshConnection conn : connections.values()) {
+            Object boundSession = conn.getWebSocketSession().getAttributes().get("examSessionId");
+            if (examSessionId.equals(boundSession)) {
+                conn.send(WsMessages.status("disconnected", "考试已交卷或截止，终端已关闭"));
+                disconnect(conn.getKey());
+            }
+        }
+    }
+
     /** 启动输出读取线程：循环读取远端输出并回写 WebSocket，EOF 时发 disconnected。 */
     private void startReading(SshConnection conn) {
         Future<?> future =

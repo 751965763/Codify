@@ -1,7 +1,6 @@
 <script setup lang="ts">
 defineOptions({ name: 'Hosts' });
 import { computed, h, onMounted, reactive, ref, resolveDirective, withDirectives } from 'vue';
-import { useRouter } from 'vue-router';
 import { openRouteInNewWindow } from '@vben/utils';
 // naive-ui 组件（NButton/NIcon/NDataTable 等）统一由 vite.config.ts 中的
 // unplugin-vue-components + NaiveUiResolver 在模板 <n-xxx> 处自动按需解析
@@ -23,7 +22,6 @@ import {
 
 const accessDirective = resolveDirective('access');
 
-const router = useRouter();
 const dialog = useDialog();
 const message = useMessage();
 

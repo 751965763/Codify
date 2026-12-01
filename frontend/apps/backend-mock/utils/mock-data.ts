@@ -35,7 +35,7 @@ export const MOCK_USERS: UserInfo[] = [
     realName: 'Jack',
     roles: ['user'],
     username: 'jack',
-    homePath: '/dashboard/analytics',
+    homePath: '/dashboard/workspace',
   },
 ];
 
@@ -65,17 +65,8 @@ const dashboardMenus = [
     },
     name: 'Dashboard',
     path: '/dashboard',
-    redirect: '/dashboard/analytics',
+    redirect: '/dashboard/workspace',
     children: [
-      {
-        name: 'Analytics',
-        path: 'analytics',
-        component: '/dashboard/analytics/index',
-        meta: {
-          affixTab: true,
-          title: 'page.dashboard.analytics',
-        },
-      },
       {
         name: 'Workspace',
         path: 'workspace',
@@ -206,21 +197,6 @@ export const MOCK_MENU_LIST = [
       title: 'page.dashboard.title',
     },
     children: [
-      {
-        id: 101,
-        pid: 1,
-        status: 1,
-        type: 'menu',
-        name: 'Analytics',
-        path: 'analytics',
-        component: '/dashboard/analytics/index',
-        meta: {
-          affixTab: true,
-          icon: 'lucide:area-chart',
-          title: 'page.dashboard.analytics',
-          keepAlive: true,
-        },
-      },
       {
         id: 102,
         pid: 1,

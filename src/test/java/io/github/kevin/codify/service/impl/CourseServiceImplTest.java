@@ -3,8 +3,10 @@ package io.github.kevin.codify.service.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -13,6 +15,9 @@ import cn.dev33.satoken.exception.NotLoginException;
 import cn.dev33.satoken.stp.StpUtil;
 import io.github.kevin.codify.common.BusinessException;
 import io.github.kevin.codify.entity.EduEnrollment;
+import io.github.kevin.codify.mapper.CourseOrgMapper;
+import io.github.kevin.codify.mapper.EduAssignmentMapper;
+import io.github.kevin.codify.mapper.WorkspaceMapper;
 import io.github.kevin.codify.mapper.EduClassMapper;
 import io.github.kevin.codify.mapper.EduCourseMapper;
 import io.github.kevin.codify.mapper.EduEnrollmentMapper;
@@ -21,6 +26,7 @@ import io.github.kevin.codify.mapper.projection.CourseProjection.ClassRow;
 import io.github.kevin.codify.mapper.projection.CourseProjection.CourseRow;
 import io.github.kevin.codify.mapper.projection.CourseProjection.EnrollmentRow;
 import io.github.kevin.codify.mapper.projection.CourseProjection.ImportUserRow;
+import io.github.kevin.codify.mapper.projection.CourseProjection.OrgRow;
 import io.github.kevin.codify.web.dto.req.EnrollImportRequest;
 import io.github.kevin.codify.web.dto.resp.CourseDTO;
 import io.github.kevin.codify.web.dto.resp.EnrollmentDTO;
@@ -38,8 +44,12 @@ class CourseServiceImplTest {
     private final EduClassMapper classMapper = mock(EduClassMapper.class);
     private final EduEnrollmentMapper enrollmentMapper = mock(EduEnrollmentMapper.class);
     private final EduTeacherCourseMapper teacherCourseMapper = mock(EduTeacherCourseMapper.class);
+    private final CourseOrgMapper courseOrgMapper = mock(CourseOrgMapper.class);
+    private final EduAssignmentMapper assignmentMapper = mock(EduAssignmentMapper.class);
+    private final WorkspaceMapper workspaceMapper = mock(WorkspaceMapper.class);
     private final CourseServiceImpl service = new CourseServiceImpl(
-            courseMapper, classMapper, enrollmentMapper, teacherCourseMapper);
+            courseMapper, classMapper, enrollmentMapper, teacherCourseMapper, courseOrgMapper,
+            assignmentMapper, workspaceMapper);
 
     @Test
     @DisplayName("可见课程一次查询返回 SQL 排序、聚合计数和角色并集标记")
@@ -150,6 +160,7 @@ class CourseServiceImplTest {
         when(enrollmentMapper.selectImportUsers(9L, List.of("alice", "missing", "bob", "ALICE")))
                 .thenReturn(List.of(importUser("alice", 5L, false), importUser("missing", null, false),
                         importUser("bob", 6L, true), importUser("ALICE", 5L, false)));
+        when(classMapper.selectCount(any())).thenReturn(1L);
 
         try (MockedStatic<StpUtil> stp = mockStatic(StpUtil.class)) {
             stp.when(StpUtil::getLoginIdAsLong).thenReturn(1L);
@@ -168,7 +179,8 @@ class CourseServiceImplTest {
             assertThat(inserted.getValue().getEnrolledAt()).isNotNull();
             verify(enrollmentMapper).selectImportUsers(9L,
                     List.of("alice", "missing", "bob", "ALICE"));
-            verifyNoInteractions(courseMapper, classMapper, teacherCourseMapper);
+            verify(classMapper).selectCount(any());
+            verifyNoInteractions(courseMapper, teacherCourseMapper);
         }
     }
 
@@ -196,6 +208,88 @@ class CourseServiceImplTest {
             assertThatThrownBy(() -> service.listEnrollments(9L))
                     .isInstanceOf(BusinessException.class);
             verifyNoInteractions(courseMapper, classMapper, enrollmentMapper);
+        }
+    }
+
+    @Test
+    @DisplayName("课程访问校验按当前用户与课程关系 fail-close")
+    void courseAccessUsesVisibleCourseQuery() {
+        when(courseMapper.countVisibleCourse(9L, 7L, false)).thenReturn(0L);
+        try (MockedStatic<StpUtil> stp = mockStatic(StpUtil.class)) {
+            stp.when(StpUtil::getLoginIdAsLong).thenReturn(7L);
+            stp.when(() -> StpUtil.hasRole("super-admin")).thenReturn(false);
+
+            assertThatThrownBy(() -> service.assertCourseAccess(9L))
+                    .isInstanceOf(BusinessException.class)
+                    .hasMessageContaining("无权访问");
+            verify(courseMapper).countVisibleCourse(9L, 7L, false);
+        }
+    }
+
+    @Test
+    @DisplayName("导入选课拒绝不属于当前课程的班级")
+    void importRejectsClassFromAnotherCourse() {
+        EnrollImportRequest request = new EnrollImportRequest();
+        request.setClassId(99L);
+        request.setUsernames(List.of("alice"));
+        when(classMapper.selectCount(any())).thenReturn(0L);
+
+        try (MockedStatic<StpUtil> stp = mockStatic(StpUtil.class)) {
+            stp.when(StpUtil::getLoginIdAsLong).thenReturn(1L);
+            stp.when(() -> StpUtil.hasRole("super-admin")).thenReturn(true);
+
+            assertThatThrownBy(() -> service.importEnrollments(9L, request))
+                    .isInstanceOf(BusinessException.class)
+                    .hasMessageContaining("班级不属于该课程");
+            verifyNoInteractions(enrollmentMapper);
+        }
+    }
+
+    @Test
+    @DisplayName("课程组织通过内部投影转换为 Web DTO")
+    void courseOrgsAreMappedInService() {
+        OrgRow row = new OrgRow();
+        row.setOrgId(3L);
+        row.setOrgName("计算机学院");
+        row.setOrgCode("CS");
+        row.setMemberCount(12L);
+        when(courseOrgMapper.selectOrgsByCourse(9L)).thenReturn(List.of(row));
+
+        try (MockedStatic<StpUtil> stp = mockStatic(StpUtil.class)) {
+            stp.when(StpUtil::getLoginIdAsLong).thenReturn(1L);
+            stp.when(() -> StpUtil.hasRole("super-admin")).thenReturn(true);
+
+            var result = service.listCourseOrgs(9L);
+
+            assertThat(result).singleElement().satisfies(dto -> {
+                assertThat(dto.getOrgId()).isEqualTo(3L);
+                assertThat(dto.getOrgName()).isEqualTo("计算机学院");
+                assertThat(dto.getOrgCode()).isEqualTo("CS");
+                assertThat(dto.getMemberCount()).isEqualTo(12L);
+            });
+        }
+    }
+
+    @Test
+    @DisplayName("课程删除保留工作区、作业和考试引用，空课程清理组织关系")
+    void deleteProtectsBusinessReferencesAndCleansOrgLinks() {
+        when(workspaceMapper.selectCount(any())).thenReturn(0L);
+        when(assignmentMapper.selectCount(any())).thenReturn(1L);
+        try (MockedStatic<StpUtil> stp = mockStatic(StpUtil.class)) {
+            stp.when(StpUtil::getLoginIdAsLong).thenReturn(1L);
+            stp.when(() -> StpUtil.hasRole("super-admin")).thenReturn(true);
+            assertThatThrownBy(() -> service.delete(9L)).isInstanceOf(BusinessException.class)
+                    .hasMessageContaining("作业或考试");
+            verify(courseMapper, never()).deleteById(anyLong());
+            verifyNoInteractions(courseOrgMapper);
+
+            when(assignmentMapper.selectCount(any())).thenReturn(0L);
+            service.delete(9L);
+            verify(courseOrgMapper).delete(any());
+            verify(courseMapper).deleteById(9L);
+
+            when(workspaceMapper.selectCount(any())).thenReturn(2L);
+            assertThatThrownBy(() -> service.delete(9L)).hasMessageContaining("工作区");
         }
     }
 

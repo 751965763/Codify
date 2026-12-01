@@ -190,7 +190,7 @@ async function handleSubmit() {
 }
 
 // ===================== 重置密码（管理员） =====================
-async function handleResetPassword(row: UserRow) {
+async function handleResetPassword(row: UserDTO) {
   dialog.warning({
     title: '重置密码',
     content: `确定重置「${row.username}」的密码？将自动生成 8 位临时密码，且该用户已登录的其他会话将失效。`,

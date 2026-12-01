@@ -71,9 +71,9 @@ public class WorkspaceController {
     @SaCheckPermission("edu:workspace:open")
     @OperationLog(type = OperTypeEnum.UPDATE, value = "写入工作区文件", menuName = "Coding工作台")
     @PutMapping("/{id}/files")
-    public R<Void> write(@PathVariable Long id, @Valid @RequestBody WriteRequest request) {
-        workspaceFacadeService.write(id, request.getPath(), request.getContent(), request.isOverwrite());
-        return R.ok();
+    public R<WorkspaceFileService.WriteResult> write(@PathVariable Long id, @Valid @RequestBody WriteRequest request) {
+        return R.ok(workspaceFacadeService.write(id, request.getPath(), request.getContent(),
+                request.isOverwrite(), request.getExpectedUpdatedAt()));
     }
 
     @SaCheckPermission("edu:workspace:open")
@@ -192,6 +192,7 @@ public class WorkspaceController {
         private String content;
         private boolean dir;
         private boolean overwrite;
+        private String expectedUpdatedAt;
         @NotBlank(message = "路径不能为空")
         private String path;
     }

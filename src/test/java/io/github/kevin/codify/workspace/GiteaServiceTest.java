@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -21,7 +23,8 @@ class GiteaServiceTest {
 
     private static final String COMMIT = "a".repeat(40);
     private final HttpClient httpClient = mock(HttpClient.class);
-    private final GiteaService service = new GiteaService(properties(), mock(WorkspaceGitService.class), httpClient);
+    private final WorkspaceGitService gitService = mock(WorkspaceGitService.class);
+    private final GiteaService service = new GiteaService(properties(), gitService, httpClient);
 
     @Test
     @DisplayName("分支列表解析最新提交信息")
@@ -87,6 +90,21 @@ class GiteaServiceTest {
         assertThatThrownBy(() -> service.listBranches(9L))
                 .isInstanceOf(IOException.class)
                 .hasMessageContaining("404");
+    }
+
+    @Test
+    @DisplayName("提交历史解析 SHA、消息与提交时间")
+    void listsCommitHistory() throws Exception {
+        String older = "e".repeat(40);
+        respond(200, """
+                [
+                  {"sha":"%s","commit":{"message":"第二次提交","committer":{"date":"2026-11-29T11:00:00Z"}}},
+                  {"sha":"%s","commit":{"message":"首次提交","committer":{"date":"2026-11-29T10:00:00Z"}}}
+                ]
+                """.formatted(COMMIT, older));
+
+        assertThat(service.listCommits(9L, "a4-u8")).extracting(GiteaService.CommitInfo::commitId)
+                .containsExactly(COMMIT, older);
     }
 
     @Test
@@ -161,6 +179,19 @@ class GiteaServiceTest {
         assertThatThrownBy(() -> service.readBlob(9L, "c".repeat(40)))
                 .isInstanceOf(IOException.class)
                 .hasMessageContaining("文件内容格式无效");
+    }
+
+    @Test
+    @DisplayName("推送异常向提交同步服务传播，避免静默丢失失败状态")
+    void pushFailurePropagatesToSubmissionSync() throws Exception {
+        GiteaService spy = spy(service);
+        doReturn(new GiteaService.RepositoryInfo("org-c9", "repo-9", "http://gitea.test/org-c9/repo-9"))
+                .when(spy).ensureRepository(9L);
+        doThrow(new IOException("push failed")).when(gitService)
+                .pushCommitToRemote(any(), any(), any(), any(), any());
+
+        assertThatThrownBy(() -> spy.pushSubmission(java.nio.file.Path.of("worktree"),
+                9L, "a4-u8", COMMIT)).isInstanceOf(IOException.class).hasMessageContaining("push failed");
     }
 
     private void respond(int status, String body) throws IOException, InterruptedException {

@@ -5,20 +5,26 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import io.github.kevin.codify.common.ApiCode;
 import io.github.kevin.codify.common.BusinessException;
 import io.github.kevin.codify.entity.CourseOrg;
+import io.github.kevin.codify.entity.EduAssignment;
 import io.github.kevin.codify.entity.EduClass;
 import io.github.kevin.codify.entity.EduCourse;
 import io.github.kevin.codify.entity.EduEnrollment;
 import io.github.kevin.codify.entity.EduTeacherCourse;
+import io.github.kevin.codify.entity.Workspace;
 import io.github.kevin.codify.mapper.CourseOrgMapper;
+import io.github.kevin.codify.mapper.EduAssignmentMapper;
 import io.github.kevin.codify.mapper.EduClassMapper;
 import io.github.kevin.codify.mapper.EduCourseMapper;
 import io.github.kevin.codify.mapper.EduEnrollmentMapper;
 import io.github.kevin.codify.mapper.EduTeacherCourseMapper;
+import io.github.kevin.codify.mapper.WorkspaceMapper;
 import io.github.kevin.codify.mapper.projection.CourseProjection.ClassRow;
 import io.github.kevin.codify.mapper.projection.CourseProjection.CourseRow;
 import io.github.kevin.codify.mapper.projection.CourseProjection.EnrollmentRow;
 import io.github.kevin.codify.mapper.projection.CourseProjection.ImportUserRow;
+import io.github.kevin.codify.mapper.projection.CourseProjection.OrgRow;
 import io.github.kevin.codify.service.CourseService;
+import io.github.kevin.codify.workspace.PreviewCspPolicy;
 import io.github.kevin.codify.web.dto.req.ClassCreateRequest;
 import io.github.kevin.codify.web.dto.resp.ClassDTO;
 import io.github.kevin.codify.web.dto.req.CourseCreateRequest;
@@ -59,6 +65,8 @@ public class CourseServiceImpl implements CourseService {
     private final EduEnrollmentMapper enrollmentMapper;
     private final EduTeacherCourseMapper teacherCourseMapper;
     private final CourseOrgMapper courseOrgMapper;
+    private final EduAssignmentMapper assignmentMapper;
+    private final WorkspaceMapper workspaceMapper;
 
     @Override
     @Transactional(readOnly = true)
@@ -92,6 +100,7 @@ public class CourseServiceImpl implements CourseService {
                 ? EduCourse.TEMPLATE_VUE : request.getTemplateType());
         course.setIdeMode(request.getIdeMode() == null
                 ? EduCourse.IDE_MONACO : request.getIdeMode());
+        course.setCdnAllowlist(PreviewCspPolicy.normalize(request.getCdnAllowlist()));
         course.setStatus(1);
         course.setCreatedBy(userId);
         courseMapper.insert(course);
@@ -129,7 +138,7 @@ public class CourseServiceImpl implements CourseService {
             course.setIdeMode(request.getIdeMode());
         }
         if (request.getCdnAllowlist() != null) {
-            course.setCdnAllowlist(request.getCdnAllowlist().isBlank() ? null : request.getCdnAllowlist());
+            course.setCdnAllowlist(PreviewCspPolicy.normalize(request.getCdnAllowlist()));
         }
         if (request.getPreviewBase() != null) {
             course.setPreviewBase(request.getPreviewBase().isBlank() ? null : request.getPreviewBase());
@@ -146,6 +155,13 @@ public class CourseServiceImpl implements CourseService {
     @Transactional
     public void delete(Long courseId) {
         assertCourseManageable(courseId);
+        if (workspaceMapper.selectCount(new QueryWrapper<Workspace>().eq("course_id", courseId)) > 0) {
+            throw new BusinessException(ApiCode.VALIDATION_ERROR, "课程仍有工作区，请先处理后再删除");
+        }
+        if (assignmentMapper.selectCount(new QueryWrapper<EduAssignment>().eq("course_id", courseId)) > 0) {
+            throw new BusinessException(ApiCode.VALIDATION_ERROR, "课程仍有作业或考试，请先处理后再删除");
+        }
+        courseOrgMapper.delete(new QueryWrapper<CourseOrg>().eq("course_id", courseId));
         courseMapper.deleteById(courseId);
         classMapper.delete(new QueryWrapper<EduClass>().eq("course_id", courseId));
         enrollmentMapper.delete(new QueryWrapper<EduEnrollment>().eq("course_id", courseId));
@@ -193,6 +209,10 @@ public class CourseServiceImpl implements CourseService {
     @Transactional
     public EnrollImportResult importEnrollments(Long courseId, EnrollImportRequest request) {
         assertCourseManageable(courseId);
+        if (request.getClassId() != null && classMapper.selectCount(new QueryWrapper<EduClass>()
+                .eq("id", request.getClassId()).eq("course_id", courseId)) == 0) {
+            throw new BusinessException(ApiCode.VALIDATION_ERROR, "班级不属于该课程");
+        }
         List<String> usernames = request.getUsernames() == null ? List.of() : request.getUsernames();
         Set<String> uniqueUsernames = new LinkedHashSet<>();
         for (String raw : usernames) {
@@ -259,7 +279,14 @@ public class CourseServiceImpl implements CourseService {
     @Transactional(readOnly = true)
     public List<CourseOrgDTO> listCourseOrgs(Long courseId) {
         assertCourseManageable(courseId);
-        return courseOrgMapper.selectOrgsByCourse(courseId);
+        return courseOrgMapper.selectOrgsByCourse(courseId).stream().map(row -> {
+            CourseOrgDTO dto = new CourseOrgDTO();
+            dto.setOrgId(row.getOrgId());
+            dto.setOrgName(row.getOrgName());
+            dto.setOrgCode(row.getOrgCode());
+            dto.setMemberCount(row.getMemberCount());
+            return dto;
+        }).toList();
     }
 
     @Override
@@ -305,6 +332,17 @@ public class CourseServiceImpl implements CourseService {
             return 0;
         }
         return enrollmentMapper.insertIgnoreEnrollments(courseId, userIds);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public void assertCourseAccess(Long courseId) {
+        Long userId = StpUtil.getLoginIdAsLong();
+        long visible = courseMapper.countVisibleCourse(courseId, userId,
+                StpUtil.hasRole(ROLE_SUPER_ADMIN));
+        if (visible == 0) {
+            throw new BusinessException(ApiCode.FORBIDDEN, "无权访问该课程");
+        }
     }
 
     @Override

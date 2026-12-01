@@ -13,6 +13,7 @@
     <sql id="detailColumns">
         s.id AS id,
         s.assignment_id AS assignmentId,
+        s.snapshot_id AS snapshotId,
         s.student_id AS studentId,
         COALESCE(u.username, '?') AS username,
         u.nickname AS nickname,
@@ -25,7 +26,10 @@
         COALESCE(cs.file_count, 0) AS fileCount,
         COALESCE(cs.size_bytes, 0) AS sizeBytes,
         s.submitted_at AS submittedAt,
-        s.graded_at AS gradedAt
+        s.graded_at AS gradedAt,
+        s.sync_status AS syncStatus,
+        s.sync_fail_reason AS syncFailReason,
+        s.synced_at AS syncedAt
     </sql>
 
     <select id="selectDetailsByAssignment"
@@ -36,6 +40,17 @@
         LEFT JOIN code_snapshot cs ON cs.id = s.snapshot_id
         WHERE s.assignment_id = #{assignmentId}
         ORDER BY s.student_id, s.attempt_no
+    </select>
+
+    <select id="selectDetailsByAssignmentAndStudent"
+            resultType="io.github.kevin.codify.mapper.projection.SubmissionDetailRow">
+        SELECT <include refid="detailColumns"/>
+        FROM code_submission s
+        LEFT JOIN `user` u ON u.id = s.student_id
+        LEFT JOIN code_snapshot cs ON cs.id = s.snapshot_id
+        WHERE s.assignment_id = #{assignmentId}
+          AND s.student_id = #{studentId}
+        ORDER BY s.attempt_no
     </select>
 
     <select id="selectStudentIdsByAssignment" resultType="java.lang.Long">

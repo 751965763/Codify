@@ -80,7 +80,7 @@ public class ExamGradeServiceImpl implements ExamGradeService, ExamGradeServiceI
             throw new BusinessException(ApiCode.NOT_FOUND, "练习记录不存在: " + examRecordId);
         }
         accessPolicy.assertRecordAccess(operator, record);
-        if (!"IN_PROGRESS".equals(record.getStatus())) {
+        if (!"IN_PROGRESS".equals(record.getStatus()) && !"SUBMITTED".equals(record.getStatus())) {
             throw new BusinessException(ApiCode.VALIDATION_ERROR,
                     "练习记录状态不允许评分，当前状态: " + record.getStatus());
         }

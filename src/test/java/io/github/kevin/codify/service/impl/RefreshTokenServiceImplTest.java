@@ -1,5 +1,6 @@
 package io.github.kevin.codify.service.impl;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -22,6 +23,7 @@ import java.security.MessageDigest;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.HexFormat;
+import java.util.List;
 import org.apache.ibatis.annotations.Update;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -211,6 +213,27 @@ class RefreshTokenServiceImplTest {
         assertThat(updateCaptor.getValue().getRevoked()).isEqualTo(1);
         assertThat(wrapperCaptor.getValue().getSqlSegment()).contains("user_id", "revoked");
         assertThat(wrapperCaptor.getValue().getParamNameValuePairs().values()).containsExactlyInAnyOrder(7L, 0);
+    }
+
+    @Test
+    @DisplayName("过期与撤销令牌批量清理有上限和七天宽限，空批次不删除")
+    void expiredTokenCleanupIsBoundedAndKeepsReplayHistory() {
+        assertThatThrownBy(() -> service.deleteExpired(0))
+                .isInstanceOf(IllegalArgumentException.class);
+        SysRefreshToken expired = storedToken(0, LocalDateTime.now().minusDays(8));
+        when(mapper.selectList(any())).thenReturn(List.of(), List.of(expired));
+        when(mapper.deleteByIds(any())).thenReturn(1);
+        assertThat(service.deleteExpired(500)).isZero();
+        verify(mapper, never()).deleteByIds(any());
+        assertThat(service.deleteExpired(500)).isEqualTo(1);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<QueryWrapper<SysRefreshToken>> wrapperCaptor =
+                ArgumentCaptor.forClass(QueryWrapper.class);
+        verify(mapper, org.mockito.Mockito.times(2)).selectList(wrapperCaptor.capture());
+        QueryWrapper<SysRefreshToken> wrapper = wrapperCaptor.getValue();
+        assertThat(wrapper.getSqlSegment()).contains("expires_at", "revoked", "created_at", "LIMIT 500");
+        verify(mapper).deleteByIds(List.of(9L));
     }
 
     private void givenTokenState(String raw, SysRefreshToken stored) {

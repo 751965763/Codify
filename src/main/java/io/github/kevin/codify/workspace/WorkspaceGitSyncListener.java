@@ -13,6 +13,7 @@ public class WorkspaceGitSyncListener {
 
     private final GiteaService giteaService;
     private final WorkspaceGitService gitService;
+    private final SubmissionSyncService submissionSyncService;
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     void pushManualSnapshot(SnapshotFacadeServiceImpl.ManualSnapshotPushEvent event) {
@@ -27,14 +28,11 @@ public class WorkspaceGitSyncListener {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     void pushSubmission(SubmissionService.SubmissionPushEvent event) {
         try {
-            gitService.ensureCourseBareRepo(event.gitBase(), event.courseId());
-            gitService.pushToCourseRepo(event.workTree(),
-                    gitService.courseRepoPath(event.gitBase(), event.courseId()), event.branch());
-            giteaService.pushSubmission(event.workTree(), event.courseId(),
-                    event.branch(), event.gitCommit());
+            submissionSyncService.syncAfterCommit(event);
         } catch (Exception e) {
-            log.warn("作业提交推送失败 courseId={} branch={} commit={}: {}",
-                    event.courseId(), event.branch(), event.gitCommit(), e.getMessage());
+            // 状态写回失败也不能影响已成功提交的 API；同步服务会保留可诊断日志。
+            log.error("作业提交同步状态写回失败 submissionId={} commit={}",
+                    event.submissionId(), event.gitCommit(), e);
         }
     }
 }

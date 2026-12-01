@@ -331,7 +331,8 @@ const logoDark = computed(() => preferences.logo.sourceDark);
     font-weight: 600;
   }
   /* 表单下移避让顶部 banner */
-  :deep(html body .min-h-full[data-side='right']) {
+  :deep(html body .min-h-full[data-side='right']),
+  :deep(html body .min-h-full[data-side='bottom']) {
     padding-top: 160px;
   }
 }

@@ -4,10 +4,10 @@ import cn.dev33.satoken.stp.StpUtil;
 import io.github.kevin.codify.entity.Host;
 import io.github.kevin.codify.mapper.HostMapper;
 import io.github.kevin.codify.service.ExamAccessService;
+import io.github.kevin.codify.service.ExamSessionService;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.server.ServerHttpRequest;
 import org.springframework.http.server.ServerHttpResponse;
@@ -32,7 +32,6 @@ import org.springframework.web.socket.server.HandshakeInterceptor;
  */
 @Slf4j
 @Component
-@RequiredArgsConstructor
 public class HostHandshakeInterceptor implements HandshakeInterceptor {
 
     private static final Pattern HOST_ID_PATTERN = Pattern.compile("/ws/ssh/(\\d+)");
@@ -41,6 +40,19 @@ public class HostHandshakeInterceptor implements HandshakeInterceptor {
 
     private final HostMapper hostMapper;
     private final ExamAccessService examAccessService;
+    private final ExamSessionService examSessionService;
+
+    public HostHandshakeInterceptor(HostMapper hostMapper, ExamAccessService examAccessService) {
+        this(hostMapper, examAccessService, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public HostHandshakeInterceptor(HostMapper hostMapper, ExamAccessService examAccessService,
+                                    ExamSessionService examSessionService) {
+        this.hostMapper = hostMapper;
+        this.examAccessService = examAccessService;
+        this.examSessionService = examSessionService;
+    }
 
     @Override
     public boolean beforeHandshake(
@@ -132,6 +144,23 @@ public class HostHandshakeInterceptor implements HandshakeInterceptor {
             return false;
         }
 
+        Long examSessionId = queryLong(request, "examSessionId");
+        Long answerId = queryLong(request, "answerId");
+        if (examSessionId != null || answerId != null) {
+            if (examSessionService == null || examSessionId == null || answerId == null) {
+                return false;
+            }
+            try {
+                examSessionService.validateTerminalAccess(examSessionId, answerId, hostId, userId);
+            } catch (Exception e) {
+                log.warn("考试终端绑定校验失败：userId={}, hostId={}, sessionId={}, answerId={}, err={}",
+                        userId, hostId, examSessionId, answerId, e.getMessage());
+                return false;
+            }
+            attributes.put("examSessionId", examSessionId);
+            attributes.put("examAnswerId", answerId);
+        }
+
         attributes.put("userId", userId);
         attributes.put("hostId", hostId);
         attributes.put("mode", "host");
@@ -176,6 +205,23 @@ public class HostHandshakeInterceptor implements HandshakeInterceptor {
             return token.substring(6);
         }
         return token;
+    }
+
+    private Long queryLong(ServerHttpRequest request, String name) {
+        String query = request.getURI().getQuery();
+        if (query != null) {
+            for (String pair : query.split("&")) {
+                int idx = pair.indexOf('=');
+                if (idx > 0 && name.equals(pair.substring(0, idx))) {
+                    try {
+                        return Long.valueOf(pair.substring(idx + 1));
+                    } catch (NumberFormatException e) {
+                        return null;
+                    }
+                }
+            }
+        }
+        return null;
     }
 
     private Long parseUserId(Object loginId) {

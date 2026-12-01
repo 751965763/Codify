@@ -1,6 +1,7 @@
 package io.github.kevin.codify.ssh;
 
 import io.github.kevin.codify.service.ExamAccessService;
+import io.github.kevin.codify.service.ExamSessionService;
 import io.github.kevin.codify.service.PracticeService;
 import io.github.kevin.codify.web.dto.req.ConnectionRequest;
 import java.io.IOException;
@@ -32,12 +33,21 @@ public class SshWebSocketHandler extends TextWebSocketHandler {
     private final SshSessionManager sshSessionManager;
     private final PracticeService practiceService;
     private final ExamAccessService examAccessService;
+    private final ExamSessionService examSessionService;
 
     public SshWebSocketHandler(SshSessionManager sshSessionManager, PracticeService practiceService,
                                ExamAccessService examAccessService) {
+        this(sshSessionManager, practiceService, examAccessService, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public SshWebSocketHandler(SshSessionManager sshSessionManager, PracticeService practiceService,
+                               ExamAccessService examAccessService,
+                               ExamSessionService examSessionService) {
         this.sshSessionManager = sshSessionManager;
         this.practiceService = practiceService;
         this.examAccessService = examAccessService;
+        this.examSessionService = examSessionService;
     }
 
     @Override
@@ -61,6 +71,13 @@ public class SshWebSocketHandler extends TextWebSocketHandler {
         session.getAttributes().put("wsSessionId", wsSessionId);
         String key = sshSessionManager.buildKey(hostId, wsSessionId);
 
+        try {
+            validateExamTerminal(session, hostId, userId);
+        } catch (Exception e) {
+            sendMessage(session, WsMessages.status("error", e.getMessage()));
+            closeQuietly(session);
+            return;
+        }
         Long practiceSessionId = practiceService.findOrStartSession(userId, hostId);
         session.getAttributes().put("practiceSessionId", practiceSessionId);
 
@@ -101,6 +118,9 @@ public class SshWebSocketHandler extends TextWebSocketHandler {
 
             ClientMessage clientMessage = ClientMessage.parse(message.getPayload());
             if ("input".equals(clientMessage.getType())) {
+                Long terminalHostId = (Long) session.getAttributes().get("hostId");
+                Long userId = (Long) session.getAttributes().get("userId");
+                validateExamTerminal(session, terminalHostId, userId);
                 String data = clientMessage.getData() == null ? "" : clientMessage.getData();
                 conn.write(data);
                 Long practiceSessionId = (Long) session.getAttributes().get("practiceSessionId");
@@ -196,6 +216,18 @@ public class SshWebSocketHandler extends TextWebSocketHandler {
                 sshSessionManager.disconnect(sshSessionManager.buildKey(hostId, wsSessionId));
             }
         }
+    }
+
+    private void validateExamTerminal(WebSocketSession session, Long hostId, Long userId) {
+        Object examSessionId = session.getAttributes().get("examSessionId");
+        if (examSessionId == null) {
+            return;
+        }
+        if (examSessionService == null) {
+            throw new IllegalStateException("考试终端校验服务不可用");
+        }
+        examSessionService.validateTerminalAccess((Long) examSessionId,
+                (Long) session.getAttributes().get("examAnswerId"), hostId, userId);
     }
 
     private void safeFinish(Long practiceSessionId) {

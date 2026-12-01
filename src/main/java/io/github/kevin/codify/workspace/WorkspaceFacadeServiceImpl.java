@@ -1,10 +1,12 @@
 package io.github.kevin.codify.workspace;
 
 import cn.dev33.satoken.stp.StpUtil;
+import io.github.kevin.codify.common.BusinessException;
 import io.github.kevin.codify.entity.EduCourse;
 import io.github.kevin.codify.entity.Workspace;
 import io.github.kevin.codify.ide.IdeProperties;
 import io.github.kevin.codify.ide.IdeSessionService;
+import io.github.kevin.codify.service.CourseTemplateService;
 import io.github.kevin.codify.web.dto.resp.WorkspaceArchiveDTO;
 import io.github.kevin.codify.web.dto.resp.WorkspaceDTO;
 import io.github.kevin.codify.web.dto.resp.WorkspaceIdeDTO;
@@ -33,6 +35,7 @@ public class WorkspaceFacadeServiceImpl implements WorkspaceFacadeService {
     private final WorkspacePublishService publishService;
     private final IdeProperties ideProperties;
     private final IdeSessionService ideSessionService;
+    private final CourseTemplateService courseTemplateService;
 
     @Override
     @Transactional
@@ -60,11 +63,15 @@ public class WorkspaceFacadeServiceImpl implements WorkspaceFacadeService {
     }
 
     @Override
-    public void write(Long id, String path, String content, boolean overwrite) {
+    public WorkspaceFileService.WriteResult write(Long id, String path, String content, boolean overwrite,
+                                                  String expectedUpdatedAt) {
         Long userId = StpUtil.getLoginIdAsLong();
         Workspace workspace = workspaceService.getOwned(id, userId);
-        fileService.write(workspace, path, content, overwrite, userId);
+        workspaceService.assertCourseAccess(workspace.getCourseId(), userId);
+        WorkspaceFileService.WriteResult result =
+                fileService.write(workspace, path, content, overwrite, expectedUpdatedAt, userId);
         workspaceService.touch(workspace.getId());
+        return result;
     }
 
     @Override
@@ -185,6 +192,36 @@ public class WorkspaceFacadeServiceImpl implements WorkspaceFacadeService {
         return new WorkspaceDTO(workspace.getCourseId(),
                 workspace.getLastActiveAt() == null ? null : workspace.getLastActiveAt().toString(),
                 workspace.getNamespace(), workspace.getPreviewDomain(), workspace.getRuntimeMode(),
-                workspaceService.ideMode(workspace.getCourseId()), workspace.getSizeBytes(), workspace.getId());
+                workspaceService.ideMode(workspace.getCourseId()), workspace.getSizeBytes(), workspace.getId(),
+                entryPathIfExists(workspace));
+    }
+
+    /**
+     * 仅当模板入口文件在该学生工作区真实存在时透传相对路径。
+     *
+     * <p>老工作区在模板更新前已用 {@code CREATE_NEW} 建好、不会被覆盖；若模板换了入口文件而老工作区
+     * 没有该文件，前端会打开一个不存在的文件。这里按 namespace 定位工作区目录，用
+     * {@link WorkspacePathUtils} 校验 namespace 与相对路径（禁止穿越、符号链接越界），文件不存在或
+     * 路径非法一律返回 null。只回传相对路径字符串，不暴露模板内容。
+     */
+    private String entryPathIfExists(Workspace workspace) {
+        String entry = courseTemplateService.entryPathOfCourse(workspace.getCourseId());
+        if (entry == null || entry.isBlank()) {
+            return null;
+        }
+        try {
+            String relative = WorkspacePathUtils.normalizeAndValidate(entry);
+            if (relative.isEmpty()) {
+                return null;
+            }
+            Path base = workspaceService.workspaceRoot();
+            Path workspaceDir = WorkspacePathUtils.ensureInside(base,
+                    base.resolve(WorkspacePathUtils.validateNamespace(workspace.getNamespace())));
+            Path target = WorkspacePathUtils.ensureInside(workspaceDir, workspaceDir.resolve(relative));
+            return Files.isRegularFile(target) ? relative : null;
+        } catch (BusinessException e) {
+            // 非法入口路径或越界：不向前端暴露
+            return null;
+        }
     }
 }

@@ -12,11 +12,23 @@
 
     <select id="selectLegacyTemplateTargets"
             resultType="io.github.kevin.codify.mapper.projection.WorkspaceTemplateTarget">
-        SELECT w.namespace AS namespace,
+        SELECT w.id AS id,
+               w.namespace AS namespace,
                c.name AS courseName,
                c.template_type AS templateType
         FROM ws_workspace w
         JOIN edu_course c ON c.id = w.course_id
-        WHERE c.name IS NOT NULL AND TRIM(c.name) &lt;&gt; ''
+        WHERE w.id &gt; #{afterId} AND c.name IS NOT NULL AND TRIM(c.name) &lt;&gt; ''
+        ORDER BY w.id
+        LIMIT #{limit}
+    </select>
+
+    <select id="selectPreviewTargets"
+            resultType="io.github.kevin.codify.mapper.projection.WorkspacePreviewTarget">
+        SELECT id, namespace, preview_domain AS previewDomain
+        FROM ws_workspace
+        WHERE id &gt; #{afterId}
+        ORDER BY id
+        LIMIT #{limit}
     </select>
 </mapper>

@@ -11,6 +11,7 @@ import {
 import {
   examSessionApi,
   type ExamAnswerDTO,
+  type ExamAnswerSaveRequest,
   type ExamSessionDTO,
 } from '#/api/codify/exam-session';
 import { hostApi, type HostDTO } from '#/api/codify/host';
@@ -41,6 +42,8 @@ let submitted = false;
 
 /** 本地保存的客观题选择（answerId → selectedKeys） */
 const selections = ref<Record<number, string[]>>({});
+const answerSaveChains = new Map<number, Promise<boolean>>();
+const answerSaveFailures = ref<Record<number, string>>({});
 
 const answers = computed<ExamAnswerDTO[]>(() => session.value?.answers ?? []);
 const currentAnswer = computed<ExamAnswerDTO | null>(
@@ -135,6 +138,12 @@ onMounted(async () => {
   }
   try {
     session.value = await examApi.enterExam(examId);
+    if (session.value.status !== 'ENTERED') {
+      pageError.value = session.value.status === 'AUTO_SUBMITTED'
+        ? '考试已截止，答卷已自动提交'
+        : '您已交卷，不能重复进入考试';
+      return;
+    }
     // 恢复已保存的客观题选择
     answers.value.forEach((a) => {
       if (a.answerContent) {
@@ -163,6 +172,7 @@ function goToQuestion(index: number) {
     selectedHostId.value = null;
     // 恢复该题最近连接的主机 tab
     const answer = answers.value[index];
+    if (!answer) return;
     const tab = terminalManager.tabs.find((t) => t.hostId != null
       && answer.answeredHosts?.includes(t.hostId));
     if (tab) {
@@ -174,24 +184,38 @@ function goToQuestion(index: number) {
   }
 }
 
-// ===================== 客观题作答（EXA-06） =====================
-function isMulti(answer: ExamAnswerDTO) {
-  // options 中被勾选多个即为多选；按题目内容无法判断题型，以已选数量 > 1 或 A-D 勾选逻辑处理。
-  // 简化口径：由后端 correctKeys 数量在交卷时判定，前端统一用 checkbox 更稳妥；
-  // 单选场景也可多勾，交卷按集合比对。此处保留 MULTI 交互（checkbox）。
-  void answer;
-  return true;
+function saveObjective(answer: ExamAnswerDTO, keys: string[]) {
+  selections.value[answer.id] = keys;
+  answer.status = 'ANSWERED';
+  delete answerSaveFailures.value[answer.id];
+  enqueueAnswerSave(answer.id, { selectedKeys: keys });
 }
 
-async function saveObjective(answer: ExamAnswerDTO, keys: string[]) {
-  selections.value[answer.id] = keys;
-  try {
-    await examSessionApi.saveExamAnswer(session.value!.id, answer.id, {
-      selectedKeys: keys,
-    });
-  } catch {
-    // 拦截器统一处理
-  }
+function enqueueAnswerSave(
+  answerId: number,
+  body: ExamAnswerSaveRequest,
+): Promise<boolean> {
+  const previous = answerSaveChains.get(answerId) ?? Promise.resolve(true);
+  const task = previous.catch(() => false).then(async () => {
+    try {
+      await examSessionApi.saveExamAnswer(session.value!.id, answerId, body);
+      delete answerSaveFailures.value[answerId];
+      return true;
+    } catch {
+      answerSaveFailures.value[answerId] = '保存失败，请重新选择后重试';
+      return false;
+    }
+  });
+  answerSaveChains.set(answerId, task);
+  void task.then(() => {
+    if (answerSaveChains.get(answerId) === task) answerSaveChains.delete(answerId);
+  });
+  return task;
+}
+
+async function flushAnswerSaves(): Promise<boolean> {
+  const results = await Promise.all([...answerSaveChains.values()]);
+  return results.every(Boolean);
 }
 
 function onToggleOption(answer: ExamAnswerDTO, key: string, checked: boolean) {
@@ -242,7 +266,7 @@ async function openTerminal(answer: ExamAnswerDTO) {
     if (oldTab) {
       terminalManager.closeTab(oldTab.key);
     }
-    const tab = terminalManager.addHostTab(hostId);
+    const tab = terminalManager.addHostTab(hostId, session.value!.id, answer.id);
     terminalManager.setActive(tab.key);
     currentTab.value = tab;
     message.success(`已连接主机 ${hostOptions.value.find((o) => o.value === hostId)?.label ?? hostId}`);
@@ -309,6 +333,10 @@ async function uploadTranscripts() {
 async function doSubmit() {
   submitting.value = true;
   try {
+    if (!(await flushAnswerSaves())) {
+      message.error('仍有答案未保存，请重新选择失败题目后再交卷');
+      return;
+    }
     await uploadTranscripts();
     await examSessionApi.submitExamSession(session.value!.id);
     submitted = true;
@@ -406,6 +434,14 @@ onBeforeUnmount(() => {
                     {{ currentAnswer?.questionType === 'OBJECTIVE' ? '客观题' : '上机题' }}
                   </n-tag>
                   <n-tag
+                    v-if="currentAnswer && answerSaveFailures[currentAnswer.id]"
+                    size="tiny"
+                    type="error"
+                  >
+                    保存失败
+                  </n-tag>
+                  <n-tag
+                    v-else
                     size="small"
                     :type="currentAnswer && currentAnswer.status !== 'UNANSWERED' ? 'success' : 'warning'"
                   >

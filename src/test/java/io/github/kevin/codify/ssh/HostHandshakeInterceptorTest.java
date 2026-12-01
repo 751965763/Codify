@@ -4,6 +4,7 @@ import cn.dev33.satoken.stp.StpUtil;
 import io.github.kevin.codify.entity.Host;
 import io.github.kevin.codify.mapper.HostMapper;
 import io.github.kevin.codify.service.ExamAccessService;
+import io.github.kevin.codify.service.ExamSessionService;
 import java.net.URI;
 import java.util.HashMap;
 import java.util.Map;
@@ -22,6 +23,7 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verify;
 
 /**
  * WebSocket 握手鉴权单元测试（领域 3：WS 协议，重点）。
@@ -41,8 +43,9 @@ class HostHandshakeInterceptorTest {
 
     private final HostMapper hostMapper = mock(HostMapper.class);
     private final ExamAccessService examAccessService = mock(ExamAccessService.class);
+    private final ExamSessionService examSessionService = mock(ExamSessionService.class);
     private final HostHandshakeInterceptor interceptor =
-            new HostHandshakeInterceptor(hostMapper, examAccessService);
+            new HostHandshakeInterceptor(hostMapper, examAccessService, examSessionService);
 
     @BeforeEach
     void setUp() {
@@ -172,6 +175,43 @@ class HostHandshakeInterceptorTest {
 
             boolean ok = handshake("/ws/ssh/7", "token=good", null, attrs);
             assertThat(ok).isFalse();
+        }
+    }
+
+    @Test
+    @DisplayName("考试终端必须绑定有效答卷、题目和主机")
+    void examTerminalBindingValidated() {
+        Host host = new Host();
+        host.setId(7L);
+        host.setUserId(7L);
+        when(hostMapper.selectById(7L)).thenReturn(host);
+        Map<String, Object> attrs = new HashMap<>();
+        try (var stp = mockStatic(StpUtil.class)) {
+            stp.when(() -> StpUtil.getLoginIdByToken("good")).thenReturn(7L);
+            stp.when(() -> StpUtil.hasPermission(eq(7L), eq("ssh:connect"))).thenReturn(true);
+
+            assertThat(handshake("/ws/ssh/7",
+                    "token=good&examSessionId=10&answerId=20", null, attrs)).isTrue();
+            assertThat(attrs).containsEntry("examSessionId", 10L).containsEntry("examAnswerId", 20L);
+            verify(examSessionService).validateTerminalAccess(10L, 20L, 7L, 7L);
+        }
+    }
+
+    @Test
+    @DisplayName("考试终端绑定校验失败时拒绝握手")
+    void invalidExamTerminalBindingRejected() {
+        Host host = new Host();
+        host.setId(7L);
+        host.setUserId(7L);
+        when(hostMapper.selectById(7L)).thenReturn(host);
+        org.mockito.Mockito.doThrow(new IllegalStateException("expired"))
+                .when(examSessionService).validateTerminalAccess(10L, 20L, 7L, 7L);
+        try (var stp = mockStatic(StpUtil.class)) {
+            stp.when(() -> StpUtil.getLoginIdByToken("good")).thenReturn(7L);
+            stp.when(() -> StpUtil.hasPermission(eq(7L), eq("ssh:connect"))).thenReturn(true);
+
+            assertThat(handshake("/ws/ssh/7",
+                    "token=good&examSessionId=10&answerId=20", null, new HashMap<>())).isFalse();
         }
     }
 

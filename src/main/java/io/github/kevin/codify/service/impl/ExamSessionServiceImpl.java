@@ -29,6 +29,7 @@ import io.github.kevin.codify.mapper.OrganizationMapper;
 import io.github.kevin.codify.mapper.ScoreAdjustLogMapper;
 import io.github.kevin.codify.mapper.UserMapper;
 import io.github.kevin.codify.service.ExamSessionService;
+import io.github.kevin.codify.service.event.ExamSubmittedEvent;
 import io.github.kevin.codify.service.internal.ExamGradeServiceInternal;
 import io.github.kevin.codify.web.dto.resp.ExamAnswerDTO;
 import io.github.kevin.codify.web.dto.req.ExamAnswerSaveRequest;
@@ -46,6 +47,7 @@ import java.util.Map;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -76,6 +78,7 @@ public class ExamSessionServiceImpl implements ExamSessionService {
     private final UserMapper userMapper;
     private final OrganizationMapper organizationMapper;
     private final ExamGradeServiceInternal examGradeService;
+    private final ApplicationEventPublisher eventPublisher;
 
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
@@ -120,7 +123,7 @@ public class ExamSessionServiceImpl implements ExamSessionService {
             if (SESSION_ENTERED.equals(existing.getStatus())) {
                 // 超时兜底（R3）：过期自动交卷后拒绝恢复
                 if (autoSubmitIfExpired(existing.getId())) {
-                    throw new BusinessException(ApiCode.VALIDATION_ERROR, "已超过作答截止时间，答卷已自动提交");
+                    return buildSessionDTO(examSessionMapper.selectById(existing.getId()), true);
                 }
                 return buildSessionDTO(existing, true);
             }
@@ -169,6 +172,9 @@ public class ExamSessionServiceImpl implements ExamSessionService {
     public void saveObjectiveAnswer(Long sessionId, Long answerId, List<String> selectedKeys,
                                     Long userId) {
         ExamSession session = requireActiveSession(sessionId, userId);
+        if (session == null) {
+            return;
+        }
         ExamAnswer answer = requireAnswer(sessionId, answerId);
         if (!TYPE_OBJECTIVE.equals(answer.getQuestionType())) {
             throw new BusinessException(ApiCode.VALIDATION_ERROR, "该题不是客观题");
@@ -190,6 +196,9 @@ public class ExamSessionServiceImpl implements ExamSessionService {
     public void saveHandsOnAnswer(Long sessionId, Long answerId, Long recordId,
                                   List<Long> hostIds, Long userId) {
         ExamSession session = requireActiveSession(sessionId, userId);
+        if (session == null) {
+            return;
+        }
         ExamAnswer answer = requireAnswer(sessionId, answerId);
         if (!TYPE_HANDS_ON.equals(answer.getQuestionType())) {
             throw new BusinessException(ApiCode.VALIDATION_ERROR, "该题不是上机操作题");
@@ -236,7 +245,7 @@ public class ExamSessionServiceImpl implements ExamSessionService {
     @Override
     @Transactional
     public ExamSessionDTO submit(Long sessionId, Long userId, boolean auto) {
-        ExamSession session = examSessionMapper.selectById(sessionId);
+        ExamSession session = examSessionMapper.selectForUpdate(sessionId);
         if (session == null) {
             throw new BusinessException(ApiCode.NOT_FOUND, "考试会话不存在: " + sessionId);
         }
@@ -347,15 +356,47 @@ public class ExamSessionServiceImpl implements ExamSessionService {
         examSessionMapper.updateById(session);
         log.info("考试交卷完成：sessionId={}, examId={}, userId={}, auto={}, totalScore={}",
                 sessionId, session.getExamId(), session.getUserId(), auto, total);
+        eventPublisher.publishEvent(new ExamSubmittedEvent(sessionId, session.getUserId()));
 
         ExamSession updated = examSessionMapper.selectById(sessionId);
         return buildSessionDTO(updated, true);
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public void validateTerminalAccess(Long sessionId, Long answerId, Long hostId, Long userId) {
+        ExamSession session = examSessionMapper.selectById(sessionId);
+        if (session == null || !userId.equals(session.getUserId())) {
+            throw new BusinessException(ApiCode.FORBIDDEN, "考试终端会话无效");
+        }
+        if (!SESSION_ENTERED.equals(session.getStatus())
+                || session.getDeadline() == null
+                || !LocalDateTime.now().isBefore(session.getDeadline())) {
+            throw new BusinessException(ApiCode.FORBIDDEN, "考试已交卷或截止，不能连接终端");
+        }
+        ExamAnswer answer = requireAnswer(sessionId, answerId);
+        if (!TYPE_HANDS_ON.equals(answer.getQuestionType())) {
+            throw new BusinessException(ApiCode.FORBIDDEN, "终端题目与考试答卷不匹配");
+        }
+        if (answer.getAnsweredHosts() != null && !answer.getAnsweredHosts().isBlank()) {
+            try {
+                List<Long> allowed = OBJECT_MAPPER.readValue(answer.getAnsweredHosts(),
+                        OBJECT_MAPPER.getTypeFactory().constructCollectionType(List.class, Long.class));
+                if (!allowed.contains(hostId)) {
+                    throw new BusinessException(ApiCode.FORBIDDEN, "终端主机与考试作答记录不匹配");
+                }
+            } catch (BusinessException e) {
+                throw e;
+            } catch (Exception e) {
+                throw new BusinessException(ApiCode.FORBIDDEN, "考试主机留痕无效");
+            }
+        }
+    }
+
+    @Override
     @Transactional
     public boolean autoSubmitIfExpired(Long sessionId) {
-        ExamSession session = examSessionMapper.selectById(sessionId);
+        ExamSession session = examSessionMapper.selectForUpdate(sessionId);
         if (session == null || !SESSION_ENTERED.equals(session.getStatus())) {
             return false;
         }
@@ -481,6 +522,11 @@ public class ExamSessionServiceImpl implements ExamSessionService {
     @Override
     @Transactional(readOnly = true)
     public List<ExamResultVO> resultsForExam(Long examId, Long operatorId) {
+        Exam exam = examMapper.selectById(examId);
+        if (exam == null) {
+            throw new BusinessException(ApiCode.NOT_FOUND, "考试不存在: " + examId);
+        }
+        requireExamManageable(exam, operatorId);
         List<ExamQuestionRef> refs = listRefs(examId);
         Map<Long, ExamQuestionRef> refMap = new HashMap<>();
         for (ExamQuestionRef ref : refs) {
@@ -599,11 +645,25 @@ public class ExamSessionServiceImpl implements ExamSessionService {
                     session.getId(), session.getUserId(), operatorId);
             throw new BusinessException(ApiCode.FORBIDDEN, "无权批阅其他组织学生的答卷");
         }
+        Exam exam = examMapper.selectById(session.getExamId());
+        if (exam == null) {
+            throw new BusinessException(ApiCode.FORBIDDEN, "考试不存在，无法批阅");
+        }
+        requireExamManageable(exam, operatorId);
+    }
+
+    private void requireExamManageable(Exam exam, Long operatorId) {
+        if (isSuperAdmin() || ExamStatus.PUBLISHED.getValue().equals(exam.getStatus())) {
+            return;
+        }
+        if (operatorId == null || !operatorId.equals(exam.getCreatedBy())) {
+            throw new BusinessException(ApiCode.FORBIDDEN, "只能查看或批阅本人创建的未发布考试");
+        }
     }
 
     /** 校验会话属于该用户且处于可作答状态（含超时兜底）。 */
     private ExamSession requireActiveSession(Long sessionId, Long userId) {
-        ExamSession session = examSessionMapper.selectById(sessionId);
+        ExamSession session = examSessionMapper.selectForUpdate(sessionId);
         if (session == null) {
             throw new BusinessException(ApiCode.NOT_FOUND, "考试会话不存在: " + sessionId);
         }
@@ -613,10 +673,12 @@ public class ExamSessionServiceImpl implements ExamSessionService {
         if (!SESSION_ENTERED.equals(session.getStatus())) {
             throw new BusinessException(ApiCode.VALIDATION_ERROR, "答卷已提交，不能再修改作答");
         }
-        if (autoSubmitIfExpired(sessionId)) {
-            throw new BusinessException(ApiCode.VALIDATION_ERROR, "已超过作答截止时间，答卷已自动提交");
+        if (session.getDeadline() != null
+                && !LocalDateTime.now().isBefore(session.getDeadline())) {
+            submit(sessionId, session.getUserId(), true);
+            return null;
         }
-        return examSessionMapper.selectById(sessionId);
+        return session;
     }
 
     private ExamAnswer requireAnswer(Long sessionId, Long answerId) {

@@ -18,6 +18,9 @@ public interface CodeSubmissionMapper extends BaseMapper<CodeSubmission> {
 
     List<SubmissionDetailRow> selectDetailsByAssignment(@Param("assignmentId") Long assignmentId);
 
+    List<SubmissionDetailRow> selectDetailsByAssignmentAndStudent(@Param("assignmentId") Long assignmentId,
+                                                                  @Param("studentId") Long studentId);
+
     List<Long> selectStudentIdsByAssignment(@Param("assignmentId") Long assignmentId);
 
     SubmissionDetailRow selectDetailById(@Param("id") Long id);

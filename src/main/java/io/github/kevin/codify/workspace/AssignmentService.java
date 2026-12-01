@@ -38,12 +38,13 @@ public class AssignmentService {
     /** 课程下作业列表：教师视角全部字段；附带当前用户提交次数（学生看进度）。 */
     @Transactional(readOnly = true)
     public List<AssignmentDTO> listByCourse(Long courseId) {
-        List<EduAssignment> assignments = assignmentMapper.selectList(
-                new QueryWrapper<EduAssignment>().eq("course_id", courseId).orderByAsc("id"));
+        courseService.assertCourseAccess(courseId);
         Long userId = StpUtil.getLoginIdAsLong();
         if (userId == null) {
             throw new BusinessException(ApiCode.UNAUTHORIZED, "未登录或登录已过期");
         }
+        List<EduAssignment> assignments = assignmentMapper.selectList(
+                new QueryWrapper<EduAssignment>().eq("course_id", courseId).orderByAsc("id"));
         Map<Long, Long> attemptCounts = submissionMapper
                 .countAttemptsByCourseAndUser(courseId, userId).stream()
                 .collect(Collectors.toMap(AssignmentAttemptCount::assignmentId,
@@ -61,7 +62,7 @@ public class AssignmentService {
         assignment.setTitle(request.getTitle());
         assignment.setDescription(request.getDescription());
         assignment.setTemplatePath(request.getTemplatePath());
-        assignment.setCdnAllowlist(request.getCdnAllowlist());
+        assignment.setCdnAllowlist(PreviewCspPolicy.normalize(request.getCdnAllowlist()));
         assignment.setDeadline(request.getDeadline());
         assignment.setAllowLate(request.getAllowLate());
         assignment.setMaxAttempts(request.getMaxAttempts());
@@ -121,7 +122,7 @@ public class AssignmentService {
             existing.setTemplatePath(patch.getTemplatePath());
         }
         if (patch.getCdnAllowlist() != null) {
-            existing.setCdnAllowlist(patch.getCdnAllowlist());
+            existing.setCdnAllowlist(PreviewCspPolicy.normalize(patch.getCdnAllowlist()));
         }
         if (patch.getDeadline() != null) {
             existing.setDeadline(patch.getDeadline());

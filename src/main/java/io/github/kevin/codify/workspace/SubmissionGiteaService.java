@@ -3,6 +3,7 @@ package io.github.kevin.codify.workspace;
 import io.github.kevin.codify.common.ApiCode;
 import io.github.kevin.codify.common.BusinessException;
 import io.github.kevin.codify.web.dto.resp.GiteaBranchesDTO;
+import io.github.kevin.codify.web.dto.resp.GiteaCommitsDTO;
 import io.github.kevin.codify.web.dto.resp.GiteaFileDTO;
 import io.github.kevin.codify.web.dto.resp.GiteaTreeDTO;
 import java.io.IOException;
@@ -49,12 +50,30 @@ public class SubmissionGiteaService {
         }
     }
 
-    public GiteaTreeDTO tree(Long assignmentId, String branch) {
+    public GiteaCommitsDTO commits(Long assignmentId, String branch) {
+        Long courseId = submissionService.authorizedBranchCourseId(assignmentId, branch);
+        requireEnabled();
+        GiteaService.RepositoryInfo repository = giteaService.repository(courseId);
+        try {
+            var commits = giteaService.listCommits(courseId, branch).stream()
+                    .map(commit -> new GiteaCommitsDTO.Commit(commit.commitId(), commit.message(),
+                            commit.committedAt(), repository.webUrl() + "/commit/" + commit.commitId()))
+                    .toList();
+            return new GiteaCommitsDTO(branch, repository.webUrl(), commits);
+        } catch (IOException e) {
+            throw failure(assignmentId, branch, e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw failure(assignmentId, branch, e);
+        }
+    }
+
+    public GiteaTreeDTO tree(Long assignmentId, String branch, String commitId) {
         Long courseId = submissionService.authorizedBranchCourseId(assignmentId, branch);
         requireEnabled();
         try {
             GiteaService.TreeInfo tree = giteaService.readTree(courseId,
-                    branchCommitId(courseId, branch));
+                    branchCommitId(courseId, branch, commitId));
             var files = tree.files().stream()
                     .filter(file -> !file.path().isBlank())
                     .map(file -> new GiteaTreeDTO.File(file.path(), file.sha(), file.size()))
@@ -68,13 +87,13 @@ public class SubmissionGiteaService {
         }
     }
 
-    public GiteaFileDTO file(Long assignmentId, String branch, String path) {
+    public GiteaFileDTO file(Long assignmentId, String branch, String path, String commitId) {
         validatePath(path);
         Long courseId = submissionService.authorizedBranchCourseId(assignmentId, branch);
         requireEnabled();
         try {
             GiteaService.TreeInfo tree = giteaService.readTree(courseId,
-                    branchCommitId(courseId, branch));
+                    branchCommitId(courseId, branch, commitId));
             GiteaService.TreeFileInfo file = tree.files().stream()
                     .filter(candidate -> candidate.path().equals(path))
                     .findFirst()
@@ -101,7 +120,17 @@ public class SubmissionGiteaService {
         }
     }
 
-    private String branchCommitId(Long courseId, String branch) throws IOException, InterruptedException {
+    private String branchCommitId(Long courseId, String branch, String commitId)
+            throws IOException, InterruptedException {
+        if (commitId != null && !commitId.isBlank()) {
+            String normalized = commitId.toLowerCase();
+            boolean reachable = giteaService.listCommits(courseId, branch).stream()
+                    .anyMatch(commit -> commit.commitId().equalsIgnoreCase(normalized));
+            if (!reachable) {
+                throw new BusinessException(ApiCode.NOT_FOUND, "提交不属于该学生分支");
+            }
+            return normalized;
+        }
         return giteaService.readBranch(courseId, branch).commitId();
     }
 

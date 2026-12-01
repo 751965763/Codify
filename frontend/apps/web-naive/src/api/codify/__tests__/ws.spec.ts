@@ -77,6 +77,14 @@ describe('connectTerminal', () => {
     expect(ws.url).toBe('wss://shell.example.com/ws/ssh/7');
   });
 
+  it('考试终端 URL 绑定答卷和题目', () => {
+    connectTerminal(42, noopHandlers, { examSessionId: 10, examAnswerId: 20 });
+    const ws = FakeWebSocket.instances[0]!;
+    const url = new URL(ws.url);
+    expect(url.searchParams.get('examSessionId')).toBe('10');
+    expect(url.searchParams.get('answerId')).toBe('20');
+  });
+
   it('收到 output 消息正确分发 onOutput', () => {
     const onOutput = vi.fn();
     connectTerminal(1, { ...noopHandlers, onOutput });

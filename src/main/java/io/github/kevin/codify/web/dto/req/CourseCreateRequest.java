@@ -32,4 +32,7 @@ public class CourseCreateRequest {
     /** IDE 模式：MONACO（默认）/ CODE_SERVER（容器化 VS Code，可运行 npm/vite）。 */
     @Pattern(regexp = "^(MONACO|CODE_SERVER)$", message = "IDE 模式仅支持 MONACO/CODE_SERVER")
     private String ideMode = "MONACO";
+
+    @Size(max = 2048)
+    private String cdnAllowlist;
 }

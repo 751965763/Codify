@@ -65,7 +65,7 @@ public class SnapshotService {
     }
 
     /** 数据库提交后执行的归档请求，避免远程存储占用数据库事务。 */
-    record ArchiveEvent(CodeSnapshot snapshot, Workspace workspace, Path workTree,
+    record ArchiveEvent(CodeSnapshot snapshot, Workspace workspace, String gitCommit,
                         List<String> trimmed) {
     }
 
@@ -115,7 +115,7 @@ public class SnapshotService {
 
         List<String> trimmed = new ArrayList<>();
         if (snapshot.getArchiveStatus().equals(CodeSnapshot.ARCHIVE_PENDING)) {
-            eventPublisher.publishEvent(new ArchiveEvent(snapshot, ws, workTree, trimmed));
+            eventPublisher.publishEvent(new ArchiveEvent(snapshot, ws, commit.commitId(), trimmed));
         }
 
         // 保留策略（FR-04-06）：裁剪 AUTO/GUARD 元数据，MANUAL/SUBMIT 全保留
@@ -293,17 +293,27 @@ public class SnapshotService {
     /** 裁剪 AUTO/GUARD 元数据，仅保留最近 N 条；MANUAL/SUBMIT 全保留。 */
     @Transactional
     void pruneRetention(Workspace ws) {
-        List<CodeSnapshot> prunable = snapshotMapper.selectList(new QueryWrapper<CodeSnapshot>()
-                .eq("workspace_id", ws.getId())
-                .in("type", CodeSnapshot.TYPE_AUTO, CodeSnapshot.TYPE_GUARD)
-                .orderByDesc("created_at"));
-        if (prunable.size() <= snapshotProperties.getAutoRetainCount()) {
-            return;
+        int retain = snapshotProperties.getAutoRetainCount();
+        if (retain < 0) {
+            throw new IllegalStateException("快照保留数量不能为负数");
         }
-        List<Long> removeIds = prunable.subList(snapshotProperties.getAutoRetainCount(), prunable.size())
-                .stream().map(CodeSnapshot::getId).toList();
-        snapshotMapper.deleteByIds(removeIds);
-        log.debug("快照保留策略裁剪 workspace={} removed={}", ws.getNamespace(), removeIds.size());
+        long removed = 0;
+        while (true) {
+            List<CodeSnapshot> expired = snapshotMapper.selectPage(new Page<>(1, 100),
+                            new QueryWrapper<CodeSnapshot>()
+                                    .eq("workspace_id", ws.getId())
+                                    .in("type", CodeSnapshot.TYPE_AUTO, CodeSnapshot.TYPE_GUARD)
+                                    .orderByDesc("created_at", "id"))
+                    .getRecords().stream().skip(retain).toList();
+            if (expired.isEmpty()) {
+                break;
+            }
+            snapshotMapper.deleteByIds(expired.stream().map(CodeSnapshot::getId).toList());
+            removed += expired.size();
+        }
+        if (removed > 0) {
+            log.debug("快照保留策略裁剪 workspace={} removed={}", ws.getNamespace(), removed);
+        }
     }
 
     // ===================== 内部 =====================

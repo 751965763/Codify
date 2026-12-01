@@ -522,8 +522,8 @@ onDeactivated(() => {
       :scroll-x="900"
       class="flex-1"
       :pagination="cmdPagination"
-      @update:page="(p) => handleCmdPageChange(p, cmdPageSize)"
-      @update:page-size="(s) => handleCmdPageChange(1, s)"
+      @update:page="(p: number) => handleCmdPageChange(p, cmdPageSize)"
+      @update:page-size="(s: number) => handleCmdPageChange(1, s)"
     />
 
     <!-- 卡片视图 -->

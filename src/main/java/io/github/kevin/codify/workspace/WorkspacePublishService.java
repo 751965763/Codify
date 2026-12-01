@@ -4,6 +4,7 @@ import io.github.kevin.codify.common.ApiCode;
 import io.github.kevin.codify.common.BusinessException;
 import io.github.kevin.codify.entity.Workspace;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -13,6 +14,7 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.time.LocalDateTime;
 import java.util.Comparator;
+import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
@@ -75,7 +77,9 @@ public class WorkspacePublishService {
             Files.createDirectories(base);
             deleteRecursively(staging);
             Files.createDirectories(staging);
-            CopyStats stats = copyTree(source, staging, !fromDist);
+            String contentSecurityPolicy = PreviewCspPolicy.contentSecurityPolicy(
+                    workspaceService.cdnAllowlist(workspace.getId()));
+            CopyStats stats = copyTree(source, staging, !fromDist, contentSecurityPolicy);
             deleteRecursively(target);
             Files.move(staging, target, StandardCopyOption.REPLACE_EXISTING);
             return new PublishResult(buildUrl(workspace.getUserId()), LocalDateTime.now(),
@@ -91,7 +95,8 @@ public class WorkspacePublishService {
         }
     }
 
-    private CopyStats copyTree(Path source, Path target, boolean excludeDist) throws IOException {
+    private CopyStats copyTree(Path source, Path target, boolean excludeDist, String contentSecurityPolicy)
+            throws IOException {
         CopyStats stats = new CopyStats();
         Files.walkFileTree(source, new SimpleFileVisitor<>() {
             @Override
@@ -117,13 +122,44 @@ public class WorkspacePublishService {
                 if (!dest.startsWith(target)) {
                     return FileVisitResult.CONTINUE;
                 }
-                Files.copy(file, dest, StandardCopyOption.REPLACE_EXISTING);
+                if (isHtml(file)) {
+                    injectContentSecurityPolicy(file, dest, contentSecurityPolicy);
+                } else {
+                    Files.copy(file, dest, StandardCopyOption.REPLACE_EXISTING);
+                }
                 stats.files++;
                 stats.bytes += attrs.size();
                 return FileVisitResult.CONTINUE;
             }
         });
         return stats;
+    }
+
+    private void injectContentSecurityPolicy(Path source, Path target, String policy) throws IOException {
+        if (Files.size(source) > 5 * 1024 * 1024) {
+            throw new IOException("发布 HTML 单文件不能超过 5MB");
+        }
+        String html = Files.readString(source, StandardCharsets.UTF_8);
+        String escapedPolicy = policy.replace("&", "&amp;").replace("\"", "&quot;");
+        String meta = "<meta http-equiv=\"Content-Security-Policy\" content=\"" + escapedPolicy + "\">";
+        String lower = html.toLowerCase(Locale.ROOT);
+        int head = lower.indexOf("<head");
+        if (head >= 0) {
+            int insertAt = lower.indexOf('>', head);
+            if (insertAt >= 0) {
+                html = html.substring(0, insertAt + 1) + meta + html.substring(insertAt + 1);
+            } else {
+                html = meta + html;
+            }
+        } else {
+            html = meta + html;
+        }
+        Files.writeString(target, html, StandardCharsets.UTF_8);
+    }
+
+    private boolean isHtml(Path file) {
+        String name = file.getFileName().toString().toLowerCase(Locale.ROOT);
+        return name.endsWith(".html") || name.endsWith(".htm");
     }
 
     private boolean isExcluded(Path relative, boolean excludeDist) {

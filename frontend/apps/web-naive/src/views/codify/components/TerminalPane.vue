@@ -88,7 +88,10 @@ const handlers: TerminalHandlers = {
 
 function connect() {
   if (props.tab.mode === 'host' && props.tab.hostId != null) {
-    conn = connectTerminal(props.tab.hostId, handlers);
+    conn = connectTerminal(props.tab.hostId, handlers, {
+      examSessionId: props.tab.examSessionId,
+      examAnswerId: props.tab.examAnswerId,
+    });
   } else if (props.tab.mode === 'adhoc' && props.tab.adhocParams) {
     conn = connectTerminalAdhoc(props.tab.adhocParams, handlers);
   } else {

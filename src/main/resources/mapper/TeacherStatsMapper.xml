@@ -49,12 +49,7 @@
             resultType="io.github.kevin.codify.mapper.projection.TeacherStatsPO$OverviewRow">
         SELECT COUNT(DISTINCT e.user_id) AS studentCount,
                COUNT(DISTINCT CASE WHEN
-                   <choose>
-                       <when test="start != null">
-                           w.id IS NOT NULL OR lr.id IS NOT NULL OR er.id IS NOT NULL OR cs.id IS NOT NULL
-                       </when>
-                       <otherwise>1 = 1</otherwise>
-                   </choose>
+                   w.id IS NOT NULL OR lr.id IS NOT NULL OR ex.id IS NOT NULL OR a.id IS NOT NULL
                    THEN e.user_id END) AS activeCount
         FROM edu_enrollment e
         LEFT JOIN ws_workspace w ON w.user_id = e.user_id AND w.course_id = e.course_id
@@ -63,9 +58,14 @@
             <if test="start != null"> AND lr.updated_at &gt;= #{start}</if>
         LEFT JOIN exam_record er ON er.user_id = e.user_id
             <if test="start != null"> AND er.start_time &gt;= #{start}</if>
+        LEFT JOIN exam_answer esa ON esa.id = er.exam_answer_id
+        LEFT JOIN exam_session ess ON ess.id = esa.session_id
+        <!-- exam 表无 course_id 列（考试与课程无直接外键），故不能按课程过滤考试；
+             ex.id = ess.exam_id 本身即 1:1，不会放大 enrollment 行数 -->
+        LEFT JOIN exam ex ON ex.id = ess.exam_id
         LEFT JOIN code_submission cs ON cs.student_id = e.user_id
             <if test="start != null"> AND cs.submitted_at &gt;= #{start}</if>
-        LEFT JOIN edu_assignment a ON a.id = cs.assignment_id AND a.course_id = #{courseId}
+        LEFT JOIN edu_assignment a ON a.id = cs.assignment_id AND a.course_id = e.course_id
         WHERE e.course_id = #{courseId}
         <if test="classId != null"> AND e.class_id = #{classId}</if>
     </select>
@@ -86,35 +86,24 @@
         ORDER BY ch.sort, ch.id
     </select>
 
-    <!-- C1/C2/C3：正式考试口径 exam_answer_id IS NOT NULL，成绩 COALESCE(manual_score, score) -->
+    <!-- C1/C2/C3：正式考试按学生 × 考试会话聚合，总分取 exam_session.total_score -->
     <select id="examAggregate"
             resultType="io.github.kevin.codify.mapper.projection.TeacherStatsPO$ExamAggRow">
-        SELECT
-            (SELECT COUNT(DISTINCT s.user_id)
-             FROM exam_session s
-             JOIN edu_enrollment e ON e.user_id = s.user_id AND e.course_id = #{courseId}
-                 <if test="classId != null"> AND e.class_id = #{classId}</if>
-             WHERE s.submit_time IS NOT NULL
-                 <if test="examId != null"> AND s.exam_id = #{examId}</if>
-                 <if test="start != null"> AND s.submit_time &gt;= #{start}</if>
-            ) AS attendanceCount,
-            COUNT(r.id) AS scoredCount,
-            SUM(CASE WHEN COALESCE(r.manual_score, r.score) &gt;= #{passLine} THEN 1 ELSE 0 END) AS passCount,
-            AVG(COALESCE(r.manual_score, r.score)) AS avgScore,
-            MAX(COALESCE(r.manual_score, r.score)) AS maxScore,
-            MIN(COALESCE(r.manual_score, r.score)) AS minScore
-        FROM exam_record r
-        JOIN exam_answer ans ON ans.id = r.exam_answer_id
-        JOIN exam_session s ON s.id = ans.session_id
-        JOIN edu_enrollment e ON e.user_id = r.user_id AND e.course_id = #{courseId}
+        SELECT COUNT(DISTINCT CASE WHEN s.submit_time IS NOT NULL THEN s.user_id END) AS attendanceCount,
+               COUNT(DISTINCT CASE WHEN s.total_score IS NOT NULL THEN s.user_id END) AS scoredCount,
+               COUNT(DISTINCT CASE WHEN s.total_score &gt;= #{passLine} THEN s.user_id END) AS passCount,
+               AVG(s.total_score) AS avgScore,
+               MAX(s.total_score) AS maxScore,
+               MIN(s.total_score) AS minScore
+        FROM exam_session s
+        JOIN edu_enrollment e ON e.user_id = s.user_id AND e.course_id = #{courseId}
             <if test="classId != null"> AND e.class_id = #{classId}</if>
-        WHERE r.exam_answer_id IS NOT NULL
-          AND (r.score IS NOT NULL OR r.manual_score IS NOT NULL)
+        WHERE s.submit_time IS NOT NULL
           <if test="examId != null"> AND s.exam_id = #{examId}</if>
-          <if test="start != null"> AND r.start_time &gt;= #{start}</if>
+          <if test="start != null"> AND s.submit_time &gt;= #{start}</if>
     </select>
 
-    <!-- C4：分数分桶 -->
+    <!-- C4：正式考试总分分桶，未评分会话不计入 -->
     <select id="scoreDistribution"
             resultType="io.github.kevin.codify.mapper.projection.TeacherStatsPO$ScoreBucketRow">
         SELECT CASE
@@ -126,16 +115,14 @@
                END AS label,
                COUNT(*) AS count
         FROM (
-            SELECT COALESCE(r.manual_score, r.score) AS sc
-            FROM exam_record r
-            JOIN exam_answer ans ON ans.id = r.exam_answer_id
-            JOIN exam_session s ON s.id = ans.session_id
-            JOIN edu_enrollment e ON e.user_id = r.user_id AND e.course_id = #{courseId}
+            SELECT s.total_score AS sc
+            FROM exam_session s
+            JOIN edu_enrollment e ON e.user_id = s.user_id AND e.course_id = #{courseId}
                 <if test="classId != null"> AND e.class_id = #{classId}</if>
-            WHERE r.exam_answer_id IS NOT NULL
-              AND (r.score IS NOT NULL OR r.manual_score IS NOT NULL)
+            WHERE s.submit_time IS NOT NULL
+              AND s.total_score IS NOT NULL
               <if test="examId != null"> AND s.exam_id = #{examId}</if>
-              <if test="start != null"> AND r.start_time &gt;= #{start}</if>
+              <if test="start != null"> AND s.submit_time &gt;= #{start}</if>
         ) t
         GROUP BY label
         ORDER BY MIN(sc)

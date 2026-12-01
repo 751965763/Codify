@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.github.kevin.codify.mapper.EduCourseTemplateFileMapper">
+
+    <!-- 列表只取元数据列：content 为 LONGBLOB，随列表返回会拖满响应体 -->
+    <select id="selectMetadata"
+            resultType="io.github.kevin.codify.mapper.projection.CourseTemplateProjection$FileMetaRow">
+        SELECT f.id AS id,
+               f.file_path AS filePath,
+               f.size_bytes AS sizeBytes,
+               f.is_binary AS isBinary,
+               f.updated_at AS updatedAt
+        FROM edu_course_template_file f
+        WHERE f.template_id = #{templateId}
+        ORDER BY f.file_path ASC
+    </select>
+
+    <!-- 工作区首次进入播种：仅启用状态的模板，文件数与总字节在写入侧已限量 -->
+    <select id="selectSeedFiles"
+            resultType="io.github.kevin.codify.mapper.projection.CourseTemplateProjection$SeedRow">
+        SELECT f.file_path AS filePath,
+               f.content AS content,
+               f.is_binary AS isBinary
+        FROM edu_course_template t
+        JOIN edu_course_template_file f ON f.template_id = t.id
+        WHERE t.course_id = #{courseId}
+          AND t.status = 1
+        ORDER BY f.file_path ASC
+    </select>
+
+    <update id="refreshCounters">
+        UPDATE edu_course_template
+        SET file_count = (SELECT COUNT(*) FROM edu_course_template_file
+                          WHERE template_id = #{templateId}),
+            total_bytes = (SELECT COALESCE(SUM(size_bytes), 0) FROM edu_course_template_file
+                           WHERE template_id = #{templateId})
+        WHERE id = #{templateId}
+    </update>
+</mapper>

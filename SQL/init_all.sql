@@ -353,6 +353,7 @@ INSERT IGNORE INTO user_role (user_id, role_id) VALUES (1, 1);
 -- ============================================================
 -- 3.1 sys_menu 模块节点（parent_id=NULL，保持原 permission MODULE 的 id）
 --     V10 合并 codify.ts + system.ts 路由，新增「上机练习」模块
+--     V18 将作业管理与上机练习合并为「课程活动」
 -- ============================================================
 INSERT IGNORE INTO sys_menu (id, module_name, module_icon, menu_name, menu_path, parent_id, sort, status, created_at, updated_at) VALUES
   (52, '主机管理',   'lucide:server',    NULL, NULL, NULL, 13, 1, @seed_time, @seed_time),
@@ -360,7 +361,7 @@ INSERT IGNORE INTO sys_menu (id, module_name, module_icon, menu_name, menu_path,
   (54, '学习卡片',   'lucide:book-open', NULL, NULL, NULL, 10, 1, @seed_time, @seed_time),
   (55, '排名',       'lucide:trophy',    NULL, NULL, NULL, 11, 1, @seed_time, @seed_time),
   (56, '终端管理',   'lucide:terminal',  NULL, NULL, NULL, 22, 1, @seed_time, @seed_time),
-  (60, '上机练习',   'lucide:play-circle',NULL, NULL, NULL, 12, 1, @seed_time, @seed_time);
+  (60, '课程活动',   'lucide:calendar-check',NULL, NULL, NULL, 4, 1, @seed_time, @seed_time);
 
 -- ============================================================
 -- 3.2 sys_menu 菜单节点（parent_id 指向模块节点）
@@ -372,10 +373,10 @@ INSERT IGNORE INTO sys_menu (id, module_name, module_icon, menu_name, menu_path,
   (64, NULL, NULL, '快速命令', '/hosts/quick-command',    52, 20, 1, @seed_time, @seed_time),
   -- 终端管理（56）
   (57, NULL, NULL, '终端管理', '/terminal-manage',        56, 12, 1, @seed_time, @seed_time),
-  -- 上机练习（60）
-  (61, NULL, NULL, '上机题目管理','/exam/questions',      60, 10, 1, @seed_time, @seed_time),
-  (62, NULL, NULL, '上机练习',     '/exam/list',          60, 20, 1, @seed_time, @seed_time),
-  (63, NULL, NULL, '练习记录',     '/exam/records',       60, 30, 1, @seed_time, @seed_time),
+  -- 课程活动（60）
+  (61, NULL, NULL, '上机题目管理','/exam/questions',      60, 20, 1, @seed_time, @seed_time),
+  (62, NULL, NULL, '上机练习',     '/exam/list',          60, 30, 1, @seed_time, @seed_time),
+  (63, NULL, NULL, '练习记录',     '/exam/records',       60, 50, 1, @seed_time, @seed_time),
   -- 系统管理（53）
   (35, NULL, NULL, '用户管理',     '/system/user',         53, 31, 1, @seed_time, @seed_time),
   (36, NULL, NULL, '角色管理',     '/system/role',         53, 32, 1, @seed_time, @seed_time),

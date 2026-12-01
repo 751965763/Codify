@@ -1,6 +1,7 @@
 package io.github.kevin.codify.workspace;
 
 import io.github.kevin.codify.entity.CodeSnapshot;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -12,6 +13,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 @RequiredArgsConstructor
 public class SnapshotArchiveListener {
 
+    private final SnapshotService snapshotService;
     private final SnapshotArchiveService archiveService;
     private final SnapshotArchiveStatusService archiveStatusService;
 
@@ -19,8 +21,12 @@ public class SnapshotArchiveListener {
     public void archiveCommittedSnapshot(SnapshotService.ArchiveEvent event) {
         CodeSnapshot snapshot = event.snapshot();
         try {
+            byte[] zip = snapshotService.archiveCommit(event.workspace(), event.gitCommit());
+            String key = event.workspace().getNamespace() + "/snap-" + snapshot.getId() + ".zip";
+            String storageKey = archiveService.upload(key, zip);
             SnapshotArchiveService.ArchiveResult archive =
-                    archiveService.archiveWorkspace(event.workspace(), event.workTree());
+                    new SnapshotArchiveService.ArchiveResult(storageKey, (long) zip.length,
+                            snapshot.getFileCount(), List.of());
             snapshot.setStorageKey(archive.storageKey());
             snapshot.setSizeBytes(archive.sizeBytes());
             snapshot.setFileCount(archive.fileCount());

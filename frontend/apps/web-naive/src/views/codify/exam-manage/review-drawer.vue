@@ -1,6 +1,6 @@
 <script setup lang="ts">
 defineOptions({ name: 'ExamReviewDrawer' });
-import { computed, h, reactive, ref, watch } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import { NInput, NInputNumber, NTag } from 'naive-ui';
 import type { ExamAnswerScoreVO, ExamResultVO } from '#/api/codify/exam';
 import { examSessionApi, type ExamReviewAnswerItem } from '#/api/codify/exam-session';
@@ -138,12 +138,6 @@ async function handleSave() {
   } finally {
     saving.value = false;
   }
-}
-
-function questionTypeTag(a: ExamAnswerScoreVO) {
-  return a.questionType === 'OBJECTIVE'
-    ? h(NTag, { size: 'small', type: 'info' }, () => '客观题')
-    : h(NTag, { size: 'small', type: 'default' }, () => '上机题');
 }
 
 function formatDuration(sec?: number) {

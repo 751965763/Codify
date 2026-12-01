@@ -231,12 +231,6 @@ public class UserServiceImpl
 
     @Override
     @Transactional(readOnly = true)
-    public List<Long> listIdsByOrganization(Long orgId) {
-        return userMapper.selectIdsByOrganization(orgId, 5000);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
     public long count() {
         return baseMapper.selectCount(null);
     }

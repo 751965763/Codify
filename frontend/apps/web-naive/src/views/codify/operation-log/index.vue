@@ -360,8 +360,8 @@ onDeactivated(() => {
       :row-key="(row: SysOperationLogDTO) => row.id"
       size="medium"
       :scroll-x="1020"
-      @update:page="(p) => handlePageChange(p, query.size)"
-      @update:page-size="(s) => handlePageChange(1, s)"
+      @update:page="(p: number) => handlePageChange(p, query.size)"
+      @update:page-size="(s: number) => handlePageChange(1, s)"
     />
 
     <!-- 详情抽屉 -->

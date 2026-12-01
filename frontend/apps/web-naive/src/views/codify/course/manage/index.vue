@@ -321,8 +321,9 @@ async function openOrgLink(course: CourseApi.CourseDTO) {
     ensureOrgs(),
     (async () => {
       try {
-        linkedOrgs.value[course.id] = (await courseApi.listCourseOrgs(course.id)) ?? [];
-        selectedOrgIds.value = linkedOrgs.value[course.id].map((o) => o.orgId);
+        const orgs = (await courseApi.listCourseOrgs(course.id)) ?? [];
+        linkedOrgs.value[course.id] = orgs;
+        selectedOrgIds.value = orgs.map((o) => o.orgId);
       } catch {
         // 拦截器统一处理
       }

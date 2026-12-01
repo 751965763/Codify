@@ -11,7 +11,9 @@ import io.github.kevin.codify.web.dto.resp.SnapshotArchiveDTO;
 import io.github.kevin.codify.web.dto.req.SnapshotCreateRequest;
 import io.github.kevin.codify.web.dto.resp.SnapshotCreateResultDTO;
 import io.github.kevin.codify.web.dto.resp.SnapshotDTO;
+import io.github.kevin.codify.web.dto.resp.SnapshotFileDTO;
 import io.github.kevin.codify.web.dto.resp.SnapshotFileContentDTO;
+import io.github.kevin.codify.web.dto.resp.SnapshotFileDTO;
 import io.github.kevin.codify.web.dto.resp.SnapshotRollbackDTO;
 import io.github.kevin.codify.web.dto.resp.GiteaRepositoryDTO;
 import java.io.InputStream;
@@ -79,6 +81,18 @@ public class SnapshotFacadeServiceImpl implements SnapshotFacadeService {
             throw e;
         } catch (Exception e) {
             throw failure("读取快照文件失败：", e);
+        }
+    }
+
+    @Override
+    public List<SnapshotFileDTO> listFilesAt(Long id) {
+        SnapshotDTO snapshot = snapshotService.getSnapshot(id);
+        assertSnapshotScope(snapshot.workspaceId());
+        try {
+            return snapshotService.listFilesAt(id).stream()
+                    .map(file -> new SnapshotFileDTO(file.path(), file.size())).toList();
+        } catch (Exception e) {
+            throw failure("读取快照文件列表失败：", e);
         }
     }
 

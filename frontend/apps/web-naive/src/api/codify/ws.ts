@@ -55,7 +55,7 @@ interface ServerMessage {
 }
 
 /** 公共：构造 WebSocket 地址（优先 VITE_WS_URL，否则基于当前页协议与域名） */
-function buildWsUrl(path: string): string {
+function buildWsUrl(path: string, context?: { examSessionId?: number; examAnswerId?: number }): string {
   const proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
   const base = import.meta.env.VITE_WS_URL || `${proto}${location.host}`;
   let token = '';
@@ -64,7 +64,11 @@ function buildWsUrl(path: string): string {
   } catch {
     token = '';
   }
-  const query = token ? `?token=${encodeURIComponent(token)}` : '';
+  const params = new URLSearchParams();
+  if (token) params.set('token', token);
+  if (context?.examSessionId != null) params.set('examSessionId', String(context.examSessionId));
+  if (context?.examAnswerId != null) params.set('answerId', String(context.examAnswerId));
+  const query = params.size > 0 ? `?${params.toString()}` : '';
   return `${base}${path}${query}`;
 }
 
@@ -131,8 +135,9 @@ function bindConnection(
 export function connectTerminal(
   hostId: number | string,
   handlers: TerminalHandlers,
+  context?: { examSessionId?: number; examAnswerId?: number },
 ): TerminalConnection {
-  const url = buildWsUrl(`/ws/ssh/${hostId}`);
+  const url = buildWsUrl(`/ws/ssh/${hostId}`, context);
   const ws = new WebSocket(url);
   return bindConnection(ws, handlers);
 }

@@ -1,46 +1,78 @@
 # ==============================================================================
-# Codify 跨服务器部署编排（使用阿里云公开镜像，拉取无需 docker login）
+# Codify 跨服务器部署编排（使用已构建并推送的公开镜像）
 # ------------------------------------------------------------------------------
-# 使用方法（目标服务器）：
-#   1. 把本 deploy/ 整个目录拷贝到目标服务器（须含 SQL/，本版本建表已由 Flyway 接管，
-#      SQL/ 目录仅保留存量参考，不再挂载进容器）
-#   2. 进入本目录执行：docker compose up -d（同时启动 Codify 托管的 Gitea）
-#   3. 主站访问 http://<服务器IP>:8090/；管理员密码由 CODIFY_INITIAL_ADMIN_PASSWORD 提供
-#   4. Gitea 浏览器入口 http://<服务器IP>:8090/gitea/；首次访问完成安装并创建管理员
-#   5. 预览子域 http://<命名空间>.preview.<服务器域名或 localhost>:8090/
-#      需在 DNS 上配置 *.preview.<域名> 泛解析到本服务器（Sprint 0 验证项）
-#
-# 说明：
-#   - Codify 三个镜像均来自阿里云公开仓库，pull 不需要登录；Gitea 使用官方镜像
-#   - 镜像名与 ShellForge 完全独立，Gitea 由本 Compose 默认管理并持久化到独立命名卷
-#   - 首次启动：后端 Flyway 自动建表（V1 基线 + 增量迁移），DataInitializer 自动补种数据
-#   - 生产环境必须通过 .env 或环境变量提供数据库密码与 JWT 密钥，不使用内置默认值
-#   - 端口要求：8090（对外主站+预览子域）；数据库 3306 仅容器网络内可用
-#   - 生产必须补齐：通配符证书（*.preview.<域名>）与 443/TLS 监听，见 deploy/nginx/nginx.conf 头注释
+# 使用方法：
+#   1. 将整个 deploy/ 目录及构建好的镜像版本号拷贝到目标服务器。
+#   2. 设置 CODIFY_IMAGE_TAG、数据库与 JWT 密钥；不得使用旧版默认 tag。
+#   3. 在 deploy/ 目录执行 docker compose up -d。
+#   4. 主站入口 http://<服务器IP>:8090/；Gitea 入口 http://<服务器IP>:8090/gitea/。
+#   5. 现有数据卷升级前必须完成备份，并由授权人员执行运行时账号与属主迁移。
 # ==============================================================================
 
 name: codify
 
+x-service-security: &service-security
+  security_opt:
+    - no-new-privileges:true
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
 services:
   mysql:
-    image: registry.cn-hangzhou.aliyuncs.com/hbcit_linux/codify-mysql:v1.1
+    image: mysql:8
     container_name: codify-mysql
+    command:
+      - --skip-name-resolve
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --log-bin=mysql-bin
+      - --binlog-expire-logs-seconds=604800
     environment:
       MYSQL_DATABASE: codify
       MYSQL_ROOT_PASSWORD: ${CODIFY_DB_PASSWORD:?请设置 CODIFY_DB_PASSWORD}
+      MYSQL_APP_USER: ${CODIFY_DB_USER:-codify_app}
+      MYSQL_APP_PASSWORD: ${CODIFY_DB_APP_PASSWORD:?请设置 CODIFY_DB_APP_PASSWORD}
+      MYSQL_MIGRATION_USER: ${CODIFY_DB_MIGRATION_USER:-codify_migration}
+      MYSQL_MIGRATION_PASSWORD: ${CODIFY_DB_MIGRATION_PASSWORD:?请设置 CODIFY_DB_MIGRATION_PASSWORD}
       TZ: Asia/Shanghai
     volumes:
       - codify-mysql-data:/var/lib/mysql
+      - ./mysql/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-p${CODIFY_DB_PASSWORD:?请设置 CODIFY_DB_PASSWORD}"]
       interval: 10s
       timeout: 5s
       retries: 10
     networks: [codify-net]
-    restart: unless-stopped
+    <<: *service-security
+
+  minio:
+    image: minio/minio:latest
+    container_name: codify-minio
+    profiles: ["minio"]
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${CODIFY_MINIO_USER:-}
+      MINIO_ROOT_PASSWORD: ${CODIFY_MINIO_PASSWORD:-}
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    volumes:
+      - codify-minio-data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+    networks: [codify-net]
+    <<: *service-security
 
   app:
-    image: registry.cn-hangzhou.aliyuncs.com/hbcit_linux/codify-app:v1.1
+    image: registry.cn-hangzhou.aliyuncs.com/hbcit_linux/codify-app:${CODIFY_IMAGE_TAG:?请设置已构建的 CODIFY_IMAGE_TAG}
     container_name: codify-app
     depends_on:
       mysql:
@@ -52,53 +84,74 @@ services:
       CODIFY_DB_HOST: mysql
       CODIFY_DB_PORT: 3306
       CODIFY_DB_NAME: codify
-      CODIFY_DB_USER: root
-      CODIFY_DB_PASSWORD: ${CODIFY_DB_PASSWORD:?请设置 CODIFY_DB_PASSWORD}
+      CODIFY_DB_USER: ${CODIFY_DB_USER:-codify_app}
+      CODIFY_DB_APP_PASSWORD: ${CODIFY_DB_APP_PASSWORD:?请设置 CODIFY_DB_APP_PASSWORD}
+      CODIFY_DB_MIGRATION_USER: ${CODIFY_DB_MIGRATION_USER:-codify_migration}
+      CODIFY_DB_MIGRATION_PASSWORD: ${CODIFY_DB_MIGRATION_PASSWORD:?请设置 CODIFY_DB_MIGRATION_PASSWORD}
       CODIFY_SA_JWT_SECRET: ${CODIFY_SA_JWT_SECRET:?请设置 CODIFY_SA_JWT_SECRET}
       CODIFY_SECURITY_AES_KEY: ${CODIFY_SECURITY_AES_KEY:?请设置 CODIFY_SECURITY_AES_KEY}
       CODIFY_SECURITY_LEGACY_AES_KEY: ${CODIFY_SECURITY_LEGACY_AES_KEY:-}
-      # SSH/SFTP 主机密钥默认严格校验；普通连接不会自动写入 known_hosts
       CODIFY_SSH_STRICT_HOST_KEY_CHECKING: ${CODIFY_SSH_STRICT_HOST_KEY_CHECKING:-yes}
       CODIFY_DATA_INIT: "true"
       CODIFY_INITIAL_ADMIN_PASSWORD: ${CODIFY_INITIAL_ADMIN_PASSWORD:-}
       CODIFY_DEMO_ENABLED: ${CODIFY_DEMO_ENABLED:-false}
       CODIFY_DEMO_TEACHER_PASSWORD: ${CODIFY_DEMO_TEACHER_PASSWORD:-}
       CODIFY_DEMO_STUDENT_PASSWORD: ${CODIFY_DEMO_STUDENT_PASSWORD:-}
-      # 工作区根目录与预览地址模板：预览子域按命名空间对外发布
       CODIFY_WORKSPACE_DIR: /srv/workspaces
-      # 生产请改为实际泛解析域名（含端口，若非 443）
-      CODIFY_PREVIEW_URL_TEMPLATE: "http://{namespace}.preview.localhost:8090"
-      # Gitea 服务由 Compose 默认托管；API 走容器网络，浏览器入口经 nginx /gitea
+      CODIFY_GIT_DIR: /srv/git
       CODIFY_GITEA_ENABLED: ${CODIFY_GITEA_ENABLED:-false}
       CODIFY_GITEA_API_URL: "http://gitea:3000/api/v1"
       CODIFY_GITEA_WEB_URL: ${CODIFY_GITEA_WEB_URL:-http://${CODIFY_SITE_HOST:-192.168.189.131}:8090/gitea}
       CODIFY_GITEA_ADMIN_TOKEN: ${CODIFY_GITEA_ADMIN_TOKEN:-}
       CODIFY_GITEA_SYNC_ON_MANUAL: ${CODIFY_GITEA_SYNC_ON_MANUAL:-false}
-      # JVM 堆内存：上限 2G（纯前端教学场景无编译负载）
+      CODIFY_PREVIEW_URL_TEMPLATE: "http://${CODIFY_SITE_HOST:-192.168.189.131}:8090/preview/{namespace}/"
+      CODIFY_PUBLISH_DIR: /srv/published
+      CODIFY_PUBLISH_URL_TEMPLATE: "http://${CODIFY_SITE_HOST:-192.168.189.131}:8090/publish/{userId}/"
+      CODIFY_ARCHIVE_DIR: /srv/archives
+      CODIFY_PREVIEW_SNAPSHOT_URL_TEMPLATE: "http://${CODIFY_SITE_HOST:-192.168.189.131}:8090/api/v1/preview/snapshot/{snapshotId}/{token}/"
+      CODIFY_PREVIEW_HELP_URL_TEMPLATE: "http://${CODIFY_SITE_HOST:-192.168.189.131}:8090/api/v1/preview/help/{helpId}/{token}/"
+      CODIFY_SHARE_URL_TEMPLATE: "http://${CODIFY_SITE_HOST:-192.168.189.131}:8090/#/s/{code}"
+      CODIFY_IDE_ENABLED: "true"
+      CODIFY_IDE_URL_TEMPLATE: "http://{namespace}.t{token}.code.${CODIFY_SITE_HOST:-192.168.189.131}.sslip.io:8090"
+      CODIFY_IDE_MANAGER_URL: http://sandbox-manager:8091
+      CODIFY_SANDBOX_TOKEN: ${CODIFY_SANDBOX_TOKEN:?请设置 CODIFY_SANDBOX_TOKEN}
+      CODIFY_IDE_AUTH_SECRET: ${CODIFY_IDE_AUTH_SECRET:?请设置 CODIFY_IDE_AUTH_SECRET}
+      CODIFY_MINIO_ENDPOINT: http://minio:9000
+      CODIFY_MINIO_USER: ${CODIFY_MINIO_USER:-}
+      CODIFY_MINIO_PASSWORD: ${CODIFY_MINIO_PASSWORD:-}
+      CODIFY_MINIO_BUCKET: ${CODIFY_MINIO_BUCKET:-codify-snapshots}
       JAVA_OPTS: "-Xms512m -Xmx2g -XX:+UseG1GC -Duser.timezone=Asia/Shanghai"
     volumes:
-      # 持久化用户上传图片（/uploads/** -> /app/target/upload），重建容器不丢图
       - codify-app-upload:/app/target/upload
-      # 学生工作区目录：与 nginx 共享同一卷，预览子域按命名空间对外发布
       - codify-workspaces:/srv/workspaces
+      - codify-published:/srv/published
+      - codify-git:/srv/git
+      - codify-archives:/srv/archives
+    read_only: true
+    cap_drop: [ALL]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=256m
+    pids_limit: 512
     networks: [codify-net]
-    restart: unless-stopped
+    <<: *service-security
 
-  # 前端 nginx：主站 SPA + /api 反代 + 预览子域泛域名分流（*.preview.*）
-  nginx:
-    image: registry.cn-hangzhou.aliyuncs.com/hbcit_linux/codify-nginx:v1.1
-    container_name: codify-nginx
-    depends_on: [app, gitea]
-    ports:
-      - "8090:80"
+  sandbox-manager:
+    image: registry.cn-hangzhou.aliyuncs.com/hbcit_linux/codify-sandbox-manager:${CODIFY_IMAGE_TAG:?请设置已构建的 CODIFY_IMAGE_TAG}
+    container_name: codify-sandbox-manager
+    environment:
+      SANDBOX_TOKEN: ${CODIFY_SANDBOX_TOKEN:?请设置 CODIFY_SANDBOX_TOKEN}
+      CODE_SERVER_IMAGE: registry.cn-hangzhou.aliyuncs.com/hbcit_linux/codify-code-server:${CODIFY_IMAGE_TAG:?请设置已构建的 CODIFY_IMAGE_TAG}
+      IDLE_MINUTES: ${CODIFY_IDE_IDLE_MINUTES:-20}
+      MAX_RUNNING: ${CODIFY_IDE_MAX_RUNNING:-110}
+      CPU_LIMIT: ${CODIFY_IDE_CPU:-0.5}
+      MEMORY_MB: ${CODIFY_IDE_MEMORY_MB:-1024}
     volumes:
-      # 只读挂载工作区卷：预览子域按命名空间映射到对应目录
-      - codify-workspaces:/srv/workspaces:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+      - codify-workspaces:/srv/workspaces-ref
+      - codify-ide-data:/srv/ide-data-ref
     networks: [codify-net]
-    restart: unless-stopped
+    <<: *service-security
 
-  # Gitea：默认随主栈启动；SQLite 与仓库数据保存在独立命名卷。
-  # 浏览器统一经 nginx /gitea 访问，Codify 仅通过 gitea:3000 调用内部 API。
   gitea:
     image: docker.gitea.com/gitea:28.4.0
     container_name: codify-gitea
@@ -113,13 +166,79 @@ services:
     volumes:
       - codify-gitea-data:/data
     networks: [codify-net]
-    restart: unless-stopped
+    <<: *service-security
+
+  nginx:
+    image: registry.cn-hangzhou.aliyuncs.com/hbcit_linux/codify-nginx:${CODIFY_IMAGE_TAG:?请设置已构建的 CODIFY_IMAGE_TAG}
+    container_name: codify-nginx
+    depends_on: [app, gitea]
+    ports:
+      - "8090:8080"
+    volumes:
+      - codify-workspaces:/srv/workspaces:ro
+      - codify-published:/var/www/html/pub:ro
+    read_only: true
+    cap_drop: [ALL]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+      - /var/cache/nginx:rw,noexec,nosuid,size=64m
+      - /var/run:rw,noexec,nosuid,size=16m
+    pids_limit: 256
+    networks: [codify-net]
+    <<: *service-security
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    profiles: ["monitoring"]
+    container_name: codify-prometheus
+    depends_on: [app]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --web.enable-lifecycle
+    volumes:
+      - ../observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ../observability/rules:/etc/prometheus/rules:ro
+      - codify-prometheus-data:/prometheus
+    read_only: true
+    cap_drop: [ALL]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    pids_limit: 256
+    networks: [codify-net]
+    <<: *service-security
+
+  alertmanager:
+    image: prom/alertmanager:v0.28.1
+    profiles: ["monitoring"]
+    container_name: codify-alertmanager
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+      - --cluster.listen-address=
+    volumes:
+      - ../observability/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - codify-alertmanager-data:/alertmanager
+    read_only: true
+    cap_drop: [ALL]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    pids_limit: 128
+    networks: [codify-net]
+    <<: *service-security
 
 volumes:
   codify-mysql-data:
   codify-app-upload:
   codify-workspaces:
+  codify-published:
+  codify-git:
   codify-gitea-data:
+  codify-archives:
+  codify-ide-data:
+  codify-minio-data:
+  codify-prometheus-data:
+  codify-alertmanager-data:
 
 networks:
   codify-net:

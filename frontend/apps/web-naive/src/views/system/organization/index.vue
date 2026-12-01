@@ -241,8 +241,8 @@ loadOrganizations();
       size="small"
       remote
       :pagination="pagination"
-      @update:page="(p) => handlePageChange(p, pageSize)"
-      @update:page-size="(s) => handlePageChange(1, s)"
+      @update:page="(p: number) => handlePageChange(p, pageSize)"
+      @update:page-size="(s: number) => handlePageChange(1, s)"
     />
 
     <!-- 新增组织 -->

@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 import cn.dev33.satoken.stp.StpUtil;
 import io.github.kevin.codify.common.ApiCode;
 import io.github.kevin.codify.common.BusinessException;
+import io.github.kevin.codify.entity.CodeSnapshot;
 import io.github.kevin.codify.entity.CodeSubmission;
 import io.github.kevin.codify.entity.EduAssignment;
 import io.github.kevin.codify.mapper.CodeSubmissionMapper;
@@ -28,6 +29,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.test.util.ReflectionTestUtils;
 
 @DisplayName("作业提交查询聚合")
 class SubmissionAggregationTest {
@@ -35,12 +37,19 @@ class SubmissionAggregationTest {
     private final EduAssignmentMapper assignmentMapper = mock(EduAssignmentMapper.class);
     private final CodeSubmissionMapper submissionMapper = mock(CodeSubmissionMapper.class);
     private final CourseService courseService = mock(CourseService.class);
+    private final WorkspaceService workspaceService = mock(WorkspaceService.class);
+    private final SnapshotService snapshotService = mock(SnapshotService.class);
     private final AssignmentService assignmentService = new AssignmentService(
             assignmentMapper, submissionMapper, courseService);
     private final SubmissionService submissionService = new SubmissionService(
-            assignmentService, mock(WorkspaceService.class), mock(SnapshotService.class),
+            assignmentService, workspaceService, snapshotService,
             mock(WorkspaceGitService.class), courseService, submissionMapper,
             mock(SysMessageMapper.class), mock(ApplicationEventPublisher.class));
+
+    @org.junit.jupiter.api.BeforeEach
+    void setUpGitBase() {
+        ReflectionTestUtils.setField(submissionService, "gitBaseDir", "git");
+    }
 
     @Test
     @DisplayName("提交列表通过一次 JOIN 投影查询完成用户与快照补充")
@@ -49,13 +58,15 @@ class SubmissionAggregationTest {
         when(assignmentMapper.selectById(4L)).thenReturn(assignment);
         LocalDateTime submittedAt = LocalDateTime.of(2026, 11, 29, 10, 0);
         when(submissionMapper.selectDetailsByAssignment(4L)).thenReturn(List.of(
-                new SubmissionDetailRow(7L, 4L, 8L, "student", "学生", 1, "abc123",
-                        "SUBMITTED", null, null, null, 2, 1024L, submittedAt, null)));
+                new SubmissionDetailRow(7L, 4L, 9L, 8L, "student", "学生", 1, "abc123",
+                        "SUBMITTED", null, null, null, 2, 1024L, submittedAt, null,
+                        "PENDING", null, null)));
 
         List<SubmissionService.SubmissionRow> rows = submissionService.listForAssignment(4L);
 
         assertThat(rows).singleElement().satisfies(row -> {
             assertThat(row.id()).isEqualTo(7L);
+            assertThat(row.snapshotId()).isEqualTo(9L);
             assertThat(row.username()).isEqualTo("student");
             assertThat(row.fileCount()).isEqualTo(2);
             assertThat(row.sizeBytes()).isEqualTo(1024L);
@@ -115,6 +126,21 @@ class SubmissionAggregationTest {
     }
 
     @Test
+    @DisplayName("作业列表在查询作业前校验当前用户课程数据范围")
+    void assignmentListFailsClosedBeforeCourseQuery() {
+        doThrow(new BusinessException(ApiCode.FORBIDDEN, "未加入该课程"))
+                .when(courseService).assertCourseAccess(99L);
+
+        assertThatThrownBy(() -> assignmentService.listByCourse(99L))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("未加入该课程");
+
+        verify(courseService).assertCourseAccess(99L);
+        verify(assignmentMapper, never()).selectList(any());
+        verify(submissionMapper, never()).countAttemptsByCourseAndUser(any(), any());
+    }
+
+    @Test
     @DisplayName("跨课程详情在读取 enriched 投影前拒绝")
     void authorizedDetailFailsClosedBeforeEnrichment() {
         CodeSubmission submission = new CodeSubmission();
@@ -134,6 +160,102 @@ class SubmissionAggregationTest {
                     .hasMessageContaining("无权管理课程");
         }
         verify(submissionMapper, never()).selectDetailById(any());
+    }
+
+    @Test
+    @DisplayName("我的提交列表在查询记录前校验课程数据范围")
+    void mySubmissionsFailClosedBeforeQuery() {
+        when(assignmentMapper.selectById(4L)).thenReturn(assignment(4L, 9L));
+        doThrow(new BusinessException(ApiCode.FORBIDDEN, "未加入该课程"))
+                .when(workspaceService).assertCourseAccess(9L, 8L);
+
+        try (MockedStatic<StpUtil> stp = mockStatic(StpUtil.class)) {
+            stp.when(StpUtil::getLoginIdAsLong).thenReturn(8L);
+            stp.when(() -> StpUtil.hasRole("super-admin")).thenReturn(false);
+
+            assertThatThrownBy(() -> submissionService.listMineForAssignment(4L))
+                    .isInstanceOf(BusinessException.class)
+                    .hasMessageContaining("未加入该课程");
+        }
+        verify(submissionMapper, never()).selectDetailsByAssignmentAndStudent(any(), any());
+    }
+
+    @Test
+    @DisplayName("同步重试固定原 commit 并校验课程、工作区与学生归属")
+    void retryTargetUsesFrozenSubmissionCommit() {
+        CodeSubmission submission = submission(7L);
+        when(submissionMapper.selectById(7L)).thenReturn(submission);
+        when(assignmentMapper.selectById(4L)).thenReturn(assignment(4L, 9L));
+        when(workspaceService.getWorkspaceRefById(3L))
+                .thenReturn(new WorkspaceService.WorkspaceRef(3L, 8L, 9L, "c9-u8"));
+        when(workspaceService.workspaceRoot()).thenReturn(java.nio.file.Path.of("worktrees"));
+        CodeSnapshot snapshot = new CodeSnapshot();
+        snapshot.setWorkspaceId(3L);
+        snapshot.setGitCommit("abc123");
+        when(snapshotService.get(5L)).thenReturn(snapshot);
+
+        try (MockedStatic<StpUtil> stp = mockStatic(StpUtil.class)) {
+            stp.when(() -> StpUtil.hasRole("super-admin")).thenReturn(false);
+            SubmissionService.SubmissionPushEvent event = submissionService.prepareSyncRetry(7L, 8L);
+
+            assertThat(event.submissionId()).isEqualTo(7L);
+            assertThat(event.courseId()).isEqualTo(9L);
+            assertThat(event.gitCommit()).isEqualTo("abc123");
+            assertThat(event.branch()).isEqualTo("a4-u8");
+            verify(workspaceService).assertCourseAccess(9L, 8L);
+        }
+    }
+
+    @Test
+    @DisplayName("课程或工作区归属不一致时拒绝同步重试")
+    void retryRejectsCrossCourseWorkspace() {
+        CodeSubmission submission = submission(7L);
+        when(submissionMapper.selectById(7L)).thenReturn(submission);
+        when(assignmentMapper.selectById(4L)).thenReturn(assignment(4L, 9L));
+        when(workspaceService.getWorkspaceRefById(3L))
+                .thenReturn(new WorkspaceService.WorkspaceRef(3L, 8L, 10L, "c10-u8"));
+        CodeSnapshot snapshot = new CodeSnapshot();
+        snapshot.setWorkspaceId(3L);
+        snapshot.setGitCommit("abc123");
+        when(snapshotService.get(5L)).thenReturn(snapshot);
+
+        try (MockedStatic<StpUtil> stp = mockStatic(StpUtil.class)) {
+            stp.when(() -> StpUtil.hasRole("super-admin")).thenReturn(false);
+
+            assertThatThrownBy(() -> submissionService.prepareSyncRetry(7L, 8L))
+                    .isInstanceOf(BusinessException.class).hasMessageContaining("归属或冻结版本校验失败");
+        }
+        verify(workspaceService, never()).workspaceRoot();
+    }
+
+    @Test
+    @DisplayName("非本人重试必须通过任课教师数据范围校验")
+    void retryRejectsUnauthorizedTeacherBeforeRemoteWork() {
+        CodeSubmission submission = submission(7L);
+        when(submissionMapper.selectById(7L)).thenReturn(submission);
+        when(assignmentMapper.selectById(4L)).thenReturn(assignment(4L, 9L));
+        doThrow(new BusinessException(ApiCode.FORBIDDEN, "无权管理课程"))
+                .when(courseService).assertCourseManageable(9L);
+
+        try (MockedStatic<StpUtil> stp = mockStatic(StpUtil.class)) {
+            stp.when(() -> StpUtil.hasRole("super-admin")).thenReturn(false);
+
+            assertThatThrownBy(() -> submissionService.prepareSyncRetry(7L, 99L))
+                    .isInstanceOf(BusinessException.class).hasMessageContaining("无权管理课程");
+        }
+        verify(workspaceService, never()).getWorkspaceRefById(any());
+    }
+
+    private CodeSubmission submission(Long id) {
+        CodeSubmission submission = new CodeSubmission();
+        submission.setId(id);
+        submission.setAssignmentId(4L);
+        submission.setWorkspaceId(3L);
+        submission.setStudentId(8L);
+        submission.setSnapshotId(5L);
+        submission.setGitCommit("abc123");
+        submission.setSyncStatus(CodeSubmission.SYNC_FAILED);
+        return submission;
     }
 
     private EduAssignment assignment(Long id, Long courseId) {

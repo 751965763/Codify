@@ -3,7 +3,7 @@ import type { RouteRecordRaw } from 'vue-router';
 /**
  * Codify 功能 / 详情页静态路由（仅保留后端菜单里没有的路由）。
  *
- * <p>业务菜单路由（主机管理、终端管理、上机练习、系统管理、排名、学习卡片、章节管理等）
+ * <p>业务菜单路由（主机管理、终端管理、课程活动、系统管理、排名、学习卡片、章节管理等）
  * 已由后端 sys_menu 种子经 src/router/access.ts 的 transformMenuNodes 动态生成，
  * 并通过 routes/index.ts 里的 import.meta.glob 把本目录路由模块一并注册进 accessRoutes。
  *
@@ -37,6 +37,13 @@ const routes: RouteRecordRaw[] = [
     name: 'ExamTakingPage',
     path: '/exam-taking/:examId',
     component: () => import('#/views/codify/exam-taking/index.vue'),
+  },
+
+  {
+    meta: { title: '消息中心', hideInMenu: true, keepAlive: true },
+    name: 'MessageCenter',
+    path: '/message-center',
+    component: () => import('#/views/codify/message-center/index.vue'),
   },
 
   // Sprint 2 Coding工作台：从「我的课程」点击「进入实验」进入（hideInMenu）

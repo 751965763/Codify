@@ -18,11 +18,17 @@ ARG JAVA_VERSION=26
 
 FROM eclipse-temurin:${JAVA_VERSION}-jre AS runtime
 WORKDIR /app
-COPY target/*.jar app.jar
+COPY --chown=10001:0 target/*.jar app.jar
+RUN mkdir -p /srv/workspaces /srv/git /srv/published /srv/archives /app/target/upload \
+    && chown -R 10001:0 /srv /app/target/upload \
+    && chmod -R g=u /srv /app/target/upload
+USER 10001:0
 # JVM 参数通过 JAVA_OPTS 注入，例如：-Xms512m -Xmx3g -XX:+UseG1GC
 # 时区钉死 Asia/Shanghai：基础镜像默认 UTC，会导致 LocalDateTime.now() 偏 8 小时
 # （考试 deadline 偏移 → 学生进入考试即被倒计时判超时自动交卷）
 ENV JAVA_OPTS="" \
     TZ=Asia/Shanghai
-EXPOSE 8080
+EXPOSE 8080 8081
+HEALTHCHECK --interval=15s --timeout=5s --start-period=60s --retries=5 \
+  CMD ["bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8081 && printf 'GET /actuator/health HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3 && IFS= read -r status <&3 && [[ $status == *' 200 '* ]]"]
 ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar app.jar"]

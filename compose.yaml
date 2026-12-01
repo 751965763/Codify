@@ -14,6 +14,16 @@
 
 name: codify
 
+x-service-security: &service-security
+  security_opt:
+    - no-new-privileges:true
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
 services:
   mysql:
     image: mysql:8
@@ -24,22 +34,29 @@ services:
       - --skip-name-resolve
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_unicode_ci
+      - --log-bin=mysql-bin
+      - --binlog-expire-logs-seconds=604800
     environment:
       MYSQL_DATABASE: codify
       MYSQL_ROOT_PASSWORD: ${CODIFY_DB_PASSWORD:?请设置 CODIFY_DB_PASSWORD}
+      MYSQL_APP_USER: ${CODIFY_DB_USER:-codify_app}
+      MYSQL_APP_PASSWORD: ${CODIFY_DB_APP_PASSWORD:?请设置 CODIFY_DB_APP_PASSWORD}
+      MYSQL_MIGRATION_USER: ${CODIFY_DB_MIGRATION_USER:-codify_migration}
+      MYSQL_MIGRATION_PASSWORD: ${CODIFY_DB_MIGRATION_PASSWORD:?请设置 CODIFY_DB_MIGRATION_PASSWORD}
       TZ: Asia/Shanghai
     ports:
       # 宿主机 3309（3306/3307 被原 ShellForge 与僵尸代理占用；显式绑定回环更稳）
       - "127.0.0.1:3309:3306"
     volumes:
       - codify-mysql-data:/var/lib/mysql
+      - ./deploy/mysql/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-p${CODIFY_DB_PASSWORD:?请设置 CODIFY_DB_PASSWORD}"]
       interval: 10s
       timeout: 5s
       retries: 10
     networks: [codify-net]
-    restart: unless-stopped
+    <<: *service-security
 
   # MinIO：快照归档对象存储（可选组件）。
   # 国内镜像源普遍对 minio 镜像限流/阻断，默认不启用 —— 应用自动回退本地文件目录；
@@ -63,7 +80,7 @@ services:
       timeout: 5s
       retries: 6
     networks: [codify-net]
-    restart: unless-stopped
+    <<: *service-security
 
   app:
     build:
@@ -82,8 +99,10 @@ services:
       CODIFY_DB_HOST: mysql
       CODIFY_DB_PORT: 3306
       CODIFY_DB_NAME: codify
-      CODIFY_DB_USER: root
-      CODIFY_DB_PASSWORD: ${CODIFY_DB_PASSWORD:?请设置 CODIFY_DB_PASSWORD}
+      CODIFY_DB_USER: ${CODIFY_DB_USER:-codify_app}
+      CODIFY_DB_APP_PASSWORD: ${CODIFY_DB_APP_PASSWORD:?请设置 CODIFY_DB_APP_PASSWORD}
+      CODIFY_DB_MIGRATION_USER: ${CODIFY_DB_MIGRATION_USER:-codify_migration}
+      CODIFY_DB_MIGRATION_PASSWORD: ${CODIFY_DB_MIGRATION_PASSWORD:?请设置 CODIFY_DB_MIGRATION_PASSWORD}
       CODIFY_SA_JWT_SECRET: ${CODIFY_SA_JWT_SECRET:?请设置 CODIFY_SA_JWT_SECRET}
       CODIFY_SECURITY_AES_KEY: ${CODIFY_SECURITY_AES_KEY:?请设置 CODIFY_SECURITY_AES_KEY}
       CODIFY_SECURITY_LEGACY_AES_KEY: ${CODIFY_SECURITY_LEGACY_AES_KEY:-}
@@ -101,27 +120,28 @@ services:
       # Gitea 由 Compose 默认托管；API 仅走容器网络，浏览器入口经 nginx /gitea
       CODIFY_GITEA_ENABLED: ${CODIFY_GITEA_ENABLED:-false}
       CODIFY_GITEA_API_URL: "http://gitea:3000/api/v1"
-      CODIFY_GITEA_WEB_URL: ${CODIFY_GITEA_WEB_URL:-http://${CODIFY_SITE_HOST:-192.168.1.234}:8090/gitea}
+      CODIFY_GITEA_WEB_URL: ${CODIFY_GITEA_WEB_URL:-http://${CODIFY_SITE_HOST:-192.168.189.131}:8090/gitea}
       CODIFY_GITEA_ADMIN_TOKEN: ${CODIFY_GITEA_ADMIN_TOKEN:-}
       CODIFY_GITEA_SYNC_ON_MANUAL: ${CODIFY_GITEA_SYNC_ON_MANUAL:-false}
-      # 预览地址模板：{namespace} 为工作区命名空间；compose 内 nginx 映射 8090 端口
-      # 临时方案：*.localhost 只在每台客户机上解析回本机，部署后学生无法访问，
-      # 因此改用 sslip.io 公网泛解析（{ip}.sslip.io 自动解析到该 IP，无需自建 DNS）。
+      # 预览地址模板：{namespace} 为工作区命名空间；compose 内 nginx 映射 8090 端口。
+      # 改为与主站同 IP、同端口的路径 /preview/{namespace}/，不再使用 *.sslip.io 子域：
+      # 部分客户端代理会劫持 sslip.io 公网域名并把 http 请求升级到 HTTPS，
+      # 导致 iframe 内出现 cloudflare 400（plain HTTP sent to HTTPS port）。
       # 换服务器时只改 CODIFY_SITE_HOST（服务器对外 IP）即可。
-      CODIFY_PREVIEW_URL_TEMPLATE: "http://{namespace}.preview.${CODIFY_SITE_HOST:-192.168.1.234}.sslip.io:8090"
+      CODIFY_PREVIEW_URL_TEMPLATE: "http://${CODIFY_SITE_HOST:-192.168.189.131}:8090/preview/{namespace}/"
       # 项目发布目录与访问地址（学生点击「发布」后复制到此，由 nginx 在主站 /publish/{userId}/ 路径同端口托管）
       CODIFY_PUBLISH_DIR: /srv/published
-      CODIFY_PUBLISH_URL_TEMPLATE: "http://${CODIFY_SITE_HOST:-192.168.1.234}:8090/publish/{userId}/"
-      # 提交版本冻结页面（AC-04）：s{snapshotId} 子域由 nginx 反代到后端
-      CODIFY_PREVIEW_SNAPSHOT_URL_TEMPLATE: "http://s{snapshotId}.preview.${CODIFY_SITE_HOST:-192.168.1.234}.sslip.io:8090/{token}/"
-      # 求助掩码归档复现页面（Sprint 5，FR-06-11）：h{helpId} 子域
-      CODIFY_PREVIEW_HELP_URL_TEMPLATE: "http://h{helpId}.preview.${CODIFY_SITE_HOST:-192.168.1.234}.sslip.io:8090/{token}/"
+      CODIFY_PUBLISH_URL_TEMPLATE: "http://${CODIFY_SITE_HOST:-192.168.189.131}:8090/publish/{userId}/"
+      # 提交版本冻结页面（AC-04）：同样走主站同端口路径，反代到后端 PreviewController
+      CODIFY_PREVIEW_SNAPSHOT_URL_TEMPLATE: "http://${CODIFY_SITE_HOST:-192.168.189.131}:8090/api/v1/preview/snapshot/{snapshotId}/{token}/"
+      # 求助掩码归档复现页面（Sprint 5，FR-06-11）：同样走主站同端口路径
+      CODIFY_PREVIEW_HELP_URL_TEMPLATE: "http://${CODIFY_SITE_HOST:-192.168.189.131}:8090/api/v1/preview/help/{helpId}/{token}/"
       # 分享短链地址模板（FR-06-07）
-      CODIFY_SHARE_URL_TEMPLATE: "http://${CODIFY_SITE_HOST:-192.168.1.234}:8090/#/s/{code}"
+      CODIFY_SHARE_URL_TEMPLATE: "http://${CODIFY_SITE_HOST:-192.168.189.131}:8090/#/s/{code}"
       # ===== 容器化 IDE（code-server 池化，课程级开关）=====
       # 课程 edu_course.ide_mode=CODE_SERVER 时，工作台加载 code-server 子域
       CODIFY_IDE_ENABLED: "true"
-      CODIFY_IDE_URL_TEMPLATE: "http://{namespace}.t{token}.code.${CODIFY_SITE_HOST:-192.168.1.234}.sslip.io:8090"
+      CODIFY_IDE_URL_TEMPLATE: "http://{namespace}.t{token}.code.${CODIFY_SITE_HOST:-192.168.189.131}.sslip.io:8090"
       CODIFY_IDE_MANAGER_URL: http://sandbox-manager:8091
       CODIFY_SANDBOX_TOKEN: ${CODIFY_SANDBOX_TOKEN:?请设置 CODIFY_SANDBOX_TOKEN}
       CODIFY_IDE_AUTH_SECRET: ${CODIFY_IDE_AUTH_SECRET:?请设置 CODIFY_IDE_AUTH_SECRET}
@@ -145,12 +165,17 @@ services:
       - codify-git:/srv/git
       # 归档回退目录（MinIO 未启用时快照包落盘）
       - codify-archives:/srv/archives
+    read_only: true
+    cap_drop: [ALL]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=256m
+    pids_limit: 512
     # 前后端分离部署：外部流量统一走 nginx:8090，app 不对宿主机暴露 8080。
     # 如需临时调试后端，可放开下面注释（仅本机访问，避开本地 dev 用的 8080）：
     # ports:
     #   - "127.0.0.1:8081:8080"
     networks: [codify-net]
-    restart: unless-stopped
+    <<: *service-security
 
   # 沙箱管理服务：code-server 容器池（池化 + 闲置回收 + 按实际并发扩容）
   # 只被 app 内网调用，不映射宿主端口；容器仅挂载自己命名空间的子目录。
@@ -179,7 +204,7 @@ services:
       # 容器闲置回收/重建后再次进入仍然保留（按命名空间子目录隔离）
       - codify-ide-data:/srv/ide-data-ref
     networks: [codify-net]
-    restart: unless-stopped
+    <<: *service-security
 
   # Gitea：默认随主栈启动，数据保存在命名卷；浏览器经 nginx /gitea 访问。
   gitea:
@@ -188,15 +213,15 @@ services:
     environment:
       GITEA__database__DB_TYPE: sqlite3
       GITEA__database__PATH: /data/gitea/gitea.db
-      GITEA__server__DOMAIN: ${CODIFY_SITE_HOST:-192.168.1.234}
-      GITEA__server__ROOT_URL: ${CODIFY_GITEA_ROOT_URL:-http://${CODIFY_SITE_HOST:-192.168.1.234}:8090/gitea/}
+      GITEA__server__DOMAIN: ${CODIFY_SITE_HOST:-192.168.189.131}
+      GITEA__server__ROOT_URL: ${CODIFY_GITEA_ROOT_URL:-http://${CODIFY_SITE_HOST:-192.168.189.131}:8090/gitea/}
       GITEA__server__DISABLE_SSH: "true"
       GITEA__service__DISABLE_REGISTRATION: "true"
       TZ: Asia/Shanghai
     volumes:
       - codify-gitea-data:/data
     networks: [codify-net]
-    restart: unless-stopped
+    <<: *service-security
 
   # 前端 nginx：主站 SPA 静态产物 + /api 反代 + 预览子域泛域名分流（*.preview.*）
   # + 主站同端口 /publish/{userId}/ 路径发布托管
@@ -208,14 +233,62 @@ services:
     container_name: codify-nginx
     depends_on: [app, gitea]
     ports:
-      - "8090:80"
+      - "8090:8080"
     volumes:
       # 只读挂载工作区卷：预览子域按命名空间映射到对应目录
       - codify-workspaces:/srv/workspaces:ro
       # 只读挂载发布卷：/publish/{userId}/ 对外托管
       - codify-published:/var/www/html/pub:ro
+    read_only: true
+    cap_drop: [ALL]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+      - /var/cache/nginx:rw,noexec,nosuid,size=64m
+      - /var/run:rw,noexec,nosuid,size=16m
+    pids_limit: 256
     networks: [codify-net]
-    restart: unless-stopped
+    <<: *service-security
+
+  # 可选的内部监控栈；不映射宿主端口，Alertmanager 默认不对外发送通知。
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    profiles: ["monitoring"]
+    container_name: codify-prometheus
+    depends_on: [app]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --web.enable-lifecycle
+    volumes:
+      - ./deploy/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/observability/rules:/etc/prometheus/rules:ro
+      - codify-prometheus-data:/prometheus
+    read_only: true
+    cap_drop: [ALL]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    pids_limit: 256
+    networks: [codify-net]
+    <<: *service-security
+
+  alertmanager:
+    image: prom/alertmanager:v0.28.1
+    profiles: ["monitoring"]
+    container_name: codify-alertmanager
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+      - --cluster.listen-address=
+    volumes:
+      - ./deploy/observability/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - codify-alertmanager-data:/alertmanager
+    read_only: true
+    cap_drop: [ALL]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    pids_limit: 128
+    networks: [codify-net]
+    <<: *service-security
 
 volumes:
   codify-mysql-data:
@@ -227,6 +300,8 @@ volumes:
   codify-archives:
   codify-ide-data:
   codify-minio-data:
+  codify-prometheus-data:
+  codify-alertmanager-data:
 
 networks:
   codify-net:

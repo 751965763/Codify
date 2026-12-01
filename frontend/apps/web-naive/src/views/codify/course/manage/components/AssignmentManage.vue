@@ -127,6 +127,7 @@ const submissionsDrawer = ref(false);
 const activeAssignment = ref<AssignmentApi.AssignmentDTO | null>(null);
 const submissions = ref<AssignmentApi.SubmissionRow[]>([]);
 const submissionsLoading = ref(false);
+const retryingSyncId = ref<number | null>(null);
 /** 行内编辑的成绩/评语草稿 */
 const gradeDraft = ref<Record<number, { comment: string; score: null | number }>>({});
 
@@ -197,6 +198,20 @@ async function saveGrade(row: AssignmentApi.SubmissionRow) {
   }
 }
 
+async function retrySync(row: AssignmentApi.SubmissionRow) {
+  retryingSyncId.value = row.id;
+  try {
+    const updated = await assignmentApi.retrySync(row.id);
+    if (updated.syncStatus === 'SYNCED') message.success('同步重试成功');
+    else message.error('同步重试失败，请查看原因');
+    await loadSubmissions(row.assignmentId);
+  } catch {
+    // 拦截器统一提示
+  } finally {
+    retryingSyncId.value = null;
+  }
+}
+
 function updateGradeScore(row: AssignmentApi.SubmissionRow, value: null | number) {
   const draft = gradeDraft.value[row.id];
   if (draft) draft.score = value;
@@ -239,7 +254,7 @@ function pickCompare(row: AssignmentApi.SubmissionRow) {
     createdAt: comparePick.value.submittedAt,
     fileCount: comparePick.value.fileCount,
     gitCommit: comparePick.value.gitCommit,
-    id: comparePick.value.id,
+    id: comparePick.value.snapshotId,
     label: `${comparePick.value.username} 第${comparePick.value.attemptNo}次`,
     sizeBytes: comparePick.value.sizeBytes,
     storageKey: null,
@@ -252,7 +267,7 @@ function pickCompare(row: AssignmentApi.SubmissionRow) {
     createdAt: row.submittedAt,
     fileCount: row.fileCount,
     gitCommit: row.gitCommit,
-    id: row.id,
+    id: row.snapshotId,
     label: `${row.username} 第${row.attemptNo}次`,
     sizeBytes: row.sizeBytes,
     storageKey: null,
@@ -310,7 +325,10 @@ onMounted(load);
           <NButton size="tiny" type="primary" ghost @click="openSubmissions(a)">
             提交列表与批改
           </NButton>
-          <NButton size="tiny" @click="openGitea(a)">Gitea 分支</NButton>
+          <NButton size="tiny" @click="openGitea(a)">Gitea 分支与历史</NButton>
+          <NButton size="tiny" tag="a" :href="assignmentApi.assignmentArchiveUrl(a.id)" target="_blank">
+            导出全部提交
+          </NButton>
           <NButton size="tiny" quaternary @click="openEdit(a)">编辑</NButton>
           <NPopconfirm @positive-click="confirmRemove(a)">
             <template #trigger>
@@ -387,6 +405,13 @@ onMounted(load);
               >
                 {{ row.status === 'LATE' ? '迟交' : '按时' }}
               </NTag>
+              <NTag
+                size="small"
+                :bordered="false"
+                :type="row.syncStatus === 'FAILED' ? 'error' : row.syncStatus === 'SYNCED' ? 'success' : 'warning'"
+              >
+                {{ row.syncStatus === 'FAILED' ? '同步失败' : row.syncStatus === 'SYNCED' ? '已同步' : '待同步' }}
+              </NTag>
               <span class="font-mono text-xs text-gray-400">{{ row.gitCommit?.slice(0, 8) }}</span>
               <span class="text-xs text-gray-400">
                 {{ dayjs(row.submittedAt).format('MM-DD HH:mm') }} · {{ row.fileCount }} 文件
@@ -395,7 +420,19 @@ onMounted(load);
             <div v-if="row.lateReason" class="mb-1 text-xs text-orange-500">
               迟交原因：{{ row.lateReason }}
             </div>
+            <div v-if="row.syncFailReason" class="mb-1 text-xs text-red-500">
+              同步失败原因：{{ row.syncFailReason }}
+            </div>
             <div class="flex flex-wrap items-center gap-2">
+              <NButton
+                v-if="row.syncStatus === 'FAILED'"
+                size="tiny"
+                type="warning"
+                :loading="retryingSyncId === row.id"
+                @click="retrySync(row)"
+              >
+                重试同步
+              </NButton>
               <NInputNumber
                 :value="gradeDraft[row.id]?.score ?? null"
                 size="small"

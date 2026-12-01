@@ -8,6 +8,8 @@ export namespace WorkspaceApi {
   export interface WorkspaceDTO {
     courseId: number;
     dirPath: string;
+    /** 案例模板入口文件（相对路径），默认打开优先使用 */
+    entryPath?: string | null;
     id: number;
     /** 课程级 IDE 模式：MONACO=内置编辑器 / CODE_SERVER=容器化 VS Code */
     ideMode: 'CODE_SERVER' | 'MONACO';
@@ -69,10 +71,17 @@ export namespace WorkspaceApi {
     dir: boolean;
     /** 是否允许覆盖已存在文件（编辑器自动保存传 true） */
     overwrite: boolean;
+    /** 打开或上次保存后的服务端版本；为空表示新建或不校验版本 */
+    expectedUpdatedAt?: string;
     /** 相对路径（服务端规范化 + 越界校验） */
     path: string;
     /** 文件内容（目录传空） */
     content?: string;
+  }
+
+  export interface WriteResult {
+    path: string;
+    updatedAt: string;
   }
 }
 
@@ -102,7 +111,10 @@ export const workspaceApi = {
   },
 
   writeFile(id: number, data: WorkspaceApi.WriteRequest) {
-    return requestClient.put<void>(`/v1/workspaces/${id}/files`, data);
+    return requestClient.put<WorkspaceApi.WriteResult>(
+      `/v1/workspaces/${id}/files`,
+      data,
+    );
   },
 
   deleteFile(id: number, path: string) {

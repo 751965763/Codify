@@ -27,7 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
  * <p>职责：
  * <ol>
  *   <li>把工作区目录作为静态站点发布：相对路径资源、SPA 回退 index.html、常见 MIME；</li>
- *   <li>注入严格 CSP 响应头（外部资源仅 CDN 白名单；connect-src 'self' 阻断跨源调用），
+ *   <li>注入严格 CSP 响应头（外部资源仅 CDN 白名单；sandbox 且禁止网络连接），
  *       与 deploy/nginx/nginx.conf 预览 server 块保持同一策略；</li>
  *   <li>对 text/html 响应注入错误采集脚本（先于业务脚本执行，FR-06-03 前置管道）。</li>
  * </ol>
@@ -49,18 +49,8 @@ public class PreviewController {
     /** HTML 内注入的采集脚本同源地址（dev 模式）。 */
     private static final String COLLECTOR_SRC = "/preview/__collector.js";
 
-    /** 与 nginx 预览域一致的严格 CSP（FR-02-07 / NFR-07）。 */
-    private static final String PREVIEW_CSP = """
-            default-src 'self'; \
-            script-src 'self' 'unsafe-eval' https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com; \
-            style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com; \
-            img-src 'self' data: blob: https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com; \
-            font-src 'self' data: https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com; \
-            connect-src 'self'; \
-            media-src 'self' blob:; \
-            object-src 'none'; \
-            base-uri 'self'; \
-            form-action 'self'""".stripIndent().replace("\n", " ");
+    /** 未关联工作区页面使用的默认预览策略。 */
+    private static final String PREVIEW_CSP = PreviewCspPolicy.contentSecurityPolicy(null);
 
     /**
      * 静态预览入口：/preview/{namespace}/{path...}。
@@ -80,13 +70,14 @@ public class PreviewController {
                 org.springframework.web.servlet.HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
         String remaining = extractRemaining(wildcard, best, ns);
 
-        Path root = workspaceService.workspaceRoot().resolve(ns);
+        Path base = workspaceService.workspaceRoot();
+        Path root = WorkspacePathUtils.ensureInside(base, base.resolve(ns));
         Path target = WorkspacePathUtils.ensureInside(root,
                 remaining.isEmpty() ? root : root.resolve(remaining));
 
         // SPA 回退：目录访问 或 未命中时回 index.html（FR-02-05）
         if (Files.isDirectory(target) || !Files.exists(target)) {
-            Path index = root.resolve("index.html");
+            Path index = WorkspacePathUtils.ensureInside(root, root.resolve("index.html"));
             if (Files.exists(index)) {
                 return serveFile(index, ns, true);
             }
@@ -406,6 +397,7 @@ public class PreviewController {
 
         // HTML：注入采集脚本（先于业务脚本：放 head 内最前）
         if (name.endsWith(".html") || name.endsWith(".htm")) {
+            headers.set("Content-Security-Policy", workspaceService.previewContentSecurityPolicy(ns));
             String html = new String(body, StandardCharsets.UTF_8);
             html = injectCollector(html);
             body = html.getBytes(StandardCharsets.UTF_8);

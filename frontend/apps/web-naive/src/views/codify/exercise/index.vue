@@ -6,6 +6,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { useMessage } from 'naive-ui';
 import type { Terminal } from '@xterm/xterm';
 import { requestClient } from '#/api/request';
+import { IMAGE_UPLOAD_TYPE_HINT, SUPPORTED_IMAGE_ACCEPT, isSupportedImageFile } from '#/utils/image-upload';
 import { examRecordApi } from '#/api/codify/exam-record';
 import {
   examQuestionApi,
@@ -208,8 +209,8 @@ async function onFileChange(e: Event) {
   try {
     for (const file of files) {
       if (remaining <= 0) break;
-      if (!file.type.startsWith('image/')) {
-        message.warning(`${file.name} 不是图片文件，已跳过`);
+      if (!isSupportedImageFile(file)) {
+        message.warning(`${file.name}：${IMAGE_UPLOAD_TYPE_HINT}`);
         continue;
       }
       if (file.size > 10 * 1024 * 1024) {
@@ -496,7 +497,7 @@ async function confirmDraft() {
           <input
             ref="fileInputRef"
             type="file"
-            accept="image/*"
+            :accept="SUPPORTED_IMAGE_ACCEPT"
             multiple
             class="hidden"
             style="display: none"

@@ -16,6 +16,7 @@ import java.util.Base64;
 import java.util.List;
 import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
+import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.transport.UsernamePasswordCredentialsProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -29,6 +30,9 @@ public class GiteaService {
     private static final Pattern BRANCH_NAME = Pattern.compile("[A-Za-z0-9._-]+");
 
     public record RepositoryInfo(String organization, String repository, String webUrl) {
+    }
+
+    public record CommitInfo(String commitId, String message, String committedAt) {
     }
 
     public record BranchInfo(String name, String commitId, String message, String committedAt) {
@@ -110,6 +114,26 @@ public class GiteaService {
         return branches;
     }
 
+    public List<CommitInfo> listCommits(Long courseId, String branch)
+            throws IOException, InterruptedException {
+        if (branch == null || !BRANCH_NAME.matcher(branch).matches()) {
+            throw new IllegalArgumentException("非法 Gitea 分支名称");
+        }
+        JsonNode response = getJson(repositoryPath(courseId) + "/commits?sha=" + branch + "&limit=100");
+        if (!response.isArray()) {
+            throw new IOException("Gitea 提交历史响应格式无效");
+        }
+        List<CommitInfo> commits = new ArrayList<>();
+        for (JsonNode entry : response) {
+            String commitId = entry.path("sha").asText();
+            requireObjectId(commitId);
+            JsonNode commit = entry.path("commit");
+            commits.add(new CommitInfo(commitId, commit.path("message").asText(),
+                    commit.path("committer").path("date").asText()));
+        }
+        return commits;
+    }
+
     public BranchInfo readBranch(Long courseId, String branch) throws IOException, InterruptedException {
         if (branch == null || !BRANCH_NAME.matcher(branch).matches()) {
             throw new IllegalArgumentException("非法 Gitea 分支名称");
@@ -163,7 +187,8 @@ public class GiteaService {
         }
     }
 
-    void pushManualSnapshot(Path workTree, Workspace workspace, String commitId) {
+    void pushManualSnapshot(Path workTree, Workspace workspace, String commitId)
+            throws IOException, InterruptedException {
         if (!isEnabled() || !properties.isSyncOnManual()) {
             return;
         }
@@ -171,20 +196,20 @@ public class GiteaService {
                 "workspace-u" + workspace.getUserId(), commitId);
     }
 
-    public void pushSubmission(Path workTree, Long courseId, String branch, String commitId) {
+    public void pushSubmission(Path workTree, Long courseId, String branch, String commitId)
+            throws IOException, InterruptedException {
         if (!isEnabled()) {
             return;
         }
+        RepositoryInfo repository = ensureRepository(courseId);
         try {
-            RepositoryInfo repository = ensureRepository(courseId);
             gitService.pushCommitToRemote(workTree, repository.webUrl() + ".git",
                     branch, commitId, new UsernamePasswordCredentialsProvider("oauth2",
                             properties.getAdminToken()));
-            log.info("Gitea 同步成功 course={} branch={} commit={}", courseId, branch, commitId);
-        } catch (Exception e) {
-            log.warn("Gitea 同步失败，提交记录已保留在本地课程仓库 course={} branch={}: {}",
-                    courseId, branch, e.getMessage());
+        } catch (GitAPIException e) {
+            throw new IOException("Git 推送 Gitea 失败", e);
         }
+        log.info("Gitea 同步成功 course={} branch={} commit={}", courseId, branch, commitId);
     }
 
     private URI endpoint(String path) {
@@ -210,7 +235,7 @@ public class GiteaService {
         HttpResponse<String> response = execute(request);
         if (response.statusCode() != 200 && response.statusCode() != 201
                 && response.statusCode() != 404 && response.statusCode() != 422) {
-            throw new IOException("Gitea API " + response.statusCode() + ": " + response.body());
+            throw new IOException("Gitea API " + response.statusCode());
         }
     }
 

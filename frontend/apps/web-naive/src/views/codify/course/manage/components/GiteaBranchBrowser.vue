@@ -33,6 +33,8 @@ const treeLoading = ref(false);
 const fileLoading = ref(false);
 const errorMessage = ref('');
 const repository = ref<AssignmentApi.GiteaBranches | null>(null);
+const commits = ref<AssignmentApi.GiteaCommit[]>([]);
+const activeCommit = ref('');
 const tree = ref<AssignmentApi.GiteaTree | null>(null);
 const file = ref<AssignmentApi.GiteaFile | null>(null);
 const activeBranch = ref('');
@@ -50,6 +52,8 @@ async function loadBranches() {
   loading.value = true;
   errorMessage.value = '';
   repository.value = null;
+  commits.value = [];
+  activeCommit.value = '';
   tree.value = null;
   file.value = null;
   activeBranch.value = '';
@@ -72,6 +76,8 @@ async function selectBranch(branch: string) {
   if (branch === activeBranch.value) return;
   activeBranch.value = branch;
   activePath.value = '';
+  activeCommit.value = '';
+  commits.value = [];
   tree.value = null;
   file.value = null;
   await loadTree();
@@ -79,11 +85,16 @@ async function selectBranch(branch: string) {
 
 async function loadTree() {
   if (!activeBranch.value) return;
+  const branch = activeBranch.value;
   treeLoading.value = true;
   errorMessage.value = '';
   clearModel();
   try {
-    tree.value = await assignmentApi.giteaTree(props.assignmentId, activeBranch.value);
+    const history = await assignmentApi.giteaCommits(props.assignmentId, branch);
+    commits.value = history.commits;
+    tree.value = await assignmentApi.giteaTree(
+      props.assignmentId, branch, activeCommit.value,
+    );
     const first = tree.value.files[0];
     if (first) await openFile(first.path);
   } catch (error) {
@@ -91,6 +102,13 @@ async function loadTree() {
   } finally {
     treeLoading.value = false;
   }
+}
+
+async function selectCommit(commitId: string) {
+  activeCommit.value = commitId;
+  activePath.value = '';
+  file.value = null;
+  await loadTree();
 }
 
 async function openFile(path: string) {
@@ -103,6 +121,7 @@ async function openFile(path: string) {
       props.assignmentId,
       activeBranch.value,
       path,
+      activeCommit.value,
     );
     if (!file.value.binary) {
       setupMonaco();
@@ -168,7 +187,7 @@ onBeforeUnmount(() => {
   >
     <NDrawerContent :title="`Gitea 分支 · ${title}`" closable>
       <div class="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-gray-500">
-        <span>学生 ID 即 Gitea 用户名；代码显示各学生分支的最新提交。</span>
+        <span>学生 ID 即 Gitea 用户名；选择历史提交可查看该版本的全部文件。</span>
         <NButton
           v-if="currentBranch"
           size="tiny"
@@ -218,7 +237,22 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="flex min-w-0 flex-1 gap-3">
-          <div class="w-56 shrink-0 overflow-auto rounded border border-gray-200 p-2 dark:border-gray-700">
+          <div class="w-48 shrink-0 overflow-auto rounded border border-gray-200 p-2 dark:border-gray-700">
+            <div class="mb-2 px-2 text-xs text-gray-400">提交历史</div>
+            <button
+              v-for="commit in commits"
+              :key="commit.commitId"
+              type="button"
+              class="mb-1 w-full rounded px-2 py-1 text-left hover:bg-gray-100 dark:hover:bg-gray-800"
+              :class="{ 'bg-primary-50 dark:bg-primary-900': activeCommit === commit.commitId }"
+              :title="commit.message"
+              @click="selectCommit(commit.commitId)"
+            >
+              <div class="font-mono text-xs">{{ commit.commitId.slice(0, 8) }}</div>
+              <div class="truncate text-xs text-gray-400">{{ commit.message }}</div>
+            </button>
+          </div>
+          <div class="w-48 shrink-0 overflow-auto rounded border border-gray-200 p-2 dark:border-gray-700">
             <div class="mb-2 truncate px-2 text-xs text-gray-400" :title="activeBranch">
               {{ activeBranch }}
             </div>

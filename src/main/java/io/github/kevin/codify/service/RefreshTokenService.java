@@ -31,4 +31,6 @@ public interface RefreshTokenService {
      * 撤销某用户全部刷新令牌（登出、改密场景）。
      */
     void revokeAll(Long userId);
+
+    int deleteExpired(int batchSize);
 }

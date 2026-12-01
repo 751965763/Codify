@@ -238,12 +238,6 @@ const parentModuleOptions = computed(() => {
   return modules;
 });
 
-// ---- 当前选中节点是否为模块节点 ----
-const isSelectedModule = computed(() => {
-  if (!selectedNode.value) return false;
-  return selectedNode.value.parentId === 0 || selectedNode.value.parentId === null;
-});
-
 // ---- 新增/编辑弹窗 ----
 const formVisible = ref(false);
 const editingId = ref<number | null>(null);

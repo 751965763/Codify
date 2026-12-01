@@ -72,4 +72,23 @@ class SnapshotControllerAuthorizationTest {
         }
         verify(snapshotService, never()).readFileAt(any(), any());
     }
+
+    @Test
+    @DisplayName("他人快照在读取历史文件列表前被拒绝")
+    void listFilesAt_rejectsAnotherOwnersSnapshot() throws IOException {
+        SnapshotDTO snapshot = new SnapshotDTO(42L, 7L, "MANUAL", null, null,
+                "DONE", null, "abc", 1, 10L, null);
+        WorkspaceService.WorkspaceRef workspace = new WorkspaceService.WorkspaceRef(
+                7L, 100L, 9L, "c9-u100");
+        when(snapshotService.getSnapshot(42L)).thenReturn(snapshot);
+        when(workspaceService.getWorkspaceRefById(7L)).thenReturn(workspace);
+
+        try (MockedStatic<StpUtil> stp = mockStatic(StpUtil.class)) {
+            stp.when(StpUtil::getLoginIdAsLong).thenReturn(200L);
+            assertThatThrownBy(() -> controller.listFilesAt(42L))
+                    .isInstanceOf(BusinessException.class)
+                    .hasMessageContaining("无权访问");
+        }
+        verify(snapshotService, never()).listFilesAt(any());
+    }
 }

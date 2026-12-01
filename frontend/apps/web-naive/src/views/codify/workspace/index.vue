@@ -14,8 +14,21 @@
  */
 defineOptions({ name: 'WorkspacePage' });
 
-import { computed, markRaw, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import {
+  computed,
+  defineComponent,
+  h,
+  markRaw,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  shallowRef,
+  watch,
+  type PropType,
+  type VNode,
+} from 'vue';
+import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
 
 import {
   NButton,
@@ -24,6 +37,7 @@ import {
   NEmpty,
   NInput,
   NModal,
+  NPopover,
   NSplit,
   NSpin,
   NTag,
@@ -101,20 +115,9 @@ async function submitPractice() {
       if (practiceSubmitting.value) return;
       practiceSubmitting.value = true;
       try {
-        for (const tab of tabs.value) {
-          if (!tab.dirty) continue;
-          const timer = saveTimers.get(tab.path);
-          if (timer) {
-            clearTimeout(timer);
-            saveTimers.delete(tab.path);
-          }
-          while (tab.saving) {
-            await new Promise((resolve) => setTimeout(resolve, 50));
-          }
-          if (tab.dirty && !(await saveTab(tab.path, true))) {
-            message.error(`文件保存失败：${tab.path}`);
-            return;
-          }
+        if (!(await flushAllTabs())) {
+          message.error('仍有文件未保存，请检查版本冲突或网络连接');
+          return;
         }
         await examRecordApi.submitCodePractice(practiceRecordId.value);
         message.success('练习已提交');
@@ -158,6 +161,11 @@ const publishResult = ref<null | WorkspaceApi.PublishResult>(null);
 
 interface Tab {
   dirty: boolean;
+  applyingServer: boolean;
+  conflict: boolean;
+  offline: boolean;
+  revision: number;
+  savedRevision: number;
   /** 服务端内容版本（冲突检测） */
   serverUpdatedAt: string;
   /** ⚠️ Monaco model 必须 markRaw：进入 Vue 深度响应式会触发 Proxy 死循环 */
@@ -171,9 +179,16 @@ const activeTab = ref<string>('');
 const editorHost = ref<HTMLDivElement | null>(null);
 let editor: Monaco.editor.IStandaloneCodeEditor | null = null;
 
-/** 断网暂存队列：path -> content（FR-02-09） */
+interface OfflineEntry {
+  content: string;
+  expectedUpdatedAt: string;
+}
+
+/** 断网暂存队列：path -> 内容与服务端版本（FR-02-09） */
 const OFFLINE_KEY = computed(() => `codify-ws-offline-${workspaceId.value}`);
-let offlineQueue: Record<string, string> = {};
+let offlineQueue: Record<string, OfflineEntry> = {};
+const saveChains = new Map<string, Promise<boolean>>();
+let offlineFlush: Promise<void> | null = null;
 
 // ===================== Monaco =====================
 async function initEditor() {
@@ -196,8 +211,9 @@ async function initEditor() {
   });
   editor.onDidChangeModelContent(() => {
     const tab = findTab(activeTab.value);
-    if (tab) {
+    if (tab && !tab.applyingServer) {
       tab.dirty = true;
+      tab.revision += 1;
       scheduleSave(activeTab.value);
     }
   });
@@ -226,6 +242,147 @@ const flatTree = computed<FlatNode | null>(() =>
   tree.value ? flatten(tree.value) : null,
 );
 
+/**
+ * 文件树节点：递归渲染任意深度的目录与文件。
+ * 通过闭包复用本页的 openFile / onNodeAction / 右键菜单状态，保持既有交互。
+ */
+const TreeNodeItem = defineComponent({
+  name: 'TreeNodeItem',
+  props: {
+    depth: { default: 0, type: Number },
+    node: { required: true, type: Object as PropType<FlatNode> },
+  },
+  setup(props) {
+    const indent = (depth: number) => ({ paddingLeft: `${8 + depth * 16}px` });
+
+    const renderNode = (node: FlatNode, depth: number): VNode => {
+      if (node.dir) {
+        return h(
+          NPopover,
+          {
+            key: node.path,
+            onClickoutside: closeContextMenu,
+            placement: 'bottom-start',
+            show: contextMenuPath.value === node.path,
+            trigger: 'manual',
+          },
+          {
+            default: () =>
+              isPracticeReview.value
+                ? null
+                : h(
+                    NButton,
+                    {
+                      onClick: () => {
+                        onNodeAction(node, 'delete');
+                        closeContextMenu();
+                      },
+                      size: 'small',
+                      type: 'error',
+                    },
+                    () => '删除目录',
+                  ),
+            trigger: () =>
+              h('details', { class: 'px-1' }, [
+                h(
+                  'summary',
+                  {
+                    class:
+                      'cursor-pointer rounded px-2 py-1 text-sm font-medium hover:bg-gray-100 dark:hover:bg-gray-700',
+                    onContextmenu: (event: MouseEvent) => {
+                      event.preventDefault();
+                      contextMenuPath.value = node.path;
+                    },
+                    style: indent(depth),
+                  },
+                  `${node.path.split('/').pop()}/`,
+                ),
+                ...node.children.map((child) => renderNode(child, depth + 1)),
+              ]),
+          },
+        );
+      }
+
+      return h(
+        NPopover,
+        {
+          key: node.path,
+          onClickoutside: closeContextMenu,
+          placement: 'bottom-start',
+          show: contextMenuPath.value === node.path,
+          trigger: 'manual',
+        },
+        {
+          default: () =>
+            isPracticeReview.value
+              ? null
+              : h(
+                  NButton,
+                  {
+                    onClick: () => {
+                      onNodeAction(node, 'delete');
+                      closeContextMenu();
+                    },
+                    size: 'small',
+                    type: 'error',
+                  },
+                  () => (depth === 0 ? '删除' : '删除文件'),
+                ),
+          trigger: () =>
+            h(
+              'div',
+              {
+                class: [
+                  'cursor-pointer truncate rounded px-2 py-1 text-sm hover:bg-gray-100 dark:hover:bg-gray-700',
+                  { 'bg-primary-50': activeTab.value === node.path },
+                ],
+                onClick: () => {
+                  void openFile(node.path);
+                  closeContextMenu();
+                },
+                onContextmenu: (event: MouseEvent) => {
+                  event.preventDefault();
+                  contextMenuPath.value = node.path;
+                },
+                style: indent(depth),
+              },
+              node.path.split('/').pop(),
+            ),
+        },
+      );
+    };
+
+    return () => renderNode(props.node, props.depth);
+  },
+});
+
+/** 收集文件树中所有文件路径（跳过目录），用于校验默认打开文件是否真实存在 */
+function collectFilePaths(node: WorkspaceApi.TreeNode | null): string[] {
+  const paths: string[] = [];
+  const walk = (current: WorkspaceApi.TreeNode) => {
+    if (!current.dir && current.path) paths.push(current.path);
+    (current.children ?? []).forEach(walk);
+  };
+  if (node) walk(node);
+  return paths;
+}
+
+/**
+ * 默认打开文件优先级：route.query.file > 工作区 entryPath > index.html。
+ * 候选必须真实存在于当前文件树中，否则依次回退；都不存在时取第一个文件。
+ */
+function resolveInitialFilePath(
+  filePaths: string[],
+  entryPath?: string | null,
+): string | null {
+  const queryFile = typeof route.query.file === 'string' ? route.query.file : '';
+  const candidates = [queryFile, entryPath ?? '', 'index.html'];
+  for (const candidate of candidates) {
+    if (candidate && filePaths.includes(candidate)) return candidate;
+  }
+  return filePaths[0] ?? null;
+}
+
 async function loadWorkspaceData() {
   loading.value = true;
   try {
@@ -242,8 +399,11 @@ async function loadWorkspaceData() {
         path: '',
         size: 0,
       };
-      const firstFile = files.find((file) => file.path === 'index.html') ?? files[0];
-      if (firstFile) await openFile(firstFile.path);
+      // 练习回看无工作区详情（拿不到 entryPath）：?file > index.html > files[0]
+      const initialFile = resolveInitialFilePath(
+        files.map((file) => file.path),
+      );
+      if (initialFile) await openFile(initialFile);
       return;
     }
     const ws = await workspaceApi.getWorkspace(workspaceId.value);
@@ -267,9 +427,14 @@ async function loadWorkspaceData() {
     tree.value = treeData;
     previewInfo.value = preview;
     previewKey.value += 1;
-    // 默认打开 index.html（code-server 模式下文件浏览与编辑在 iframe 内完成）
+    // 默认打开文件：?file > 案例模板 entryPath > index.html（code-server 模式下在 iframe 内完成）。
+    // tree 已加载完成后再判断，避免打开不存在的文件。
     if (!useCodeServer.value && !activeTab.value) {
-      await openFile('index.html');
+      const initialFile = resolveInitialFilePath(
+        collectFilePaths(treeData),
+        ws.entryPath,
+      );
+      if (initialFile) await openFile(initialFile);
     }
     startIdeHeartbeat();
   } finally {
@@ -305,9 +470,14 @@ async function openFile(path: string) {
   tabs.value = [
     ...tabs.value,
     {
+      applyingServer: false,
+      conflict: false,
       dirty: false,
       model,
+      offline: false,
       path,
+      revision: 0,
+      savedRevision: 0,
       saving: false,
       serverUpdatedAt: updatedAt,
     },
@@ -335,8 +505,9 @@ async function closeTab(path: string, force = false) {
       positiveText: '保存并关闭',
       negativeText: '直接关闭',
       onPositiveClick: async () => {
-        await saveTab(path, true);
-        await closeTab(path, true);
+        if (await saveTab(path, true)) {
+          await closeTab(path, true);
+        }
       },
       onNegativeClick: () => {
         void closeTab(path, true);
@@ -368,31 +539,62 @@ function scheduleSave(path: string) {
   );
 }
 
-async function saveTab(path: string, explicit: boolean): Promise<boolean> {
+function saveTab(path: string, explicit: boolean): Promise<boolean> {
+  const previous = saveChains.get(path) ?? Promise.resolve(true);
+  const task = previous
+    .catch(() => false)
+    .then(() => performSave(path, explicit));
+  saveChains.set(path, task);
+  void task.then(() => {
+    if (saveChains.get(path) === task) saveChains.delete(path);
+  });
+  return task;
+}
+
+async function performSave(path: string, explicit: boolean): Promise<boolean> {
   if (isPracticeReview.value) return false;
   const tab = findTab(path);
-  if (!tab?.model || tab.saving) return false;
+  if (!tab?.model || (!tab.dirty && !explicit)) return !tab?.dirty;
   const content = tab.model.getValue();
+  const revision = tab.revision;
+  const expectedUpdatedAt = tab.serverUpdatedAt;
   tab.saving = true;
   try {
-    await workspaceApi.writeFile(workspaceId.value, {
+    const result = await workspaceApi.writeFile(workspaceId.value, {
       content,
       dir: false,
+      expectedUpdatedAt: expectedUpdatedAt || undefined,
       overwrite: true,
       path,
     });
-    tab.dirty = false;
+    tab.serverUpdatedAt = result.updatedAt;
+    tab.savedRevision = revision;
+    tab.dirty = tab.revision !== revision;
+    tab.conflict = false;
+    tab.offline = false;
     offlineQueue = loadOffline();
     delete offlineQueue[path];
     saveOffline(offlineQueue);
     if (explicit) message.success(`已保存 ${path}`);
-    // 保存成功后延迟刷新预览（用户正在编码时避免频繁重载）
     schedulePreviewReload();
-    return true;
-  } catch {
-    // 断网暂存：恢复后重放（FR-02-09）
+    if (tab.dirty) scheduleSave(path);
+    return !tab.dirty;
+  } catch (error: any) {
+    tab.dirty = true;
+    if (error?.code === 40900) {
+      tab.conflict = true;
+      tab.offline = false;
+      message.warning(`${path} 已在其他页面更新，本地修改已保留，请重新加载文件后再保存`);
+      return false;
+    }
+    if (error?.code && error.code < 50000) {
+      tab.offline = false;
+      if (explicit) message.error(`保存失败：${error.message ?? '请求被拒绝'}`);
+      return false;
+    }
+    tab.offline = true;
     offlineQueue = loadOffline();
-    offlineQueue[path] = content;
+    offlineQueue[path] = { content, expectedUpdatedAt };
     saveOffline(offlineQueue);
     if (explicit) {
       message.warning('保存失败，已暂存本地；网络恢复后将自动重试');
@@ -403,48 +605,97 @@ async function saveTab(path: string, explicit: boolean): Promise<boolean> {
   }
 }
 
-function loadOffline(): Record<string, string> {
+function loadOffline(): Record<string, OfflineEntry> {
   try {
-    return JSON.parse(localStorage.getItem(OFFLINE_KEY.value) ?? '{}');
+    const parsed = JSON.parse(localStorage.getItem(OFFLINE_KEY.value) ?? '{}');
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    return Object.fromEntries(Object.entries(parsed).flatMap(([path, value]) => {
+      if (typeof value === 'string') {
+        return [[path, { content: value, expectedUpdatedAt: '' }]];
+      }
+      if (value && typeof value === 'object'
+        && typeof (value as OfflineEntry).content === 'string'
+        && typeof (value as OfflineEntry).expectedUpdatedAt === 'string') {
+        return [[path, value as OfflineEntry]];
+      }
+      return [];
+    }));
   } catch {
     return {};
   }
 }
 
-function saveOffline(queue: Record<string, string>) {
+function saveOffline(queue: Record<string, OfflineEntry>) {
   try {
     localStorage.setItem(OFFLINE_KEY.value, JSON.stringify(queue));
   } catch {
-    // 存储满时静默失败（编辑器内容仍保留在内存模型中）
+    message.warning('本地离线暂存空间不足，请保持页面开启并尽快恢复网络');
   }
 }
 
-/** 网络恢复：重放暂存队列 */
-async function flushOfflineQueue() {
+/** 网络恢复：按路径串行重放，绝不用旧暂存内容覆盖更新的编辑模型。 */
+function flushOfflineQueue(): Promise<void> {
+  if (offlineFlush) return offlineFlush;
+  offlineFlush = replayOfflineQueue().finally(() => {
+    offlineFlush = null;
+  });
+  return offlineFlush;
+}
+
+async function replayOfflineQueue() {
   if (isPracticeReview.value) return;
   offlineQueue = loadOffline();
-  const paths = Object.keys(offlineQueue);
-  if (paths.length === 0) return;
-  for (const path of paths) {
-    const content = offlineQueue[path];
+  let saved = 0;
+  for (const [path, entry] of Object.entries(offlineQueue)) {
+    const tab = findTab(path);
+    if (tab?.model && tab.model.getValue() !== entry.content) {
+      delete offlineQueue[path];
+      scheduleSave(path);
+      continue;
+    }
     try {
-      await workspaceApi.writeFile(workspaceId.value, {
-        content,
+      const result = await workspaceApi.writeFile(workspaceId.value, {
+        content: entry.content,
         dir: false,
+        expectedUpdatedAt: entry.expectedUpdatedAt || undefined,
         overwrite: true,
         path,
       });
       delete offlineQueue[path];
-    } catch {
-      break; // 仍然断网，保留队列
+      saved += 1;
+      if (tab?.model && tab.model.getValue() === entry.content) {
+        tab.serverUpdatedAt = result.updatedAt;
+        tab.savedRevision = tab.revision;
+        tab.dirty = false;
+        tab.conflict = false;
+        tab.offline = false;
+      }
+    } catch (error: any) {
+      if (error?.code === 40900 && tab) {
+        tab.conflict = true;
+        tab.offline = false;
+      }
+      break;
     }
   }
   saveOffline(offlineQueue);
-  if (activeTab.value) {
-    const tab = findTab(activeTab.value);
-    if (tab) tab.dirty = false;
+  if (saved > 0) message.success(`网络已恢复，已保存 ${saved} 个文件`);
+}
+
+async function flushAllTabs(): Promise<boolean> {
+  for (const timer of saveTimers.values()) clearTimeout(timer);
+  saveTimers.clear();
+  for (const tab of tabs.value) {
+    if (tab.dirty && !(await saveTab(tab.path, true))) return false;
   }
-  message.success('网络已恢复，暂存修改已合并保存');
+  return true;
+}
+
+function onBeforeUnload(event: BeforeUnloadEvent) {
+  if (tabs.value.some((tab) => tab.dirty)) {
+    event.preventDefault();
+    event.returnValue = '';
+  }
 }
 
 // ===================== 预览 =====================
@@ -682,6 +933,12 @@ async function createNewFile() {
   }
 }
 
+const contextMenuPath = ref<string | null>(null);
+
+function closeContextMenu() {
+  contextMenuPath.value = null;
+}
+
 function onNodeAction(node: FlatNode, key: string) {
   if (isPracticeReview.value) return;
   if (key === 'delete') {
@@ -714,8 +971,17 @@ async function onRolledBack() {
     if (!tab) continue;
     try {
       const file = await workspaceApi.readFile(workspaceId.value, path);
-      tab.model?.setValue(file.content);
+      tab.applyingServer = true;
+      try {
+        tab.model?.setValue(file.content);
+      } finally {
+        tab.applyingServer = false;
+      }
       tab.dirty = false;
+      tab.revision += 1;
+      tab.savedRevision = tab.revision;
+      tab.conflict = false;
+      tab.offline = false;
       tab.serverUpdatedAt = file.updatedAt;
     } catch {
       // 文件可能已被回滚删除 → 关闭该标签
@@ -807,6 +1073,7 @@ async function resetAndLoad() {
   // 清理旧工作区的自动保存与预览刷新计时器
   for (const timer of saveTimers.values()) clearTimeout(timer);
   saveTimers.clear();
+  saveChains.clear();
   if (previewTimer.value) clearTimeout(previewTimer.value);
   // 销毁旧 Monaco 模型与标签页（URI 按 workspaceId 区分，销毁后可安全重建）
   for (const tab of tabs.value) {
@@ -834,7 +1101,8 @@ async function resetAndLoad() {
 
 onMounted(async () => {
   window.addEventListener('keydown', onKeydown);
-  window.addEventListener('online', () => void flushOfflineQueue());
+  window.addEventListener('online', flushOfflineQueue);
+  window.addEventListener('beforeunload', onBeforeUnload);
   // 从「我的课程 → 进入实验」新标签页打开时只带 courseId：先创建/定位工作区，
   // 再静默同步地址栏（replaceState 不触发路由 watch，避免重复加载）。
   if (!workspaceId.value) {
@@ -865,6 +1133,11 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown);
+  window.removeEventListener('online', flushOfflineQueue);
+  window.removeEventListener('beforeunload', onBeforeUnload);
+  for (const timer of saveTimers.values()) clearTimeout(timer);
+  saveTimers.clear();
+  void flushAllTabs();
   void releaseIde();
   if (previewTimer.value) clearTimeout(previewTimer.value);
   for (const tab of tabs.value) {
@@ -874,6 +1147,8 @@ onBeforeUnmount(() => {
   editor = null;
 });
 
+onBeforeRouteLeave(async () => flushAllTabs());
+
 watch(activeTab, (val) => showTab(val));
 
 // 不同课程的工作台标签间切换：路由参数变化（同组件实例复用）→ 整体换装，
@@ -882,6 +1157,10 @@ watch(
   () => route.params.workspaceId,
   async (newId, oldId) => {
     if (route.name !== 'WorkspacePage' || !newId || newId === oldId) {
+      return;
+    }
+    if (!(await flushAllTabs())) {
+      message.error('当前工作区仍有未保存文件，已取消切换');
       return;
     }
     workspaceId.value = Number(newId);
@@ -979,51 +1258,12 @@ watch(
             </div>
           </div>
           <template v-if="flatTree">
-            <template v-for="child in flatTree.children" :key="child.path">
-              <!-- 根目录文件（右键：删除） -->
-              <NDropdown
-                v-if="!child.dir"
-                trigger="contextmenu"
-                :options="isPracticeReview ? [] : [{ key: 'delete', label: '删除' }]"
-                @select="(key: string) => onNodeAction(child, key)"
-              >
-                <div
-                  class="cursor-pointer truncate rounded px-2 py-1 text-sm hover:bg-gray-100 dark:hover:bg-gray-700"
-                  :class="{ 'bg-primary-50': activeTab === child.path }"
-                  @click="openFile(child.path)"
-                >
-                  {{ child.path }}
-                </div>
-              </NDropdown>
-              <!-- 一级目录 -->
-              <details v-else class="px-1">
-                <summary
-                  class="cursor-pointer rounded px-2 py-1 text-sm font-medium hover:bg-gray-100 dark:hover:bg-gray-700"
-                  @contextmenu.prevent="() => {}"
-                >
-                  {{ child.path }}/
-                </summary>
-                <NDropdown
-                  v-for="leaf in child.children"
-                  :key="leaf.path"
-                  trigger="contextmenu"
-                  :options="isPracticeReview
-                    ? []
-                    : leaf.dir
-                      ? [{ key: 'delete', label: '删除目录' }]
-                      : [{ key: 'delete', label: '删除文件' }]"
-                  @select="(key: string) => onNodeAction(leaf, key)"
-                >
-                  <div
-                    class="cursor-pointer truncate rounded px-2 py-1 pl-6 text-sm hover:bg-gray-100 dark:hover:bg-gray-700"
-                    :class="{ 'bg-primary-50': activeTab === leaf.path }"
-                    @click="!leaf.dir && openFile(leaf.path)"
-                  >
-                    {{ leaf.path.split('/').pop() }}
-                  </div>
-                </NDropdown>
-              </details>
-            </template>
+            <TreeNodeItem
+              v-for="child in flatTree.children"
+              :key="child.path"
+              :depth="0"
+              :node="child"
+            />
             <NEmpty
               v-if="flatTree.children.length === 0"
               size="small"
@@ -1058,6 +1298,24 @@ watch(
                     class="ml-1"
                   >
                     保存中
+                  </NTag>
+                  <NTag
+                    v-if="tab.conflict"
+                    type="warning"
+                    size="tiny"
+                    :bordered="false"
+                    class="ml-1"
+                  >
+                    版本冲突
+                  </NTag>
+                  <NTag
+                    v-else-if="tab.offline"
+                    type="info"
+                    size="tiny"
+                    :bordered="false"
+                    class="ml-1"
+                  >
+                    已离线暂存
                   </NTag>
                   <span
                     class="ml-1 text-gray-400 hover:text-red-500"

@@ -25,6 +25,11 @@ export namespace SnapshotApi {
     workspaceId: number;
   }
 
+  export interface SnapshotFile {
+    path: string;
+    size: number;
+  }
+
   export interface DiffEntry {
     /** ADD / DELETE / MODIFY */
     changeType: 'ADD' | 'DELETE' | 'MODIFY';
@@ -72,6 +77,10 @@ export const snapshotApi = {
   },
 
   /** 一键回滚（FR-04-05，回滚前自动 GUARD 快照） */
+  listFiles(id: number) {
+    return requestClient.get<SnapshotApi.SnapshotFile[]>(`/v1/snapshots/${id}/file-list`);
+  },
+
   rollback(id: number) {
     return requestClient.post<{
       guardCommit: string;

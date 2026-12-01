@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.github.kevin.codify.mapper.CourseOrgMapper">
+
+    <select id="selectOrgIdsByCourse" resultType="long">
+        SELECT org_id FROM course_org WHERE course_id = #{courseId} ORDER BY org_id
+    </select>
+
+    <select id="selectOrgsByCourse"
+            resultType="io.github.kevin.codify.mapper.projection.CourseProjection$OrgRow">
+        SELECT o.id AS orgId, o.name AS orgName, o.code AS orgCode,
+               (SELECT COUNT(*) FROM `user` u WHERE u.org_id = o.id AND u.status = 1) AS memberCount
+        FROM course_org co
+        JOIN organization o ON o.id = co.org_id
+        WHERE co.course_id = #{courseId}
+        ORDER BY o.id
+    </select>
+</mapper>

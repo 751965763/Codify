@@ -25,6 +25,9 @@ export interface TerminalTab {
   title: string;
   /** host 模式下的主机 ID */
   hostId?: number;
+  /** 考试终端绑定的答卷与题目 */
+  examSessionId?: number;
+  examAnswerId?: number;
   /** adhoc 模式下的连接参数 */
   adhocParams?: ConnectionRequest;
   /** 连接模式 */
@@ -84,12 +87,14 @@ export const useTerminalManagerStore = defineStore(
     }
 
     /** 新增一个基于已有主机的终端标签并激活 */
-    function addHostTab(hostId: number): TerminalTab {
+    function addHostTab(hostId: number, examSessionId?: number, examAnswerId?: number): TerminalTab {
       const key = nextKey();
       const tab: TerminalTab = {
         key,
         title: `主机 #${hostId}`,
         hostId,
+        examSessionId,
+        examAnswerId,
         mode: 'host',
         status: 'connecting',
       };

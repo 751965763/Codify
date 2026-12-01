@@ -25,8 +25,8 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * 教师班级视图统计实现。
  *
- * <p>口径：班级取 {@code edu_class}；成绩取 {@code COALESCE(manual_score, score)}；
- * 正式考试取 {@code exam_record.exam_answer_id IS NOT NULL}，与上机练习分开统计。
+ * <p>口径：班级取 {@code edu_class}；正式考试按学生 × 考试会话聚合，
+ * 总分取 {@code exam_session.total_score}，与上机练习记录分开统计。
  * 教师只能查看 {@code edu_teacher_course} 中任课的课程，越权直接抛业务异常（fail-close）。
  */
 @Slf4j

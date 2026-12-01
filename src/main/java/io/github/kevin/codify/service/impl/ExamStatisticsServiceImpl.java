@@ -213,11 +213,11 @@ public class ExamStatisticsServiceImpl implements ExamStatisticsService {
                 return DataScope.none();
             }
             long loginId = StpUtil.getLoginIdAsLong();
-            if (StpUtil.hasRole("student")) {
-                return DataScope.user(loginId);
-            }
             if (StpUtil.hasRole("super-admin")) {
                 return DataScope.all();
+            }
+            if (StpUtil.hasRole("student")) {
+                return DataScope.user(loginId);
             }
             UserDTO operator = userService.getUserDTOById(loginId);
             Long orgId = operator == null ? null : operator.getOrgId();

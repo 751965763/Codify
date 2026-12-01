@@ -42,6 +42,10 @@ class ControllerPermissionContractTest {
                 Arguments.of(DashboardController.class, "stats", selfDashboard),
                 Arguments.of(DashboardController.class, "dashboard", selfDashboard),
                 Arguments.of(ProgressController.class, "progress", new String[]{"self:progress:view"}),
+                Arguments.of(MessageController.class, "list", new String[]{"self:message:view"}),
+                Arguments.of(MessageController.class, "unreadCount", new String[]{"self:message:view"}),
+                Arguments.of(MessageController.class, "markRead", new String[]{"self:message:update"}),
+                Arguments.of(MessageController.class, "markAllRead", new String[]{"self:message:update"}),
                 Arguments.of(BrowserErrorController.class, "report", new String[]{"self:browser-error:report"}),
                 Arguments.of(WatermarkConfigController.class, "get", new String[]{"self:watermark:view"}),
                 Arguments.of(UploadController.class, "upload", new String[]{"self:image:upload"}),
@@ -54,8 +58,12 @@ class ControllerPermissionContractTest {
                 Arguments.of(CourseController.class, "listClasses", new String[]{"edu:course:list"}),
                 Arguments.of(CourseController.class, "listEnrollments", new String[]{"edu:course:list"}),
                 Arguments.of(SubmissionController.class, "detail", submissionRead),
+                Arguments.of(SubmissionController.class, "mySubmissions", new String[]{"edu:submission:create"}),
+                Arguments.of(SubmissionController.class, "retrySync", submissionRead),
                 Arguments.of(SubmissionController.class, "giteaBranches", new String[]{"edu:submission:list"}),
                 Arguments.of(SubmissionController.class, "giteaTree", new String[]{"edu:submission:list"}),
+                Arguments.of(SubmissionController.class, "giteaCommits", new String[]{"edu:submission:list"}),
+                Arguments.of(SubmissionController.class, "exportAssignment", new String[]{"edu:submission:download"}),
                 Arguments.of(SubmissionController.class, "giteaFile", new String[]{"edu:submission:list"}),
                 Arguments.of(SubmissionController.class, "preview", submissionRead),
                 Arguments.of(SubmissionController.class, "archive",
@@ -64,6 +72,7 @@ class ControllerPermissionContractTest {
                 Arguments.of(SnapshotController.class, "create", selfSnapshot),
                 Arguments.of(SnapshotController.class, "diff", selfSnapshot),
                 Arguments.of(SnapshotController.class, "readFileAt", selfSnapshot),
+                Arguments.of(SnapshotController.class, "listFilesAt", selfSnapshot),
                 Arguments.of(SnapshotController.class, "rollback", selfSnapshot),
                 Arguments.of(SnapshotController.class, "giteaRepository", selfSnapshot),
                 Arguments.of(SnapshotController.class, "archive", selfSnapshot),
@@ -104,7 +113,16 @@ class ControllerPermissionContractTest {
                 Arguments.of(ExamRecordController.class, "revoke", new String[]{"exam:practice"}),
                 Arguments.of(ExamRecordController.class, "delete", new String[]{"exam:practice"}),
                 Arguments.of(ExamRecordController.class, "codeFiles", new String[]{"exam:record:list"}),
-                Arguments.of(ExamRecordController.class, "codeFile", new String[]{"exam:record:list"}));
+                Arguments.of(ExamRecordController.class, "codeFile", new String[]{"exam:record:list"}),
+                // V20 课程案例模板：读=list，写=add/update/delete，学生侧无授权码
+                Arguments.of(CourseTemplateController.class, "detail",
+                        new String[]{"edu:course-template:list"}),
+                Arguments.of(CourseTemplateController.class, "upload",
+                        new String[]{"edu:course-template:add"}),
+                Arguments.of(CourseTemplateController.class, "saveFile",
+                        new String[]{"edu:course-template:update"}),
+                Arguments.of(CourseTemplateController.class, "delete",
+                        new String[]{"edu:course-template:delete"}));
     }
 
     @Test

@@ -224,12 +224,10 @@ async function createContainer(ns) {
   };
   const body = {
     Image: IMAGE,
-    User: '0:0',
+    User: '10001:0',
     WorkingDir: WORKSPACE_MOUNT,
-    Env: ['HOME=/root'],
+    Env: ['HOME=/home/coder'],
     Labels: { 'codify.ide': 'code-server', 'codify.namespace': ns, 'codify.ide.version': IMAGE_VERSION },
-    // 这些写入共享卷（root 持有），因此容器以 root 运行；--auth none 的访问控制
-    // 完全由 nginx auth_request + 后端 HMAC 短期令牌承担，容器不映射宿主端口。
     // --locale zh-cn：界面中文化（镜像内已预装 1.101.0 简体中文语言包）；
     // --extensions-dir：语言包放镜像内固定目录，与用户数据卷（主题等设置）分离。
     Cmd: [
@@ -290,6 +288,10 @@ function ensureWorkspaceDirs(ns) {
   try {
     fs.mkdirSync(path.join(WORKSPACE_REF, ns), { recursive: true });
     fs.mkdirSync(path.join(IDE_DATA_REF, ns), { recursive: true });
+    fs.chownSync(path.join(WORKSPACE_REF, ns), 10001, 0);
+    fs.chownSync(path.join(IDE_DATA_REF, ns), 10001, 0);
+    fs.chmodSync(path.join(WORKSPACE_REF, ns), 0o775);
+    fs.chmodSync(path.join(IDE_DATA_REF, ns), 0o775);
   } catch (e) {
     console.warn(`[sandbox] 预创建命名空间目录失败 ${ns}: ${e.message}`);
   }

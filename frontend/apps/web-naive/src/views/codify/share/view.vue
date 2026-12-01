@@ -13,7 +13,6 @@ import {
   NButton,
   NEmpty,
   NInput,
-  NModal,
   NSelect,
   NSpin,
   NTag,
@@ -21,7 +20,7 @@ import {
 } from 'naive-ui';
 
 import { helpApi, type HelpApi } from '#/api/codify/help';
-import { languageForFileName, monaco, setupMonaco } from '#/codify/editor/monaco';
+import { languageForFileName, monaco, setupMonaco, type Monaco } from '#/codify/editor/monaco';
 
 const route = useRoute();
 const message = useMessage();
@@ -44,7 +43,7 @@ const errorKeyword = ref('');
 const editorHost = ref<HTMLDivElement | null>(null);
 let editor: Monaco.editor.IStandaloneCodeEditor | null = null;
 
-const STATUS_META: Record<string, { label: string; type: 'default' | 'info' | 'primary' | 'success' }> = {
+const STATUS_META: Record<string, { label: string; type: 'default' | 'info' | 'success' | 'warning' }> = {
   LOCATED: { label: '已定位', type: 'info' },
   PENDING: { label: '待处理', type: 'warning' },
   RESOLVED: { label: '已解决', type: 'success' },
@@ -240,7 +239,7 @@ onMounted(async () => {
               <!-- 教师状态流转（FR-06-15） -->
               <template v-if="ctx.viewerIsTeacher">
                 <NButton
-                  v-for="s in ['LOCATED', 'RESOLVED', 'CLOSED'].filter((s) => s !== ctx.status)"
+                  v-for="s in ['LOCATED', 'RESOLVED', 'CLOSED'].filter((s) => s !== ctx?.status)"
                   :key="s"
                   size="tiny"
                   @click="changeStatus(s)"

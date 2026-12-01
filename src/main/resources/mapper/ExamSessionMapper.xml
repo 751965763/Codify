@@ -10,6 +10,23 @@
         LIMIT #{limit}
     </select>
 
+    <select id="selectForUpdate" resultType="io.github.kevin.codify.entity.ExamSession">
+        SELECT *
+        FROM exam_session
+        WHERE id = #{id}
+        FOR UPDATE
+    </select>
+
+    <select id="selectExpiredIds" resultType="java.lang.Long">
+        SELECT id
+        FROM exam_session
+        WHERE status = #{status}
+          AND deadline IS NOT NULL
+          AND deadline &lt;= #{now}
+        ORDER BY deadline, id
+        LIMIT #{limit}
+    </select>
+
     <select id="selectActiveByUser" resultType="io.github.kevin.codify.entity.ExamSession">
         SELECT *
         FROM exam_session

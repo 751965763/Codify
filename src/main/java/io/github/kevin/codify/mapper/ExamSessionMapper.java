@@ -24,6 +24,12 @@ public interface ExamSessionMapper extends BaseMapper<ExamSession> {
                                    @Param("deadlineAfter") LocalDateTime deadlineAfter,
                                    @Param("limit") int limit);
 
+    ExamSession selectForUpdate(@Param("id") Long id);
+
+    List<Long> selectExpiredIds(@Param("status") String status,
+                                @Param("now") LocalDateTime now,
+                                @Param("limit") int limit);
+
     /** 查询用户全部尚未截止的进行中考试会话。 */
     List<ExamSession> selectActiveListByUser(@Param("userId") Long userId,
                                              @Param("status") String status,

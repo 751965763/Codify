@@ -14,6 +14,10 @@ const uploadLoading = ref(false);
 
 /** 上传图片到服务器，返回 Markdown 图片语法插入到内容光标位置 */
 async function uploadImageToContent(file: File) {
+  if (!isSupportedImageFile(file)) {
+    message.warning(IMAGE_UPLOAD_TYPE_HINT);
+    return;
+  }
   uploadLoading.value = true;
   try {
     // 使用 @vben/request 内置 upload：自动构造 FormData 并设置
@@ -76,7 +80,7 @@ function handleContentPaste(e: ClipboardEvent) {
   const items = e.clipboardData?.items;
   if (!items) return;
   for (const item of items) {
-    if (item.type.startsWith('image/')) {
+    if (isSupportedImageFile(item)) {
       e.preventDefault();
       const file = item.getAsFile();
       if (file) {
@@ -107,6 +111,7 @@ function removeContentImage(raw: string) {
 }
 import { exportTable } from '#/utils/export';
 import { requestClient } from '#/api/request';
+import { IMAGE_UPLOAD_TYPE_HINT, isSupportedImageFile } from '#/utils/image-upload';
 import {
   removeImageSegment,
   splitMarkdownSegments,

@@ -19,6 +19,7 @@ import {
 } from '../icons';
 import { exportTable } from '#/utils/export';
 import { requestClient } from '#/api/request';
+import { IMAGE_UPLOAD_TYPE_HINT, SUPPORTED_IMAGE_ACCEPT, isSupportedImageFile } from '#/utils/image-upload';
 import { removeImageSegment, splitMarkdownSegments } from '#/utils/markdown-segments';
 import { marked } from 'marked';
 import dayjs from 'dayjs';
@@ -263,6 +264,10 @@ const uploadLoading = ref(false);
 
 /** 上传图片到服务器，返回 Markdown 图片语法插入到 title 光标位置 */
 async function uploadImageToTitle(file: File) {
+  if (!isSupportedImageFile(file)) {
+    message.warning(IMAGE_UPLOAD_TYPE_HINT);
+    return;
+  }
   uploadLoading.value = true;
   try {
     const formData = new FormData();
@@ -310,7 +315,7 @@ function handleTitlePaste(e: ClipboardEvent) {
   const items = e.clipboardData?.items;
   if (!items) return;
   for (const item of items) {
-    if (item.type.startsWith('image/')) {
+    if (isSupportedImageFile(item)) {
       e.preventDefault();
       const file = item.getAsFile();
       if (file) {
@@ -979,7 +984,7 @@ loadData();
                 <n-upload
                   :show-file-list="false"
                   :custom-request="handleTitleCustomRequest"
-                  accept="image/*"
+                  :accept="SUPPORTED_IMAGE_ACCEPT"
                 >
                   <n-button :loading="uploadLoading" size="small">
                     <template #icon><n-icon><PictureIcon /></n-icon></template>

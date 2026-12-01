@@ -17,4 +17,8 @@ public interface EduCourseMapper extends BaseMapper<EduCourse> {
     CourseRow selectCourseById(@Param("courseId") Long courseId,
                                @Param("userId") Long userId,
                                @Param("superAdmin") boolean superAdmin);
+
+    long countVisibleCourse(@Param("courseId") Long courseId,
+                            @Param("userId") Long userId,
+                            @Param("superAdmin") boolean superAdmin);
 }

@@ -20,3 +20,39 @@ jobs:
           cache: maven
       - name: Run tests and architecture gates
         run: ./mvnw --batch-mode test
+
+  deployment-contracts:
+    runs-on: ubuntu-latest
+    env:
+      CODIFY_DB_PASSWORD: compose-contract-placeholder
+      CODIFY_DB_APP_PASSWORD: compose-contract-placeholder
+      CODIFY_DB_MIGRATION_PASSWORD: compose-contract-placeholder
+      CODIFY_IMAGE_TAG: compose-contract-placeholder
+      CODIFY_SA_JWT_SECRET: compose-contract-placeholder
+      CODIFY_SECURITY_AES_KEY: compose-contract-placeholder
+      CODIFY_SANDBOX_TOKEN: compose-contract-placeholder
+      CODIFY_IDE_AUTH_SECRET: compose-contract-placeholder
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate deployment shell scripts
+        run: |
+          for script in deploy/scripts/backup.sh deploy/scripts/verify-backup.sh \
+            deploy/scripts/migrate-volume-ownership.sh deploy/mysql/init/01-codify-runtime-user.sh \
+            push-acr.sh; do
+            bash -n "$script"
+          done
+      - name: Validate Prometheus configuration and alert rules
+        run: |
+          docker run --rm -v "$PWD/deploy/observability:/etc/observability:ro" \
+            --entrypoint promtool prom/prometheus:v3.5.0 \
+            check config /etc/observability/prometheus.yml
+          docker run --rm -v "$PWD/deploy/observability:/etc/observability:ro" \
+            --entrypoint promtool prom/prometheus:v3.5.0 \
+            check rules /etc/observability/rules/codify.yml
+          docker run --rm -v "$PWD/deploy/observability:/etc/observability:ro" \
+            --entrypoint amtool prom/alertmanager:v0.28.1 \
+            check-config /etc/observability/alertmanager.yml
+      - name: Validate local Compose stack
+        run: docker compose --env-file /dev/null --profile monitoring -f compose.yaml config --quiet
+      - name: Validate release Compose stack
+        run: docker compose --env-file /dev/null --profile monitoring -f deploy/docker-compose.yml config --quiet

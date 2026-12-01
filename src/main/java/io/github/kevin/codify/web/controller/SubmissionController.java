@@ -10,7 +10,9 @@ import io.github.kevin.codify.common.enums.OperTypeEnum;
 import io.github.kevin.codify.workspace.SubmissionFacadeService;
 import io.github.kevin.codify.workspace.SubmissionGiteaService;
 import io.github.kevin.codify.workspace.SubmissionService;
+import io.github.kevin.codify.workspace.SubmissionSyncService;
 import io.github.kevin.codify.web.dto.resp.GiteaBranchesDTO;
+import io.github.kevin.codify.web.dto.resp.GiteaCommitsDTO;
 import io.github.kevin.codify.web.dto.resp.GiteaFileDTO;
 import io.github.kevin.codify.web.dto.resp.GiteaTreeDTO;
 import io.github.kevin.codify.web.dto.resp.SubmissionArchiveDTO;
@@ -43,6 +45,7 @@ public class SubmissionController {
     private final SubmissionService submissionService;
     private final SubmissionFacadeService submissionFacadeService;
     private final SubmissionGiteaService submissionGiteaService;
+    private final SubmissionSyncService submissionSyncService;
 
     @SaCheckPermission("edu:submission:create")
     @OperationLog(type = OperTypeEnum.ADD, value = "提交作业", menuName = "课程管理")
@@ -71,10 +74,18 @@ public class SubmissionController {
     }
 
     @SaCheckPermission("edu:submission:list")
+    @GetMapping("/assignments/{assignmentId}/gitea/commits")
+    public R<GiteaCommitsDTO> giteaCommits(
+            @PathVariable Long assignmentId, @RequestParam String branch) {
+        return R.ok(submissionGiteaService.commits(assignmentId, branch));
+    }
+
+    @SaCheckPermission("edu:submission:list")
     @GetMapping("/assignments/{assignmentId}/gitea/tree")
     public R<GiteaTreeDTO> giteaTree(
-            @PathVariable Long assignmentId, @RequestParam String branch) {
-        return R.ok(submissionGiteaService.tree(assignmentId, branch));
+            @PathVariable Long assignmentId, @RequestParam String branch,
+            @RequestParam(required = false) String commitId) {
+        return R.ok(submissionGiteaService.tree(assignmentId, branch, commitId));
     }
 
     @SaCheckPermission("edu:submission:list")
@@ -82,8 +93,23 @@ public class SubmissionController {
     public R<GiteaFileDTO> giteaFile(
             @PathVariable Long assignmentId,
             @RequestParam String branch,
-            @RequestParam String path) {
-        return R.ok(submissionGiteaService.file(assignmentId, branch, path));
+            @RequestParam String path,
+            @RequestParam(required = false) String commitId) {
+        return R.ok(submissionGiteaService.file(assignmentId, branch, path, commitId));
+    }
+
+    @SaCheckPermission("edu:submission:create")
+    @GetMapping("/assignments/{assignmentId}/my-submissions")
+    public R<List<SubmissionService.SubmissionRow>> mySubmissions(@PathVariable Long assignmentId) {
+        return R.ok(submissionService.listMineForAssignment(assignmentId));
+    }
+
+    @SaCheckPermission({"edu:submission:list", "edu:submission:create"})
+    @OperationLog(type = OperTypeEnum.UPDATE, value = "重试作业代码同步", menuName = "作业管理",
+            afterState = "#result.data.syncStatus")
+    @PostMapping("/submissions/{id}/sync-retry")
+    public R<SubmissionService.SubmissionRow> retrySync(@PathVariable Long id) {
+        return R.ok(submissionSyncService.retry(id, StpUtil.getLoginIdAsLong()));
     }
 
     @SaCheckPermission({"edu:submission:list", "edu:submission:create"})
@@ -102,6 +128,18 @@ public class SubmissionController {
     @GetMapping("/submissions/{id}/archive")
     public ResponseEntity<byte[]> archive(@PathVariable Long id) throws IOException {
         SubmissionArchiveDTO archive = submissionFacadeService.archive(id);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"" + archive.filename() + "\"")
+                .contentType(MediaType.APPLICATION_OCTET_STREAM)
+                .body(archive.content());
+    }
+
+    @SaCheckPermission("edu:submission:download")
+    @OperationLog(type = OperTypeEnum.EXPORT, value = "导出整作业提交", menuName = "作业管理")
+    @GetMapping("/assignments/{assignmentId}/archive")
+    public ResponseEntity<byte[]> exportAssignment(@PathVariable Long assignmentId) throws IOException {
+        SubmissionArchiveDTO archive = submissionFacadeService.exportAssignment(assignmentId);
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION,
                         "attachment; filename=\"" + archive.filename() + "\"")

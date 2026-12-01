@@ -25,7 +25,6 @@ import {
   type ExamQuestionRefItemRequest,
   type ExamQuestionRefDTO,
   type ExamResultVO,
-  type ExamStatus,
 } from '#/api/codify/exam';
 import { examQuestionApi, type ExamQuestionDTO } from '#/api/codify/exam-question';
 import { listOrganizations, type OrganizationDTO } from '#/api/system/organization';
@@ -637,8 +636,8 @@ loadData();
       :scroll-x="1200"
       remote
       :pagination="pagination"
-      @update:page="(p) => handlePageChange(p, pageSize)"
-      @update:page-size="(s) => handlePageChange(1, s)"
+      @update:page="(p: number) => handlePageChange(p, pageSize)"
+      @update:page-size="(s: number) => handlePageChange(1, s)"
     />
 
     <!-- 新增/编辑基本信息 -->

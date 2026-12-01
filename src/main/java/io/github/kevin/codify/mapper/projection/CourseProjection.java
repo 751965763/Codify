@@ -59,4 +59,13 @@ public final class CourseProjection {
         private String username;
         private Boolean alreadyEnrolled;
     }
+
+    @Getter
+    @Setter
+    public static class OrgRow {
+        private Long orgId;
+        private String orgName;
+        private String orgCode;
+        private Long memberCount;
+    }
 }

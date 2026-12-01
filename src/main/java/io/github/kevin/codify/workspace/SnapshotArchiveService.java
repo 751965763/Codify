@@ -18,6 +18,7 @@ import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 
 /**
@@ -37,7 +38,7 @@ public class SnapshotArchiveService {
             List.of("node_modules/", "dist/", "build/", ".git/");
     private static final List<String> IGNORE_FILE_NAMES = List.of(".DS_Store", "Thumbs.db");
 
-    private final MinioClient minioClient;
+    private final ObjectProvider<MinioClient> minioClientProvider;
     private final StorageProperties storageProperties;
     private final SnapshotProperties snapshotProperties;
     private final WorkspaceProperties workspaceProperties;
@@ -92,6 +93,10 @@ public class SnapshotArchiveService {
             Path path = fallbackPath(storageKey);
             return new java.io.ByteArrayInputStream(Files.readAllBytes(path));
         }
+        MinioClient minioClient = minioClientProvider.getIfAvailable();
+        if (minioClient == null) {
+            throw new IOException("MinIO 未配置，无法下载归档：" + storageKey);
+        }
         try {
             return minioClient.getObject(GetObjectArgs.builder()
                     .bucket(storageProperties.getBucket())
@@ -110,6 +115,14 @@ public class SnapshotArchiveService {
      * @return 实际 storageKey（MinIO 为对象键；回退为 file:// 前缀键）
      */
     public String store(String key, byte[] bytes) throws IOException {
+        MinioClient minioClient = minioClientProvider.getIfAvailable();
+        if (minioClient == null) {
+            log.info("MinIO 未配置，归档落盘回退 key={}", key);
+            Path path = fallbackPath("file://" + key);
+            Files.createDirectories(path.getParent());
+            Files.write(path, bytes);
+            return "file://" + key;
+        }
         try {
             try (ByteArrayInputStream in = new ByteArrayInputStream(bytes)) {
                 minioClient.putObject(PutObjectArgs.builder()

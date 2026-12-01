@@ -15,7 +15,8 @@ public interface WorkspaceFacadeService {
 
     WorkspaceFileService.FileContent read(Long id, String path);
 
-    void write(Long id, String path, String content, boolean overwrite);
+    WorkspaceFileService.WriteResult write(Long id, String path, String content, boolean overwrite,
+                                           String expectedUpdatedAt);
 
     void mkdir(Long id, String path);
 

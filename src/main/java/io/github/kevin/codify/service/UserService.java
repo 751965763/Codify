@@ -36,8 +36,6 @@ public interface UserService {
     /** 批量读取基础用户投影，不加载角色与组织聚合。 */
     List<UserDTO> listByIds(Collection<Long> ids);
 
-    /** 按组织读取用户 ID；orgId 为空表示未分组用户。 */
-    List<Long> listIdsByOrganization(Long orgId);
 
     /** 用户总数（管理看板聚合）。 */
     long count();

@@ -11,6 +11,7 @@ import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.HexFormat;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -85,6 +86,25 @@ public class RefreshTokenServiceImpl implements RefreshTokenService {
         refreshTokenMapper.update(update, new QueryWrapper<SysRefreshToken>()
                 .eq("user_id", userId)
                 .eq("revoked", 0));
+    }
+
+    @Override
+    @Transactional
+    public int deleteExpired(int batchSize) {
+        if (batchSize < 1 || batchSize > 1000) {
+            throw new IllegalArgumentException("清理批量必须在 1-1000 之间");
+        }
+        LocalDateTime cutoff = LocalDateTime.now().minusDays(7);
+        List<SysRefreshToken> expired = refreshTokenMapper.selectList(
+                new QueryWrapper<SysRefreshToken>()
+                        .and(query -> query.lt("expires_at", cutoff)
+                                .or(revoked -> revoked.eq("revoked", 1)
+                                        .lt("created_at", cutoff)))
+                        .orderByAsc("id").last("LIMIT " + batchSize));
+        if (expired.isEmpty()) {
+            return 0;
+        }
+        return refreshTokenMapper.deleteByIds(expired.stream().map(SysRefreshToken::getId).toList());
     }
 
     private String sha256Hex(String raw) {

@@ -507,8 +507,8 @@ loadMenuTree();
         class="flex-1"
         remote
         :pagination="pagination"
-        @update:page="(p) => handlePageChange(p, pageSize)"
-        @update:page-size="(s) => handlePageChange(1, s)"
+        @update:page="(p: number) => handlePageChange(p, pageSize)"
+        @update:page-size="(s: number) => handlePageChange(1, s)"
       >
         <!-- 空状态：未选择菜单时提示 -->
         <template #empty>

@@ -5,8 +5,7 @@
 # 执行 npm install / vite build。这里在其基础上补齐 Node 工具链：
 #   - Debian bookworm 官方源安装 nodejs + npm（Node 18，满足 Vite 5/6 与 Vue 3）
 #   - npm 默认走 npmmirror 国内镜像，并预装 pnpm
-# 工作区以 root 身份挂载（codify-workspaces 卷由后端 app 以 root 写入），
-# 访问控制完全由 nginx auth_request + 后端 HMAC 短期令牌负责。
+# 工作区与 app 统一使用 UID 10001、GID 0；访问控制由 nginx 签名鉴权负责。
 # ==============================================================================
 FROM codercom/code-server:4.101.2
 
@@ -47,6 +46,7 @@ RUN set -eux; \
     done; \
     rm -f /tmp/*.vsix; \
     chmod -R a+rX /opt/codify; \
+    chown -R 10001:0 /home/coder; \
     ls /opt/codify/extensions
 
-USER coder
+USER 10001:0

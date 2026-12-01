@@ -64,5 +64,8 @@ public interface ExamSessionService {
      *
      * @return true = 本次调用执行了自动交卷
      */
+    /** 校验考试终端的会话、题目与主机绑定，失败时拒绝。 */
+    void validateTerminalAccess(Long sessionId, Long answerId, Long hostId, Long userId);
+
     boolean autoSubmitIfExpired(Long sessionId);
 }

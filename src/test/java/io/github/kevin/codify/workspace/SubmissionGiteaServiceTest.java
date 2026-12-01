@@ -76,7 +76,7 @@ class SubmissionGiteaServiceTest {
                 .thenReturn(new GiteaService.TreeInfo(COMMIT,
                         List.of(new GiteaService.TreeFileInfo("index.html", SHA, 12))));
 
-        GiteaTreeDTO result = service.tree(4L, "a4-u8");
+        GiteaTreeDTO result = service.tree(4L, "a4-u8", null);
 
         assertThat(result.commitId()).isEqualTo(COMMIT);
         assertThat(result.files()).singleElement()
@@ -91,7 +91,7 @@ class SubmissionGiteaServiceTest {
         when(giteaService.readBlob(9L, SHA))
                 .thenReturn(new GiteaService.BlobInfo("<h1>ok</h1>".getBytes(StandardCharsets.UTF_8)));
 
-        GiteaFileDTO result = service.file(4L, "a4-u8", "index.html");
+        GiteaFileDTO result = service.file(4L, "a4-u8", "index.html", null);
 
         assertThat(result.binary()).isFalse();
         assertThat(result.content()).isEqualTo("<h1>ok</h1>");
@@ -101,7 +101,7 @@ class SubmissionGiteaServiceTest {
     @Test
     @DisplayName("路径穿越在数据库和 Gitea 请求前拒绝")
     void rejectsPathTraversalBeforeAccess() {
-        assertThatThrownBy(() -> service.file(4L, "a4-u8", "../secret"))
+        assertThatThrownBy(() -> service.file(4L, "a4-u8", "../secret", null))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("文件路径无效");
         verifyNoInteractions(submissionService, giteaService);
@@ -113,7 +113,7 @@ class SubmissionGiteaServiceTest {
         doThrow(new BusinessException(ApiCode.NOT_FOUND, "Gitea 分支不存在"))
                 .when(submissionService).authorizedBranchCourseId(4L, "a4-u99");
 
-        assertThatThrownBy(() -> service.tree(4L, "a4-u99"))
+        assertThatThrownBy(() -> service.tree(4L, "a4-u99", null))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("Gitea 分支不存在");
         verifyNoInteractions(giteaService);
@@ -124,10 +124,23 @@ class SubmissionGiteaServiceTest {
     void rejectsFileOutsideBranchTree() throws Exception {
         stubTree();
 
-        assertThatThrownBy(() -> service.file(4L, "a4-u8", "secret.txt"))
+        assertThatThrownBy(() -> service.file(4L, "a4-u8", "secret.txt", null))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("分支文件不存在");
         verify(giteaService, never()).readBlob(any(), any());
+    }
+
+    @Test
+    @DisplayName("历史提交必须属于当前学生分支")
+    void rejectsCommitOutsideBranchHistory() throws Exception {
+        when(submissionService.authorizedBranchCourseId(4L, "a4-u8")).thenReturn(9L);
+        when(giteaService.isEnabled()).thenReturn(true);
+        when(giteaService.listCommits(9L, "a4-u8"))
+                .thenReturn(List.of(new GiteaService.CommitInfo(COMMIT, "提交", "time")));
+
+        assertThatThrownBy(() -> service.tree(4L, "a4-u8", "f".repeat(40)))
+                .isInstanceOf(BusinessException.class).hasMessageContaining("提交不属于该学生分支");
+        verify(giteaService, never()).readTree(any(), any());
     }
 
     private void stubTree() throws Exception {

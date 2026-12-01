@@ -21,6 +21,7 @@ public class SubmissionFacadeServiceImpl implements SubmissionFacadeService {
     private final SnapshotService snapshotService;
     private final WorkspaceService workspaceService;
     private final Environment environment;
+    private final AssignmentExportService assignmentExportService;
 
     @Value("${codify.preview.snapshot-url-template:http://localhost:8080/api/v1/preview/snapshot/{snapshotId}/{token}/}")
     private String snapshotUrlTemplate;
@@ -55,6 +56,11 @@ public class SubmissionFacadeServiceImpl implements SubmissionFacadeService {
         } catch (org.eclipse.jgit.api.errors.GitAPIException e) {
             throw new IOException("归档导出失败：" + e.getMessage(), e);
         }
+    }
+
+    @Override
+    public SubmissionArchiveDTO exportAssignment(Long assignmentId) throws IOException {
+        return assignmentExportService.export(assignmentId);
     }
 
     private CodeSubmission authorizedSubmission(Long id) {

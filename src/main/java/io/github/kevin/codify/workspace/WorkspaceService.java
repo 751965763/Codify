@@ -7,6 +7,7 @@ import io.github.kevin.codify.entity.EduCourse;
 import io.github.kevin.codify.entity.Workspace;
 import io.github.kevin.codify.mapper.EduCourseMapper;
 import io.github.kevin.codify.mapper.WorkspaceMapper;
+import io.github.kevin.codify.service.CourseTemplateService;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -42,6 +43,8 @@ public class WorkspaceService {
     private final WorkspaceProperties workspaceProperties;
     private final PreviewProperties previewProperties;
     private final WorkspaceTemplateBackfillService templateBackfillService;
+    private final WorkspacePreviewBackfillService previewBackfillService;
+    private final CourseTemplateService courseTemplateService;
 
     /**
      * 课程数据范围校验（SRS 权限矩阵）：学生须已选课、教师须任课、超管放行。
@@ -113,28 +116,63 @@ public class WorkspaceService {
         return ws;
     }
 
+    @Transactional(readOnly = true)
+    public String cdnAllowlist(Long workspaceId) {
+        Workspace workspace = workspaceMapper.selectById(workspaceId);
+        if (workspace == null) {
+            return null;
+        }
+        EduCourse course = courseMapper.selectById(workspace.getCourseId());
+        return course == null ? null : course.getCdnAllowlist();
+    }
+
+    @Transactional(readOnly = true)
+    public String previewContentSecurityPolicy(String namespace) {
+        Workspace workspace = workspaceMapper.selectOne(new QueryWrapper<Workspace>()
+                .eq("namespace", WorkspacePathUtils.validateNamespace(namespace)));
+        if (workspace == null) {
+            return PreviewCspPolicy.contentSecurityPolicy(null);
+        }
+        EduCourse course = courseMapper.selectById(workspace.getCourseId());
+        return PreviewCspPolicy.contentSecurityPolicy(course == null ? null : course.getCdnAllowlist());
+    }
+
     /** 初始化工作区目录并填充课程模板（仅目录缺失时；已存在不覆盖，FR-02-01）。 */
     private void ensureWorkspaceDir(Workspace ws, EduCourse course) {
-        Path root = workspaceRoot().resolve(ws.getNamespace());
+        String namespace = WorkspacePathUtils.validateNamespace(ws.getNamespace());
+        Path base = workspaceRoot();
+        Path root = WorkspacePathUtils.ensureInside(base, base.resolve(namespace));
         try {
             if (Files.exists(root)) {
                 return;
             }
             Files.createDirectories(root);
-            Map<String, String> templates =
-                    CourseTemplates.files(course.getTemplateType(), course.getName());
-            for (Map.Entry<String, String> entry : templates.entrySet()) {
-                Path target = WorkspacePathUtils.ensureInside(root,
-                        root.resolve(entry.getKey()));
-                Files.createDirectories(target.getParent());
-                Files.writeString(target, entry.getValue(), StandardCharsets.UTF_8,
-                        StandardOpenOption.CREATE_NEW);
+            List<CourseTemplateService.SeedFile> seeds = courseTemplateService.seedFiles(course.getId());
+            if (seeds.isEmpty()) {
+                Map<String, String> templates =
+                        CourseTemplates.files(course.getTemplateType(), course.getName(), course.getCdnAllowlist());
+                for (Map.Entry<String, String> entry : templates.entrySet()) {
+                    writeSeed(root, entry.getKey(), entry.getValue().getBytes(StandardCharsets.UTF_8));
+                }
+                log.info("工作区已初始化：{}（课程 {}，内置模板 {}）",
+                        ws.getNamespace(), course.getName(), course.getTemplateType());
+                return;
             }
-            log.info("工作区已初始化：{}（课程 {}，模板 {}）",
-                    ws.getNamespace(), course.getName(), course.getTemplateType());
+            for (CourseTemplateService.SeedFile seed : seeds) {
+                writeSeed(root, seed.path(), seed.content());
+            }
+            log.info("工作区已初始化：{}（课程 {}，课程案例模板 {} 个文件）",
+                    ws.getNamespace(), course.getName(), seeds.size());
         } catch (IOException e) {
             throw new BusinessException(ApiCode.INTERNAL, "工作区目录初始化失败：" + e.getMessage());
         }
+    }
+
+    /** CREATE_NEW：模板文件永不覆盖已存在的同名文件，目录内重复路径也只写首个。 */
+    private void writeSeed(Path root, String relativePath, byte[] content) throws IOException {
+        Path target = WorkspacePathUtils.ensureInside(root, root.resolve(relativePath));
+        Files.createDirectories(target.getParent());
+        Files.write(target, content, StandardOpenOption.CREATE_NEW);
     }
 
     /**
@@ -144,7 +182,7 @@ public class WorkspaceService {
      * 这里只替换旧版默认 title / 首屏文案，学生已修改的内容不会命中，因而不会被覆盖。
      */
     public void backfillLegacyTemplateTitles() {
-        templateBackfillService.apply(templateBackfillService.loadTargets());
+        templateBackfillService.backfill();
     }
 
     /**
@@ -154,19 +192,16 @@ public class WorkspaceService {
      * *.preview.localhost 切到 sslip.io 或正式域名）后旧记录仍指向旧地址，
      * 学生浏览器的预览 iframe 会直接打不开，这里按当前模板重算并回写。
      */
-    @Transactional
     public void backfillPreviewDomains() {
-        int changed = 0;
-        for (Workspace ws : workspaceMapper.selectList(null)) {
-            if (ws.getNamespace() == null || ws.getNamespace().isBlank()) {
-                continue;
+        long changed = 0;
+        long afterId = 0;
+        while (true) {
+            WorkspacePreviewBackfillService.Result result = previewBackfillService.backfillBatch(afterId);
+            changed += result.changed();
+            if (result.finished()) {
+                break;
             }
-            String expected = buildPreviewUrl(ws.getNamespace());
-            if (!expected.equals(ws.getPreviewDomain())) {
-                ws.setPreviewDomain(expected);
-                workspaceMapper.updateById(ws);
-                changed++;
-            }
+            afterId = result.nextId();
         }
         if (changed > 0) {
             log.info("已回填 {} 个工作区的预览地址", changed);

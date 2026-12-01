@@ -280,6 +280,75 @@ class ArchitectureRegressionTest {
                 .doesNotContain("DELETE FROM", "DROP TABLE");
     }
 
+    @Test
+    @DisplayName("课程活动迁移合并菜单并固定远程升级顺序")
+    void courseActivityMigrationKeepsMenuStructureAndOrder() throws IOException {
+        String migration = Files.readString(
+                Path.of("src/main/resources/db/migration/V15__course_activity_menu.sql"));
+
+        assertThat(migration)
+                .contains("'课程活动'", "'lucide:calendar-check'", "'/chapters'",
+                        "'/assignments/manage'", "'/exam/questions'", "'/exam/list'",
+                        "'/my-exam'", "'/exam/records'", "'/exam/statistics'",
+                        "'/exam/manage'", "'/exam/files'", "WHEN '/my-exam' THEN 40",
+                        "sort = 4, status = 1", "sort = 3, status = 1",
+                        "LEFT JOIN sys_menu child", "child.id IS NULL")
+                .doesNotContain("DROP TABLE");
+        assertThat(Files.readString(Path.of("SQL/18_course_activity_menu.sql")))
+                .isEqualTo(migration);
+    }
+
+    @Test
+    @DisplayName("P2 迁移与远程升级脚本保持逐版本一致")
+    void p2MigrationsKeepRemoteUpgradeOrder() throws IOException {
+        Map<String, String> mirrors = Map.of(
+                "V17__exam_session_expiry_index.sql", "17_exam_session_expiry_index.sql",
+                "V18__message_permissions.sql", "18_message_permissions.sql",
+                "V19__query_governance_indexes.sql", "20_query_governance_indexes.sql");
+        for (var entry : mirrors.entrySet()) {
+            String flyway = Files.readString(
+                    Path.of("src/main/resources/db/migration", entry.getKey()));
+            assertThat(Files.readString(Path.of("SQL", entry.getValue())))
+                    .as(entry.getKey()).isEqualTo(flyway);
+        }
+        String indexes = Files.readString(
+                Path.of("src/main/resources/db/migration/V19__query_governance_indexes.sql"));
+        assertThat(indexes).contains("idx_sub_workspace_time", "idx_cs_retention",
+                "idx_cs_pending", "idx_msg_unread").doesNotContain("DROP TABLE", "DROP INDEX");
+    }
+
+    @Test
+    @DisplayName("课程案例模板迁移建表幂等且只授权教师与超管")
+    void courseTemplateMigrationCreatesTablesAndTeacherOnlyGrants() throws IOException {
+        String migration = Files.readString(
+                Path.of("src/main/resources/db/migration/V20__course_case_template.sql"));
+
+        assertThat(migration)
+                .contains("CREATE TABLE IF NOT EXISTS `edu_course_template`",
+                        "CREATE TABLE IF NOT EXISTS `edu_course_template_file`",
+                        "UNIQUE KEY `uk_course_template_course` (`course_id`)",
+                        "UNIQUE KEY `uk_course_template_file_path` (`template_id`, `file_path`)",
+                        "ON DELETE CASCADE",
+                        "'/course-templates'", "'codify/course_template/index'",
+                        "'edu:course-template:list'", "'edu:course-template:add'",
+                        "'edu:course-template:update'", "'edu:course-template:delete'",
+                        "managed_role.code IN ('super-admin', 'teacher')")
+                .doesNotContain("DROP TABLE", "DELETE FROM");
+        assertThat(Files.readString(Path.of("SQL/21_course_case_template.sql")))
+                .isEqualTo(migration);
+    }
+
+    @Test
+    @DisplayName("启动种子不重复创建已迁空的旧菜单模块")
+    void startupSeedDoesNotRecreateLegacyActivityModules() throws IOException {
+        String initializer = Files.readString(
+                Path.of("src/main/java/io/github/kevin/codify/startup/DataInitializer.java"));
+
+        assertThat(initializer)
+                .doesNotContain("module_name = '考试管理'", "ensureModule(\"章节管理\"",
+                        "ensureModule(\"作业管理\"", "ensureModule(\"上机考试\"");
+    }
+
     private static BoundQueryExpectation boundQuery(String mapper, String statement,
                                                      Map<String, Object> parameters,
                                                      String... sqlFragments) {

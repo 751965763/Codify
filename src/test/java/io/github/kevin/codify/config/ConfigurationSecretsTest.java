@@ -35,6 +35,30 @@ class ConfigurationSecretsTest {
     }
 
     @Test
+    @DisplayName("Flyway 使用独立的迁移账号用户名属性")
+    void flywayUsesMigrationAccountUsernameProperty() throws IOException {
+        String configuration = Files.readString(Path.of("src/main/resources/application.yml"),
+                StandardCharsets.UTF_8);
+
+        assertThat(configuration).contains(
+                "user: ${CODIFY_DB_MIGRATION_USER:root}",
+                "password: ${CODIFY_DB_MIGRATION_PASSWORD:${CODIFY_DB_PASSWORD:}}")
+                .doesNotContain("username: ${CODIFY_DB_MIGRATION_USER:root}");
+    }
+
+    @Test
+    @DisplayName("管理端点使用独立端口且不公开内部详情")
+    void managementEndpointsStayOnSeparatePort() throws IOException {
+        String configuration = Files.readString(Path.of("src/main/resources/application.yml"),
+                StandardCharsets.UTF_8);
+
+        assertThat(configuration).contains(
+                "port: ${CODIFY_MANAGEMENT_SERVER_PORT:8081}",
+                "include: health,info,prometheus",
+                "show-details: never");
+    }
+
+    @Test
     @DisplayName("两套 Compose 默认托管 Gitea 且内部 API 指向该服务")
     void composeManagesGiteaWithConsistentInternalApi() throws IOException {
         for (String composePath : new String[] {"compose.yaml", "deploy/docker-compose.yml"}) {
@@ -58,6 +82,44 @@ class ConfigurationSecretsTest {
     }
 
     @Test
+    @DisplayName("两套 Compose 保持服务、数据卷与最小权限数据库配置一致")
+    void composeStacksKeepSecurityAndPersistenceParity() throws IOException {
+        for (String composePath : new String[] {"compose.yaml", "deploy/docker-compose.yml"}) {
+            String compose = Files.readString(Path.of(composePath), StandardCharsets.UTF_8);
+            assertThat(compose).contains(
+                    "MYSQL_APP_PASSWORD: ${CODIFY_DB_APP_PASSWORD:?",
+                    "CODIFY_DB_USER: ${CODIFY_DB_USER:-codify_app}",
+                    "CODIFY_DB_MIGRATION_USER: ${CODIFY_DB_MIGRATION_USER:-codify_migration}",
+                    "CODIFY_DB_MIGRATION_PASSWORD: ${CODIFY_DB_MIGRATION_PASSWORD:?",
+                    "container_name: codify-sandbox-manager",
+                    "container_name: codify-minio",
+                    "codify-ide-data:/srv/ide-data-ref",
+                    "read_only: true",
+                    "cap_drop: [ALL]",
+                    "no-new-privileges:true",
+                    "noexec,nosuid");
+            for (String volume : new String[] {"mysql-data", "app-upload", "workspaces", "published",
+                    "git", "gitea-data", "archives", "ide-data", "minio-data"}) {
+                assertThat(compose).contains("codify-" + volume + ":");
+            }
+        }
+        String release = Files.readString(Path.of("deploy/docker-compose.yml"), StandardCharsets.UTF_8);
+        assertThat(release).doesNotContain(":v1.1");
+        assertThat(release).contains("CODIFY_IMAGE_TAG:?");
+    }
+
+    @Test
+    @DisplayName("备份覆盖 IDE 数据并记录一致性与恢复边界")
+    void backupContractsCoverIdeAndBinlogSnapshot() throws IOException {
+        String backup = Files.readString(Path.of("deploy/scripts/backup.sh"), StandardCharsets.UTF_8);
+        String verify = Files.readString(Path.of("deploy/scripts/verify-backup.sh"), StandardCharsets.UTF_8);
+        assertThat(backup).contains("--single-transaction --source-data=2", "codify-ide-data",
+                "必需卷缺失", "recovery_failed=true");
+        assertThat(verify).contains("codify-ide-data", "gzip -t \"$BACKUP/database.sql.gz\"",
+                "dump-binlog-position.txt", "binlog-end.tsv");
+    }
+
+    @Test
     @DisplayName("Gitea 子路径代理与后端默认地址保持一致")
     void giteaSubpathAndDefaultsStayAligned() throws IOException {
         String nginx = Files.readString(Path.of("deploy/nginx/nginx.conf"), StandardCharsets.UTF_8);
@@ -72,5 +134,8 @@ class ConfigurationSecretsTest {
                 .doesNotContain("proxy_pass http://gitea:3000;");
         assertThat(properties.getApiUrl()).isEqualTo("http://gitea:3000/api/v1");
         assertThat(properties.getWebUrl()).endsWith(":8090/gitea");
+        assertThat(nginx).contains("connect-src 'none'",
+                "sandbox allow-scripts allow-forms allow-modals allow-downloads")
+                .doesNotContain("connect-src 'self'", "sandbox allow-same-origin");
     }
 }

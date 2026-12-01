@@ -10,7 +10,6 @@ import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 @Slf4j
 @Service
@@ -20,9 +19,20 @@ public class WorkspaceTemplateBackfillService {
     private final WorkspaceMapper workspaceMapper;
     private final WorkspaceProperties workspaceProperties;
 
-    @Transactional(readOnly = true)
-    List<WorkspaceTemplateTarget> loadTargets() {
-        return workspaceMapper.selectLegacyTemplateTargets();
+    void backfill() {
+        long afterId = 0;
+        while (true) {
+            List<WorkspaceTemplateTarget> targets = loadTargets(afterId, 100);
+            if (targets.isEmpty()) {
+                return;
+            }
+            apply(targets);
+            afterId = targets.getLast().id();
+        }
+    }
+
+    List<WorkspaceTemplateTarget> loadTargets(long afterId, int limit) {
+        return workspaceMapper.selectLegacyTemplateTargets(afterId, limit);
     }
 
     void apply(List<WorkspaceTemplateTarget> targets) {

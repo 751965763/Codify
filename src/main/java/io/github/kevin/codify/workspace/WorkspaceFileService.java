@@ -8,8 +8,10 @@ import io.github.kevin.codify.web.dto.resp.SysOperationLogDTO;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
@@ -17,6 +19,8 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -38,6 +42,9 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class WorkspaceFileService {
 
+    private static final ReentrantLock[] WRITE_LOCKS = java.util.stream.IntStream.range(0, 64)
+            .mapToObj(index -> new ReentrantLock()).toArray(ReentrantLock[]::new);
+
     private final WorkspaceService workspaceService;
     private final WorkspaceProperties properties;
     private final SysOperationLogService operationLogService;
@@ -48,6 +55,9 @@ public class WorkspaceFileService {
 
     /** 文件内容。 */
     public record FileContent(String content, String path, LocalDateTime updatedAt) {
+    }
+
+    public record WriteResult(String path, LocalDateTime updatedAt) {
     }
 
     // ===================== 树 =====================
@@ -70,10 +80,10 @@ public class WorkspaceFileService {
         try (DirectoryStream<Path> stream = Files.newDirectoryStream(current)) {
             for (Path child : stream) {
                 String name = child.getFileName().toString();
-                if (name.startsWith(".")) {
-                    continue; // 隐藏文件不出树
+                if (name.startsWith(".") || Files.isSymbolicLink(child)) {
+                    continue; // 隐藏文件与符号链接不出树，避免递归跟随到工作区外
                 }
-                children.add(buildNode(root, child, Files.isDirectory(child)));
+                children.add(buildNode(root, child, Files.isDirectory(child, LinkOption.NOFOLLOW_LINKS)));
             }
         } catch (IOException e) {
             log.warn("读取目录失败 {}: {}", current, e.getMessage());
@@ -108,26 +118,73 @@ public class WorkspaceFileService {
 
     // ===================== 写（编辑器自动保存/新建） =====================
 
-    void write(Workspace ws, String rawPath, String content, boolean overwrite,
-                      Long actorUserId) {
+    WriteResult write(Workspace ws, String rawPath, String content, boolean overwrite,
+                      String expectedUpdatedAt, Long actorUserId) {
         String path = WorkspacePathUtils.normalizeAndValidate(rawPath);
         if (path.isEmpty()) {
             throw new BusinessException(ApiCode.FORBIDDEN, "不能写工作区根目录");
         }
+        Path target = resolveSecure(ws, path);
         Path root = resolveRoot(ws);
-        Path target = WorkspacePathUtils.ensureInside(root, root.resolve(path));
+        ReentrantLock lock = WRITE_LOCKS[Math.floorMod(ws.getId().hashCode(), WRITE_LOCKS.length)];
+        lock.lock();
+        Path temporary = null;
         try {
-            if (Files.exists(target) && !overwrite) {
+            boolean exists = Files.exists(target);
+            if (exists && !overwrite) {
                 throw new BusinessException(ApiCode.VALIDATION_ERROR, "文件已存在：" + path);
             }
-            ensureQuota(ws, root, content == null ? 0 : content.getBytes(StandardCharsets.UTF_8).length);
+            LocalDateTime expected = parseExpectedVersion(expectedUpdatedAt);
+            if (expected != null && (!exists || !expected.equals(lastModified(target)))) {
+                throw new BusinessException(ApiCode.CONFLICT, "文件已被其他页面修改，请重新加载后再保存");
+            }
+            byte[] bytes = (content == null ? "" : content).getBytes(StandardCharsets.UTF_8);
+            if (bytes.length > properties.getMaxFileBytes()) {
+                throw new BusinessException(ApiCode.VALIDATION_ERROR,
+                        "文件超过 " + (properties.getMaxFileBytes() / 1024 / 1024) + "MB 上限");
+            }
+            long delta = bytes.length - (exists ? Files.size(target) : 0);
+            ensureQuota(ws, root, delta);
             Files.createDirectories(target.getParent());
-            Files.writeString(target, content == null ? "" : content, StandardCharsets.UTF_8,
-                    StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
+            temporary = target.resolveSibling("." + target.getFileName() + "." + UUID.randomUUID() + ".tmp");
+            Files.write(temporary, bytes, StandardOpenOption.CREATE_NEW);
+            try {
+                Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE,
+                        StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException e) {
+                throw new BusinessException(ApiCode.INTERNAL, "当前文件系统不支持原子写入");
+            }
+            temporary = null;
             refreshSize(ws, root);
+            return new WriteResult(path, lastModified(target));
         } catch (IOException e) {
             throw new BusinessException(ApiCode.INTERNAL, "写入文件失败：" + e.getMessage());
+        } finally {
+            if (temporary != null) {
+                try {
+                    Files.deleteIfExists(temporary);
+                } catch (IOException ignored) {
+                    log.warn("清理工作区临时文件失败：{}", temporary);
+                }
+            }
+            lock.unlock();
         }
+    }
+
+    private LocalDateTime parseExpectedVersion(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        try {
+            return LocalDateTime.parse(value);
+        } catch (java.time.format.DateTimeParseException e) {
+            throw new BusinessException(ApiCode.VALIDATION_ERROR, "文件版本格式无效");
+        }
+    }
+
+    private LocalDateTime lastModified(Path target) throws IOException {
+        return Files.getLastModifiedTime(target).toInstant()
+                .atZone(java.time.ZoneId.systemDefault()).toLocalDateTime();
     }
 
     // ===================== 目录 =====================
@@ -137,8 +194,7 @@ public class WorkspaceFileService {
         if (path.isEmpty()) {
             throw new BusinessException(ApiCode.FORBIDDEN, "目录名不能为空");
         }
-        Path root = resolveRoot(ws);
-        Path target = WorkspacePathUtils.ensureInside(root, root.resolve(path));
+        Path target = resolveSecure(ws, path);
         try {
             Files.createDirectories(target);
         } catch (IOException e) {
@@ -153,8 +209,8 @@ public class WorkspaceFileService {
         if (path.isEmpty()) {
             throw new BusinessException(ApiCode.FORBIDDEN, "不能删除工作区根目录");
         }
+        Path target = resolveSecure(ws, path);
         Path root = resolveRoot(ws);
-        Path target = WorkspacePathUtils.ensureInside(root, root.resolve(path));
         if (!Files.exists(target)) {
             throw new BusinessException(ApiCode.NOT_FOUND, "路径不存在：" + path);
         }
@@ -178,9 +234,8 @@ public class WorkspaceFileService {
         if (from.isEmpty() || to.isEmpty()) {
             throw new BusinessException(ApiCode.FORBIDDEN, "重命名路径不能为空");
         }
-        Path root = resolveRoot(ws);
-        Path source = WorkspacePathUtils.ensureInside(root, root.resolve(from));
-        Path target = WorkspacePathUtils.ensureInside(root, root.resolve(to));
+        Path source = resolveSecure(ws, from);
+        Path target = resolveSecure(ws, to);
         if (!Files.exists(source)) {
             throw new BusinessException(ApiCode.NOT_FOUND, "源路径不存在：" + from);
         }
@@ -205,9 +260,12 @@ public class WorkspaceFileService {
             throw new BusinessException(ApiCode.VALIDATION_ERROR,
                     "超过单文件 " + (properties.getMaxFileBytes() / 1024 / 1024) + "MB 上限");
         }
+        String path = WorkspacePathUtils.normalizeAndValidate(rawPath);
+        if (path.isEmpty()) {
+            throw new BusinessException(ApiCode.FORBIDDEN, "上传路径不能为空");
+        }
+        Path target = resolveSecure(ws, path);
         Path root = resolveRoot(ws);
-        Path target = WorkspacePathUtils.ensureInside(root, root.resolve(
-                WorkspacePathUtils.normalizeAndValidate(rawPath)));
         try {
             ensureQuota(ws, root, bytes.length);
             Files.createDirectories(target.getParent());
@@ -223,8 +281,8 @@ public class WorkspaceFileService {
 
     private Path resolveRoot(Workspace ws) {
         String namespace = WorkspacePathUtils.validateNamespace(ws.getNamespace());
-        return WorkspacePathUtils.ensureInside(workspaceService.workspaceRoot(),
-                workspaceService.workspaceRoot().resolve(namespace));
+        Path base = workspaceService.workspaceRoot();
+        return WorkspacePathUtils.ensureInside(base, base.resolve(namespace));
     }
 
     private Path resolveSecure(Workspace ws, String rawPath) {
@@ -275,7 +333,7 @@ public class WorkspaceFileService {
 
     private long dirSize(Path dir) {
         try (Stream<Path> walk = Files.walk(dir)) {
-            return walk.filter(Files::isRegularFile)
+            return walk.filter(p -> Files.isRegularFile(p, LinkOption.NOFOLLOW_LINKS))
                     .mapToLong(p -> {
                         try {
                             return Files.size(p);

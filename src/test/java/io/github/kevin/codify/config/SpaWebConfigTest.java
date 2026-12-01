@@ -14,6 +14,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.core.io.Resource;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 
 /**
  * 纯 JUnit5 + Mockito 测试，用于验证 {@link SpaWebConfig.SpaFallbackResolver} 的修复：
@@ -100,5 +102,33 @@ class SpaWebConfigTest {
         Resource result = resolver.resolveResourceInternal(request, "api/users", List.of(location), null);
 
         assertNull(result, "/api 路径应交给控制器处理，绝不回退");
+    }
+
+    @Test
+    void uploadImagesReceiveIsolationHeadersAndInlineDisposition() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/uploads/202611/photo.png");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        boolean proceed = new SpaWebConfig.UploadResourceSecurityInterceptor()
+                .preHandle(request, response, new Object());
+
+        org.junit.jupiter.api.Assertions.assertTrue(proceed);
+        org.junit.jupiter.api.Assertions.assertEquals("nosniff", response.getHeader("X-Content-Type-Options"));
+        org.junit.jupiter.api.Assertions.assertEquals("default-src 'none'; sandbox",
+                response.getHeader("Content-Security-Policy"));
+        org.junit.jupiter.api.Assertions.assertEquals("inline", response.getHeader("Content-Disposition"));
+    }
+
+    @Test
+    void unexpectedUploadDocumentIsForcedToDownload() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/uploads/202611/payload.html");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        new SpaWebConfig.UploadResourceSecurityInterceptor().preHandle(request, response, new Object());
+
+        org.junit.jupiter.api.Assertions.assertEquals("attachment", response.getHeader("Content-Disposition"));
+        org.junit.jupiter.api.Assertions.assertEquals("nosniff", response.getHeader("X-Content-Type-Options"));
+        org.junit.jupiter.api.Assertions.assertEquals("default-src 'none'; sandbox",
+                response.getHeader("Content-Security-Policy"));
     }
 }

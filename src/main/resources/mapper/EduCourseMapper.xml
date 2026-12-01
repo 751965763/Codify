@@ -44,4 +44,16 @@
         <include refid="courseQuery"/>
         WHERE c.id = #{courseId}
     </select>
+
+    <select id="countVisibleCourse" resultType="long">
+        SELECT COUNT(*) FROM edu_course c
+        WHERE c.id = #{courseId}
+          AND (#{superAdmin} = 1 OR EXISTS (
+              SELECT 1 FROM edu_teacher_course tc
+              WHERE tc.course_id = c.id AND tc.user_id = #{userId}
+          ) OR EXISTS (
+              SELECT 1 FROM edu_enrollment e
+              WHERE e.course_id = c.id AND e.user_id = #{userId}
+          ))
+    </select>
 </mapper>

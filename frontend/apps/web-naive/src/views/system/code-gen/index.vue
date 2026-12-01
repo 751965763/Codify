@@ -11,7 +11,7 @@
  * 权限门禁：列表 / 刷新依赖 {@code codegen:list}，生成按钮依赖 {@code codegen:generate}。
  */
 defineOptions({ name: 'SystemCodegen' });
-import { computed, ref, resolveDirective } from 'vue';
+import { computed, ref } from 'vue';
 import type { DataTableColumns } from 'naive-ui';
 import {
   NButton,
@@ -24,13 +24,10 @@ import {
   NCheckbox,
   NInputNumber,
   useMessage,
-  useDialog,
 } from 'naive-ui';
 import { requestClient } from '#/api/request';
 
 const message = useMessage();
-const dialog = useDialog();
-const accessDirective = resolveDirective('access');
 
 // ===================== 本地类型 =====================
 interface CodeTable {

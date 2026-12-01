@@ -4,6 +4,7 @@ import io.minio.BucketExistsArgs;
 import io.minio.MakeBucketArgs;
 import io.minio.MinioClient;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -18,6 +19,8 @@ import org.springframework.context.annotation.Configuration;
 public class MinioConfig {
 
     @Bean
+    @ConditionalOnExpression("'${codify.storage.minio.access-key:}'.trim().length() > 0 "
+            + "&& '${codify.storage.minio.secret-key:}'.trim().length() > 0")
     public MinioClient minioClient(StorageProperties props) {
         MinioClient client = MinioClient.builder()
                 .endpoint(props.getEndpoint())

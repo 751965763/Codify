@@ -1,5 +1,6 @@
 package io.github.kevin.codify.web.dto.req;
 
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.Setter;
@@ -19,12 +20,15 @@ public class CourseUpdateRequest {
     private String term;
 
     /** VUE / JQUERY / EMPTY。 */
+    @Pattern(regexp = "^(VUE|JQUERY|EMPTY)$", message = "模板类型仅支持 VUE/JQUERY/EMPTY")
     private String templateType;
 
     /** IDE 模式：MONACO / CODE_SERVER。 */
+    @Pattern(regexp = "^(MONACO|CODE_SERVER)$", message = "IDE 模式仅支持 MONACO/CODE_SERVER")
     private String ideMode;
 
     /** CDN 白名单 JSON 字符串；空串表示恢复默认。 */
+    @Size(max = 2048)
     private String cdnAllowlist;
 
     /** 预览域基名覆盖。 */

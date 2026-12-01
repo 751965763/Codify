@@ -20,6 +20,4 @@ public interface UserMapper extends BaseMapper<User> {
                                         @Param("keyword") String keyword,
                                         @Param("limit") int limit);
 
-    /** 按组织查询用户 ID；orgId 为空表示未分组用户。 */
-    List<Long> selectIdsByOrganization(@Param("orgId") Long orgId, @Param("limit") int limit);
 }

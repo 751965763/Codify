@@ -7,7 +7,7 @@ import { nextTick, onBeforeUnmount, ref, watch } from 'vue';
 
 import { NButton, NEmpty, NModal, NSpin, NTag } from 'naive-ui';
 
-import { languageForFileName, monaco, setupMonaco } from '#/codify/editor/monaco';
+import { languageForFileName, monaco, setupMonaco, type Monaco } from '#/codify/editor/monaco';
 import { snapshotApi, type SnapshotApi } from '#/api/codify/snapshot';
 
 const props = defineProps<{
@@ -22,6 +22,7 @@ const emit = defineEmits<{ (e: 'update:show', v: boolean): void }>();
 const loading = ref(false);
 const entries = ref<SnapshotApi.DiffEntry[]>([]);
 const activePath = ref('');
+const activeEntry = ref<SnapshotApi.DiffEntry | null>(null);
 
 const originalHost = ref<HTMLDivElement | null>(null);
 let diffEditor: Monaco.editor.IStandaloneDiffEditor | null = null;
@@ -44,8 +45,10 @@ async function loadDiff() {
   try {
     entries.value =
       (await snapshotApi.diff(props.snapshotA.id, props.snapshotB.id)) ?? [];
-    if (entries.value.length > 0) {
-      activePath.value = entryPath(entries.value[0])!;
+    const first = entries.value[0];
+    if (first) {
+      activePath.value = entryPath(first);
+      activeEntry.value = first;
       await showFile();
     }
   } finally {
@@ -69,16 +72,16 @@ async function showFile() {
   const lang = languageForFileName(activePath.value);
   let oldContent = '';
   let newContent = '';
-  if (activePath.value) {
+  if (activeEntry.value?.changeType !== 'DELETE' && activeEntry.value?.changeType !== 'ADD') {
     try {
-      oldContent = props.snapshotA.type === 'AUTO'
-        ? (await snapshotApi.readFileAt(props.snapshotA.id, activePath.value)).content
-        : (await snapshotApi.readFileAt(props.snapshotA.id, activePath.value)).content;
+      oldContent = (await snapshotApi.readFileAt(props.snapshotA.id, activeEntry.value?.oldPath || activePath.value)).content;
     } catch {
       oldContent = '';
     }
+  }
+  if (activeEntry.value?.changeType !== 'ADD' && activeEntry.value?.changeType !== 'DELETE') {
     try {
-      newContent = (await snapshotApi.readFileAt(props.snapshotB.id, activePath.value)).content;
+      newContent = (await snapshotApi.readFileAt(props.snapshotB.id, activeEntry.value?.newPath || activePath.value)).content;
     } catch {
       newContent = '';
     }
@@ -88,6 +91,12 @@ async function showFile() {
   originalModel = monaco.editor.createModel(oldContent, lang);
   modifiedModel = monaco.editor.createModel(newContent, lang);
   diffEditor.setModel({ modified: modifiedModel, original: originalModel });
+}
+
+function selectEntry(entry: SnapshotApi.DiffEntry) {
+  activeEntry.value = entry;
+  activePath.value = entryPath(entry);
+  void showFile();
 }
 
 function close() {
@@ -147,10 +156,13 @@ onBeforeUnmount(() => {
             :key="entryPath(entry)"
             class="flex cursor-pointer items-center justify-between gap-1 rounded px-2 py-1 text-xs hover:bg-gray-100 dark:hover:bg-gray-700"
             :class="{ 'bg-primary-50': activePath === entryPath(entry) }"
-            @click="activePath = entryPath(entry)!; showFile()"
+            @click="selectEntry(entry)"
           >
             <span class="truncate" :title="entryPath(entry)">
-              {{ entryPath(entry).split('/').pop() }}
+              <template v-if="entry.oldPath && entry.newPath && entry.oldPath !== entry.newPath">
+                {{ entry.oldPath }} → {{ entry.newPath }}
+              </template>
+              <template v-else>{{ entryPath(entry).split('/').pop() }}</template>
             </span>
             <NTag size="tiny" :bordered="false" :type="(TYPE_COLOR[entry.changeType] ?? 'default') as never">
               {{ entry.changeType }}

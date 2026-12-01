@@ -47,7 +47,7 @@ public class SubmissionService {
     private final SysMessageMapper messageMapper;
     private final ApplicationEventPublisher eventPublisher;
 
-    record SubmissionPushEvent(Path gitBase, Long courseId, Path workTree,
+    record SubmissionPushEvent(Long submissionId, Path gitBase, Long courseId, Path workTree,
                                String branch, String gitCommit) {
     }
 
@@ -57,7 +57,8 @@ public class SubmissionService {
 
     /** 提交结果（FR-05-03 提交单核心字段）。 */
     public record SubmitResult(Long submissionId, Integer attemptNo, String gitCommit,
-                               String status, Long snapshotId, String message) {
+                               String status, Long snapshotId, String message,
+                               String syncStatus) {
     }
 
     /**
@@ -115,6 +116,9 @@ public class SubmissionService {
         submission.setAttemptNo((int) used + 1);
         submission.setGitCommit(snapshot.gitCommit());
         submission.setStatus(status);
+        submission.setSyncStatus(CodeSubmission.SYNC_PENDING);
+        submission.setSyncFailReason(null);
+        submission.setSyncedAt(null);
         submission.setLateReason(status.equals(CodeSubmission.STATUS_LATE) ? lateReason : null);
         submission.setSubmittedAt(LocalDateTime.now());
         submissionMapper.insert(submission);
@@ -125,14 +129,14 @@ public class SubmissionService {
                 assignmentId, assignment.getTitle(), submission.getAttemptNo(),
                 snapshot.gitCommit(), status));
         Path gitBase = Path.of(gitBaseDir);
-        eventPublisher.publishEvent(new SubmissionPushEvent(gitBase, courseId,
+        eventPublisher.publishEvent(new SubmissionPushEvent(submission.getId(), gitBase, courseId,
                 workspaceService.workspaceRoot().resolve(ws.getNamespace()),
                 "a" + assignmentId + "-u" + userId, snapshot.gitCommit()));
 
         return new SubmitResult(submission.getId(), submission.getAttemptNo(),
                 snapshot.gitCommit(), status, snapshot.id(),
                 "提交成功：第 " + submission.getAttemptNo() + " 次提交，commit "
-                        + snapshot.gitCommit().substring(0, 8));
+                        + snapshot.gitCommit().substring(0, 8), CodeSubmission.SYNC_PENDING);
     }
 
     /** 全班提交列表（FR-05-05）：任课教师查看，含未提交学生。 */
@@ -141,6 +145,20 @@ public class SubmissionService {
         EduAssignment assignment = assignmentService.get(assignmentId);
         courseService.assertCourseManageable(assignment.getCourseId());
         return submissionMapper.selectDetailsByAssignment(assignmentId).stream()
+                .map(this::toRow).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<SubmissionRow> listMineForAssignment(Long assignmentId) {
+        EduAssignment assignment = assignmentService.get(assignmentId);
+        Long userId = cn.dev33.satoken.stp.StpUtil.getLoginIdAsLong();
+        if (userId == null) {
+            throw new BusinessException(ApiCode.UNAUTHORIZED, "未登录或登录已过期");
+        }
+        if (!cn.dev33.satoken.stp.StpUtil.hasRole("super-admin")) {
+            workspaceService.assertCourseAccess(assignment.getCourseId(), userId);
+        }
+        return submissionMapper.selectDetailsByAssignmentAndStudent(assignmentId, userId).stream()
                 .map(this::toRow).toList();
     }
 
@@ -187,6 +205,41 @@ public class SubmissionService {
         CodeSubmission submission = get(submissionId);
         assertAccess(submission, userId);
         return toRow(requiredDetail(submissionId));
+    }
+
+    /**
+     * 重试前重新校验权限、课程、工作区、学生与冻结快照；返回原提交的同步事件。
+     * 远程推送与状态写回由 SubmissionSyncService 在事务外执行。
+     */
+    @Transactional(readOnly = true)
+    public SubmissionPushEvent prepareSyncRetry(Long submissionId, Long userId) {
+        if (userId == null) {
+            throw new BusinessException(ApiCode.UNAUTHORIZED, "未登录或登录已过期");
+        }
+        CodeSubmission submission = get(submissionId);
+        EduAssignment assignment = assignmentService.get(submission.getAssignmentId());
+        boolean owner = userId.equals(submission.getStudentId());
+        if (!owner && !cn.dev33.satoken.stp.StpUtil.hasRole("super-admin")) {
+            courseService.assertCourseManageable(assignment.getCourseId());
+        } else if (owner && !cn.dev33.satoken.stp.StpUtil.hasRole("super-admin")) {
+            workspaceService.assertCourseAccess(assignment.getCourseId(), userId);
+        }
+        WorkspaceService.WorkspaceRef workspace =
+                workspaceService.getWorkspaceRefById(submission.getWorkspaceId());
+        CodeSnapshot snapshot = snapshotService.get(submission.getSnapshotId());
+        if (!java.util.Objects.equals(assignment.getCourseId(), workspace.courseId())
+                || !java.util.Objects.equals(submission.getStudentId(), workspace.userId())
+                || !java.util.Objects.equals(submission.getWorkspaceId(), snapshot.getWorkspaceId())
+                || !java.util.Objects.equals(submission.getGitCommit(), snapshot.getGitCommit())
+                || submission.getGitCommit() == null || submission.getGitCommit().isBlank()) {
+            throw new BusinessException(ApiCode.FORBIDDEN, "提交记录归属或冻结版本校验失败");
+        }
+        if (!CodeSubmission.SYNC_FAILED.equals(submission.getSyncStatus())) {
+            throw new BusinessException(ApiCode.VALIDATION_ERROR, "只有同步失败的提交可以重试");
+        }
+        return new SubmissionPushEvent(submission.getId(), Path.of(gitBaseDir),
+                assignment.getCourseId(), workspaceService.workspaceRoot().resolve(workspace.namespace()),
+                "a" + assignment.getId() + "-u" + submission.getStudentId(), submission.getGitCommit());
     }
 
     @Transactional(readOnly = true)
@@ -253,20 +306,21 @@ public class SubmissionService {
     }
 
     private SubmissionRow toRow(SubmissionDetailRow row) {
-        return new SubmissionRow(row.id(), row.assignmentId(), row.studentId(), row.username(),
-                row.nickname(), row.attemptNo(), row.gitCommit(), row.status(), row.lateReason(),
-                row.score(), row.comment(), row.fileCount(), row.sizeBytes(), row.submittedAt(),
-                row.gradedAt());
+        return new SubmissionRow(row.id(), row.assignmentId(), row.snapshotId(), row.studentId(),
+                row.username(), row.nickname(), row.attemptNo(), row.gitCommit(), row.status(),
+                row.lateReason(), row.score(), row.comment(), row.fileCount(), row.sizeBytes(),
+                row.submittedAt(), row.gradedAt(), row.syncStatus(), row.syncFailReason(), row.syncedAt());
     }
 
     public record AssignmentSubmissionScope(Long courseId, List<Long> studentIds) {
     }
 
-    public record SubmissionRow(Long id, Long assignmentId, Long studentId, String username,
-                                String nickname, Integer attemptNo, String gitCommit,
+    public record SubmissionRow(Long id, Long assignmentId, Long snapshotId, Long studentId,
+                                String username, String nickname, Integer attemptNo, String gitCommit,
                                 String status, String lateReason, Integer score, String comment,
                                 Integer fileCount, Long sizeBytes, LocalDateTime submittedAt,
-                                LocalDateTime gradedAt) {
+                                LocalDateTime gradedAt, String syncStatus, String syncFailReason,
+                                LocalDateTime syncedAt) {
     }
 
     private void notify(Long userId, String type, String payloadJson) {

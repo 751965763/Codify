@@ -10,4 +10,6 @@ public interface SubmissionFacadeService {
     SubmissionPreviewDTO preview(Long id);
 
     SubmissionArchiveDTO archive(Long id) throws java.io.IOException;
+
+    SubmissionArchiveDTO exportAssignment(Long assignmentId) throws java.io.IOException;
 }

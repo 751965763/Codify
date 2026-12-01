@@ -12,6 +12,7 @@ import io.github.kevin.codify.web.dto.req.SnapshotCreateRequest;
 import io.github.kevin.codify.web.dto.resp.SnapshotCreateResultDTO;
 import io.github.kevin.codify.web.dto.resp.SnapshotDTO;
 import io.github.kevin.codify.web.dto.resp.SnapshotFileContentDTO;
+import io.github.kevin.codify.web.dto.resp.SnapshotFileDTO;
 import io.github.kevin.codify.web.dto.resp.SnapshotRollbackDTO;
 import io.github.kevin.codify.web.dto.resp.GiteaRepositoryDTO;
 import jakarta.validation.Valid;
@@ -69,6 +70,12 @@ public class SnapshotController {
     @GetMapping("/{id}/files")
     public R<SnapshotFileContentDTO> readFileAt(@PathVariable Long id, @RequestParam String path) {
         return R.ok(snapshotFacadeService.readFileAt(id, path));
+    }
+
+    @SaCheckPermission("self:snapshot:manage")
+    @GetMapping("/{id}/file-list")
+    public R<List<SnapshotFileDTO>> listFilesAt(@PathVariable Long id) {
+        return R.ok(snapshotFacadeService.listFilesAt(id));
     }
 
     @SaCheckPermission("self:snapshot:manage")

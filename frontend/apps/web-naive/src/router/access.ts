@@ -273,7 +273,7 @@ async function generateAccess(options: GenerateMenuAndRoutesOptions) {
   });
 
   // backend 模式下 generateRoutesByBackend 不会注册 options.routes 中的静态路由，
-  // 需要手动将 /exercise/:questionId、/dashboard/analytics 等详情页/静态路由注册到 router。
+  // 需要手动将 /exercise/:questionId、/dashboard/workspace 等详情页/静态路由注册到 router。
   if (preferences.app.accessMode === 'backend' && options.routes?.length) {
     const router = options.router;
     const root = router.getRoutes().find((item) => item.path === '/');

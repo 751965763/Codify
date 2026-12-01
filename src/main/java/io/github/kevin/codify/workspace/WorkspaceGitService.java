@@ -27,6 +27,8 @@ import org.eclipse.jgit.treewalk.CanonicalTreeParser;
 import org.eclipse.jgit.treewalk.TreeWalk;
 import org.eclipse.jgit.treewalk.filter.PathFilter;
 import org.eclipse.jgit.transport.CredentialsProvider;
+import org.eclipse.jgit.transport.PushResult;
+import org.eclipse.jgit.transport.RemoteRefUpdate;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -233,14 +235,15 @@ public class WorkspaceGitService {
      *
      * @return 推送后的远端分支名（供 Gitea 网页端浏览 / 教师核对）
      */
-    public String pushToCourseRepo(Path workTree, Path courseRepoPath, String branch)
+    public String pushToCourseRepo(Path workTree, Path courseRepoPath, String branch,
+                                   String commitId)
             throws IOException, GitAPIException {
         try (Git git = Git.open(workTree.toFile())) {
             String uri = courseRepoPath.toAbsolutePath().toUri().toString();
-            git.push().setRemote(uri)
+            requireSuccessfulPush(git.push().setRemote(uri)
                     .setRefSpecs(new org.eclipse.jgit.transport.RefSpec(
-                            "refs/heads/" + currentBranch(git) + ":refs/heads/" + branch))
-                    .call();
+                            commitId + ":refs/heads/" + branch))
+                    .call());
             return branch;
         }
     }
@@ -250,10 +253,21 @@ public class WorkspaceGitService {
                                    String commitId, CredentialsProvider credentials)
             throws IOException, GitAPIException {
         try (Git git = Git.open(workTree.toFile())) {
-            git.push().setRemote(remoteUri).setCredentialsProvider(credentials)
+            requireSuccessfulPush(git.push().setRemote(remoteUri).setCredentialsProvider(credentials)
                     .setRefSpecs(new org.eclipse.jgit.transport.RefSpec(
                             commitId + ":refs/heads/" + branch))
-                    .call();
+                    .call());
+        }
+    }
+
+    private void requireSuccessfulPush(Iterable<PushResult> results) throws IOException {
+        for (PushResult result : results) {
+            for (RemoteRefUpdate update : result.getRemoteUpdates()) {
+                if (update.getStatus() != RemoteRefUpdate.Status.OK
+                        && update.getStatus() != RemoteRefUpdate.Status.UP_TO_DATE) {
+                    throw new IOException("Git 推送被拒绝：" + update.getStatus());
+                }
+            }
         }
     }
 

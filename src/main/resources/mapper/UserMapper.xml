@@ -17,19 +17,6 @@
         LIMIT #{limit}
     </select>
 
-    <select id="selectIdsByOrganization" resultType="java.lang.Long">
-        SELECT id
-        FROM `user`
-        <where>
-            <if test="orgId == null">
-                org_id IS NULL
-            </if>
-            <if test="orgId != null">
-                org_id = #{orgId}
-            </if>
-        </where>
-        LIMIT #{limit}
-    </select>
     <select id="countByOrganization" resultType="io.github.kevin.codify.mapper.projection.OrgUserCountProjection$Row">
         SELECT org_id AS orgId, COUNT(*) AS cnt
         FROM `user`

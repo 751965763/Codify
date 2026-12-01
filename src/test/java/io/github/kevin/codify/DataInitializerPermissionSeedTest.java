@@ -48,7 +48,8 @@ class DataInitializerPermissionSeedTest {
             "self:profile:view", "self:password:update", "self:dashboard:view",
             "self:progress:view", "self:learning:manage", "self:browser-error:report",
             "self:watermark:view", "self:image:upload", "self:share:access",
-            "self:snapshot:manage", "self:help:manage");
+            "self:snapshot:manage", "self:help:manage",
+            "self:message:view", "self:message:update");
 
     @Test
     void repeatedSeedAddsSelfAndStudentExamPermissionsWithoutManagementGrants() {
@@ -140,8 +141,12 @@ class DataInitializerPermissionSeedTest {
                 code.startsWith("user:") || code.startsWith("role:") || code.startsWith("menu:")
                         || code.startsWith("permission:") || code.startsWith("organization:")
                         || code.startsWith("edu:course:list") || code.startsWith("edu:assignment:list")
+                        || code.startsWith("edu:course-template:")
                         || code.startsWith("edu:submission:list") || code.startsWith("exam:paper:")
                         || code.startsWith("exam:question:")));
+        assertTrue(grantsByRole.get(teacher.getId()).containsAll(Set.of(
+                "edu:course-template:list", "edu:course-template:add",
+                "edu:course-template:update", "edu:course-template:delete")));
     }
 
     private static Role role(Long id, String code) {

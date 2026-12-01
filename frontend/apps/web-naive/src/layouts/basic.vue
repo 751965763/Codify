@@ -10,16 +10,18 @@ import {
   UserDropdown,
 } from '@vben/layouts';
 import { preferences } from '@vben/preferences';
+import MessageBell from '#/components/MessageBell.vue';
 import { getWatermarkConfig } from '#/api/system/watermark';
 import { useAccessStore, useUserStore } from '@vben/stores';
 
 import { $t } from '#/locales';
-import { useAuthStore } from '#/store';
+import { useAuthStore, useMessageStore } from '#/store';
 import LoginForm from '#/views/_core/authentication/login.vue';
 
 const router = useRouter();
 const userStore = useUserStore();
 const authStore = useAuthStore();
+const messageStore = useMessageStore();
 const accessStore = useAccessStore();
 const { destroyWatermark, updateWatermark } = useWatermark();
 
@@ -43,6 +45,7 @@ const displayName = computed(() => {
 });
 
 async function handleLogout() {
+  messageStore.$reset();
   await authStore.logout(false);
 }
 
@@ -105,6 +108,9 @@ onBeforeUnmount(() => {
     @clear-preferences-and-logout="handleLogout"
     @logout="handleLogout"
   >
+    <template #notification>
+      <MessageBell />
+    </template>
     <template #user-dropdown>
       <UserDropdown
         :avatar

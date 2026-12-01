@@ -79,6 +79,32 @@ class ExamStatisticsServiceTest {
     }
 
     @Test
+    @DisplayName("同时绑定超管与学生角色时按全量范围统计")
+    void superAdminRoleWinsOverStudentRole() {
+        when(mapper.groupByOrg("ALL", null, null)).thenReturn(List.of(group("9", "一班", 5L)));
+        when(mapper.groupByChapter("ALL", null, null)).thenReturn(List.of());
+        when(mapper.groupByStatus("ALL", null, null)).thenReturn(List.of());
+        when(mapper.countTotal("ALL", null, null)).thenReturn(5L);
+
+        try (MockedStatic<StpUtil> stp = mockStatic(StpUtil.class)) {
+            stp.when(StpUtil::isLogin).thenReturn(true);
+            stp.when(StpUtil::getLoginIdAsLong).thenReturn(1L);
+            stp.when(() -> StpUtil.hasRole("super-admin")).thenReturn(true);
+            stp.when(() -> StpUtil.hasRole("student")).thenReturn(true);
+
+            ExamStatisticsVO result = service.stats();
+
+            assertThat(result.getTotalSessions()).isEqualTo(5L);
+            assertThat(result.getByOrg()).singleElement().satisfies(item -> {
+                assertThat(item.getId()).isEqualTo("9");
+                assertThat(item.getCount()).isEqualTo(5L);
+            });
+            verify(mapper).groupByChapter("ALL", null, null);
+            verifyNoInteractions(userService);
+        }
+    }
+
+    @Test
     @DisplayName("下钻在 Service 再次限制页大小并映射代码练习字段")
     void detailCapsPageSizeAndMapsCodePracticeFields() {
         DetailRow row = new DetailRow();

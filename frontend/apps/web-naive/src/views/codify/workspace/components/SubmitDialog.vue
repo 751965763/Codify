@@ -33,6 +33,9 @@ const assignments = ref<AssignmentApi.AssignmentWithCount[]>([]);
 const selectedId = ref<number | null>(null);
 const lateReason = ref('');
 const result = ref<AssignmentApi.SubmitResult | null>(null);
+const mySubmissions = ref<AssignmentApi.SubmissionRow[]>([]);
+const mySubmissionsLoading = ref(false);
+const retryingSyncId = ref<number | null>(null);
 const errorMsg = ref('');
 
 const selected = computed(() =>
@@ -56,7 +59,6 @@ const selectOptions = computed(() =>
   assignments.value.map((a) => ({
     label: `${a.title}（已交 ${a.attemptCount}/${a.maxAttempts}）`,
     value: a.id,
-    disabled: a.attemptCount >= a.maxAttempts,
   })),
 );
 
@@ -66,26 +68,50 @@ async function load() {
   errorMsg.value = '';
   try {
     assignments.value = (await assignmentApi.listByCourse(props.courseId)) ?? [];
-    // 默认选中第一个还有提交次数的作业
-    const first = assignments.value.find((a) => a.attemptCount < a.maxAttempts);
-    selectedId.value = first?.id ?? null;
+    // 默认选中第一个作业；达到次数上限仍可查看同步失败记录并重试
+    selectedId.value = assignments.value[0]?.id ?? null;
   } finally {
     loading.value = false;
   }
 }
 
+async function loadMySubmissions(assignmentId: number) {
+  mySubmissionsLoading.value = true;
+  try {
+    mySubmissions.value = (await assignmentApi.listMySubmissions(assignmentId)) ?? [];
+  } finally {
+    mySubmissionsLoading.value = false;
+  }
+}
+
+async function retrySync(row: AssignmentApi.SubmissionRow) {
+  retryingSyncId.value = row.id;
+  try {
+    const updated = await assignmentApi.retrySync(row.id);
+    if (updated.syncStatus === 'SYNCED') message.success('同步重试成功');
+    else message.error('同步重试失败，请查看原因');
+    await loadMySubmissions(row.assignmentId);
+  } catch {
+    // 拦截器统一提示
+  } finally {
+    retryingSyncId.value = null;
+  }
+}
+
 async function submit() {
-  if (!selectedId.value) return;
+  const assignmentId = selectedId.value;
+  if (!assignmentId) return;
   submitting.value = true;
   errorMsg.value = '';
   try {
     result.value = await assignmentApi.submit(
-      selectedId.value,
+      assignmentId,
       deadlineState.value === 'LATE_ALLOWED'
         ? lateReason.value.trim() || '迟交'
         : undefined,
     );
     message.success(result.value?.message || '提交成功');
+    await loadMySubmissions(assignmentId).catch(() => {});
   } catch (error) {
     // FR-05-07：异常给出明确错误原因 + 重试入口（对话框保持打开）
     errorMsg.value = (error as Error)?.message ?? '提交失败，请稍后重试';
@@ -94,10 +120,20 @@ async function submit() {
   }
 }
 
+watch(selectedId, (assignmentId) => {
+  if (assignmentId) void loadMySubmissions(assignmentId).catch(() => {});
+});
+
 watch(
   () => props.show,
   (v) => {
-    if (v) load();
+    if (v) {
+      void load().then(() => {
+        if (selectedId.value) {
+          void loadMySubmissions(selectedId.value).catch(() => {});
+        }
+      });
+    }
   },
 );
 </script>
@@ -146,6 +182,40 @@ watch(
           </div>
         </div>
 
+        <div class="mb-3 rounded border border-gray-200 p-3 text-sm dark:border-gray-700">
+          <div class="mb-2 font-medium">我的提交与同步状态</div>
+          <NSpin :show="mySubmissionsLoading">
+            <div v-if="mySubmissions.length === 0" class="text-xs text-gray-400">
+              暂无提交记录
+            </div>
+            <div v-for="row in mySubmissions" :key="row.id" class="mb-2 last:mb-0">
+              <div class="flex flex-wrap items-center gap-2">
+                <span>第 {{ row.attemptNo }} 次</span>
+                <NTag
+                  size="small"
+                  :bordered="false"
+                  :type="row.syncStatus === 'FAILED' ? 'error' : row.syncStatus === 'SYNCED' ? 'success' : 'warning'"
+                >
+                  {{ row.syncStatus === 'FAILED' ? '同步失败' : row.syncStatus === 'SYNCED' ? '已同步' : '待同步' }}
+                </NTag>
+                <span class="font-mono text-xs text-gray-400">{{ row.gitCommit?.slice(0, 8) }}</span>
+                <NButton
+                  v-if="row.syncStatus === 'FAILED'"
+                  size="tiny"
+                  type="warning"
+                  :loading="retryingSyncId === row.id"
+                  @click="retrySync(row)"
+                >
+                  重试同步
+                </NButton>
+              </div>
+              <div v-if="row.syncFailReason" class="mt-1 text-xs text-red-500">
+                {{ row.syncFailReason }}
+              </div>
+            </div>
+          </NSpin>
+        </div>
+
         <NAlert
           v-if="deadlineState === 'LATE_ALLOWED'"
           type="warning"
@@ -161,14 +231,12 @@ watch(
         </NAlert>
 
         <!-- 提交结果（FR-05-03 提交单核心字段 + FR-05-07 反馈） -->
-        <NAlert v-if="result" type="success" class="mb-3" title="提交成功">
+        <NAlert v-if="result" type="success" class="mb-3" title="提交已保存">
           第 {{ result.attemptNo }} 次提交 · commit
           <span class="font-mono">{{ result.gitCommit?.slice(0, 10) }}</span>
-          <NTag v-if="result.status === 'LATE'" size="small" type="warning" class="ml-2">
-            迟交
-          </NTag>
+          <NTag size="small" type="warning" class="ml-2">代码同步中</NTag>
           <div class="mt-1 text-xs text-gray-500">
-            教师可在批改界面还原该版本的页面与代码。可在截止次数内继续修改后再次提交。
+            提交版本已冻结，不受后续编辑影响。同步失败后可在上方按原版本重试。
           </div>
         </NAlert>
         <NAlert v-if="errorMsg" type="error" class="mb-3" title="提交失败">
@@ -176,7 +244,7 @@ watch(
         </NAlert>
       </template>
 
-      <NEmpty v-if="assignments.length > 0 && !selected && !loading" description="所有作业均已达到提交次数上限" />
+      <NEmpty v-if="assignments.length > 0 && !selected && !loading" description="请选择作业查看提交记录" />
     </NSpin>
 
     <template #footer>

@@ -1,12 +1,19 @@
 package io.github.kevin.codify.workspace;
 
+import org.eclipse.jgit.api.Git;
+import org.eclipse.jgit.storage.file.FileRepositoryBuilder;
+import org.eclipse.jgit.lib.ObjectId;
+import org.eclipse.jgit.lib.Repository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Sprint 0 PoC：JGit 服务端 commit / tag / diff / archive 链路验证。
@@ -42,5 +49,38 @@ class WorkspaceGitServicePocTest {
             assertThat(n).isEqualTo(2);
             assertThat(head).isEqualTo(new byte[]{'P', 'K'});
         }
+    }
+
+    @Test
+    void localPushUsesExactCommitAfterHeadMoves(@TempDir Path dir) throws Exception {
+        WorkspaceGitService service = new WorkspaceGitService();
+        Path workTree = dir.resolve("worktree");
+        Files.createDirectories(workTree);
+        String frozenCommit;
+        String laterCommit;
+        try (Git git = Git.init().setDirectory(workTree.toFile()).call()) {
+            Files.writeString(workTree.resolve("index.html"), "frozen");
+            git.add().addFilepattern(".").call();
+            frozenCommit = git.commit().setMessage("frozen").setAuthor("test", "test@example.com")
+                    .setCommitter("test", "test@example.com").call().getName();
+            Files.writeString(workTree.resolve("index.html"), "later");
+            git.add().addFilepattern(".").call();
+            laterCommit = git.commit().setMessage("later").setAuthor("test", "test@example.com")
+                    .setCommitter("test", "test@example.com").call().getName();
+        }
+        Path courseRepo = service.courseRepoPath(dir, 9L);
+        service.ensureCourseBareRepo(dir, 9L);
+
+        service.pushToCourseRepo(workTree, courseRepo, "a4-u8", frozenCommit);
+
+        try (Repository repo = new FileRepositoryBuilder().setGitDir(courseRepo.toFile()).build()) {
+            assertThat(repo.findRef("refs/heads/a4-u8").getObjectId())
+                    .isEqualTo(ObjectId.fromString(frozenCommit));
+        }
+
+        service.pushToCourseRepo(workTree, courseRepo, "a4-u8", laterCommit);
+        assertThatThrownBy(() -> service.pushToCourseRepo(
+                workTree, courseRepo, "a4-u8", frozenCommit))
+                .isInstanceOf(IOException.class).hasMessageContaining("Git 推送被拒绝");
     }
 }

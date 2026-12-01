@@ -35,9 +35,13 @@ export namespace AssignmentApi {
     nickname: null | string;
     score: null | number;
     sizeBytes: number;
+    snapshotId: number;
     status: 'LATE' | 'SUBMITTED';
     studentId: number;
     submittedAt: string;
+    syncStatus: 'FAILED' | 'PENDING' | 'SYNCED';
+    syncFailReason: null | string;
+    syncedAt: null | string;
     username: string;
   }
 
@@ -48,6 +52,7 @@ export namespace AssignmentApi {
     snapshotId: number;
     status: 'LATE' | 'SUBMITTED';
     submissionId: number;
+    syncStatus: 'FAILED' | 'PENDING' | 'SYNCED';
   }
 
   export interface GiteaBranch {
@@ -70,6 +75,19 @@ export namespace AssignmentApi {
     path: string;
     sha: string;
     size: number;
+  }
+
+  export interface GiteaCommit {
+    commitId: string;
+    message: string;
+    committedAt: string;
+    webUrl: string;
+  }
+
+  export interface GiteaCommits {
+    branch: string;
+    webUrl: string;
+    commits: GiteaCommit[];
   }
 
   export interface GiteaTree {
@@ -123,6 +141,20 @@ export const assignmentApi = {
     );
   },
 
+  /** 当前学生某作业的提交记录（含同步状态） */
+  listMySubmissions(assignmentId: number) {
+    return requestClient.get<AssignmentApi.SubmissionRow[]>(
+      `/v1/assignments/${assignmentId}/my-submissions`,
+    );
+  },
+
+  /** 失败后按原提交版本重试同步 */
+  retrySync(id: number) {
+    return requestClient.post<AssignmentApi.SubmissionRow>(
+      `/v1/submissions/${id}/sync-retry`,
+    );
+  },
+
   /** 当前作业在学生 Gitea 分支上的最新代码 */
   listGiteaBranches(assignmentId: number) {
     return requestClient.get<AssignmentApi.GiteaBranches>(
@@ -130,17 +162,28 @@ export const assignmentApi = {
     );
   },
 
-  giteaTree(assignmentId: number, branch: string) {
-    return requestClient.get<AssignmentApi.GiteaTree>(
-      `/v1/assignments/${assignmentId}/gitea/tree`,
+  assignmentArchiveUrl(assignmentId: number) {
+    return `/api/v1/assignments/${assignmentId}/archive`;
+  },
+
+  giteaCommits(assignmentId: number, branch: string) {
+    return requestClient.get<AssignmentApi.GiteaCommits>(
+      `/v1/assignments/${assignmentId}/gitea/commits`,
       { params: { branch } },
     );
   },
 
-  giteaFile(assignmentId: number, branch: string, path: string) {
+  giteaTree(assignmentId: number, branch: string, commitId = '') {
+    return requestClient.get<AssignmentApi.GiteaTree>(
+      `/v1/assignments/${assignmentId}/gitea/tree`,
+      { params: { branch, commitId } },
+    );
+  },
+
+  giteaFile(assignmentId: number, branch: string, path: string, commitId = '') {
     return requestClient.get<AssignmentApi.GiteaFile>(
       `/v1/assignments/${assignmentId}/gitea/file`,
-      { params: { branch, path } },
+      { params: { branch, path, commitId } },
     );
   },
 

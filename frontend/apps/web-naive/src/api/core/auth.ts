@@ -1,3 +1,5 @@
+import { isEmpty } from '@vben/utils';
+
 import { baseRequestClient, requestClient } from '#/api/request';
 
 export namespace AuthApi {
@@ -34,8 +36,15 @@ export async function refreshTokenApi() {
   const resp = await baseRequestClient.post('/v1/auth/refresh', {
     withCredentials: true,
   });
-  const body = resp.data as { code?: number; data?: { accessToken?: string } };
-  return body?.data?.accessToken ?? null;
+  const body = resp.data as
+    | { code?: number; data?: { accessToken?: unknown } }
+    | null
+    | undefined;
+  const accessToken = body?.data?.accessToken;
+  if (typeof accessToken !== 'string' || isEmpty(accessToken.trim())) {
+    throw new Error('刷新响应缺少有效访问令牌');
+  }
+  return accessToken;
 }
 
 /**
