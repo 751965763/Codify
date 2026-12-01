@@ -72,14 +72,21 @@ public class PreviewController {
 
         Path base = workspaceService.workspaceRoot();
         Path root = WorkspacePathUtils.ensureInside(base, base.resolve(ns));
+        String normalizedRemaining = remaining.endsWith("/")
+                ? remaining.substring(0, remaining.length() - 1) : remaining;
         Path target = WorkspacePathUtils.ensureInside(root,
-                remaining.isEmpty() ? root : root.resolve(remaining));
+                normalizedRemaining.isEmpty() ? root : root.resolve(normalizedRemaining));
 
-        // SPA 回退：目录访问 或 未命中时回 index.html（FR-02-05）
+        // 目录访问 或 未命中：先找该目录自身的 index.html（子目录站点，如
+        // static-site/doudou/index.html），找不到再回退工作区根 index.html（SPA，FR-02-05）
         if (Files.isDirectory(target) || !Files.exists(target)) {
-            Path index = WorkspacePathUtils.ensureInside(root, root.resolve("index.html"));
-            if (Files.exists(index)) {
+            Path index = resolveDirectoryIndex(root, target);
+            if (index != null) {
                 return serveFile(index, ns, true);
+            }
+            Path rootIndex = WorkspacePathUtils.ensureInside(root, root.resolve("index.html"));
+            if (Files.exists(rootIndex)) {
+                return serveFile(rootIndex, ns, true);
             }
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                     .body("preview: index.html not found".getBytes(StandardCharsets.UTF_8));
@@ -364,18 +371,41 @@ public class PreviewController {
 
     // ===================== 内部 =====================
 
+    /**
+     * 目录首页解析：优先目录自身的 index.html / index.htm（子目录站点，
+     * 如 {@code static-site/doudou/index.html}）；都没有时返回 null，
+     * 由调用方决定是否回退工作区根 index.html（SPA 路由）。
+     */
+    private Path resolveDirectoryIndex(Path root, Path dir) {
+        for (String name : new String[] {"index.html", "index.htm"}) {
+            Path candidate = WorkspacePathUtils.ensureInside(root, dir.resolve(name));
+            if (Files.isRegularFile(candidate)) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 从通配路径中剥离 /preview/{ns} 前缀，得到工作区内相对路径。
+     *
+     * <p>注意：剥离后剩余部分形如 {@code /static-site/doudou/}，必须以 '/' 开头，
+     * 而 {@link WorkspacePathUtils#normalizeAndValidate} 会把前导 '/' 判为绝对路径并
+     * 抛 403 —— 这是此前"子目录里的 index.html 无法预览"的根因，故此处先去掉前导 '/'。
+     */
     private String extractRemaining(String wildcard, String pattern, String ns) {
         if (wildcard == null) {
             return "";
         }
+        String rest = wildcard;
         String prefix = "/preview/" + ns;
-        if (pattern != null && pattern.startsWith("/preview/{namespace}")) {
-            if (wildcard.startsWith(prefix)) {
-                String rest = wildcard.substring(prefix.length());
-                return WorkspacePathUtils.normalizeAndValidate(rest);
-            }
+        if (pattern != null && pattern.startsWith("/preview/{namespace}") && wildcard.startsWith(prefix)) {
+            rest = wildcard.substring(prefix.length());
         }
-        return WorkspacePathUtils.normalizeAndValidate(wildcard);
+        while (rest.startsWith("/")) {
+            rest = rest.substring(1);
+        }
+        return WorkspacePathUtils.normalizeAndValidate(rest);
     }
 
     private ResponseEntity<byte[]> serveFile(Path file, String ns, boolean fallbackIndex)

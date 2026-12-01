@@ -220,7 +220,7 @@ onBeforeUnmount(() => {
             :key="branch.name"
             type="button"
             class="mb-1 w-full rounded px-2 py-2 text-left hover:bg-gray-100 dark:hover:bg-gray-800"
-            :class="{ 'bg-primary-50 dark:bg-primary-900': activeBranch === branch.name }"
+            :class="{ 'bg-primary-50 text-primary-700': activeBranch === branch.name }"
             @click="selectBranch(branch.name)"
           >
             <div class="flex items-center gap-2 text-sm font-medium">
@@ -244,7 +244,7 @@ onBeforeUnmount(() => {
               :key="commit.commitId"
               type="button"
               class="mb-1 w-full rounded px-2 py-1 text-left hover:bg-gray-100 dark:hover:bg-gray-800"
-              :class="{ 'bg-primary-50 dark:bg-primary-900': activeCommit === commit.commitId }"
+              :class="{ 'bg-primary-50 text-primary-700': activeCommit === commit.commitId }"
               :title="commit.message"
               @click="selectCommit(commit.commitId)"
             >
@@ -261,7 +261,7 @@ onBeforeUnmount(() => {
               :key="entry.path"
               type="button"
               class="mb-1 w-full rounded px-2 py-1 text-left font-mono text-xs hover:bg-gray-100 dark:hover:bg-gray-800"
-              :class="{ 'bg-primary-50 dark:bg-primary-900': activePath === entry.path }"
+              :class="{ 'bg-primary-50 text-primary-700': activePath === entry.path }"
               :title="`${entry.path} · ${formatSize(entry.size)}`"
               @click="openFile(entry.path)"
             >

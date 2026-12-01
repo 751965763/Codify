@@ -333,8 +333,12 @@ const TreeNodeItem = defineComponent({
               'div',
               {
                 class: [
-                  'cursor-pointer truncate rounded px-2 py-1 text-sm hover:bg-gray-100 dark:hover:bg-gray-700',
-                  { 'bg-primary-50': activeTab.value === node.path },
+                  'cursor-pointer truncate rounded px-2 py-1 text-sm',
+                  // 选中态：浅色底纹 + 深色文字。刻意不用 dark: 变体——
+                  // 该组合在明暗两种主题下都是浅底深字，不会出现浅底浅字看不见。
+                  activeTab.value === node.path
+                    ? 'bg-primary-50 font-medium text-primary-700'
+                    : 'text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-700',
                 ],
                 onClick: () => {
                   void openFile(node.path);
@@ -707,11 +711,27 @@ function schedulePreviewReload() {
   }, 1200);
 }
 
+/**
+ * 预览地址：默认预览工作区根目录（后端回退根 index.html）；
+ * 当当前打开的是 html 文件时，直接预览该文件本身，使子目录下的
+ * index.html（如 static-site/doudou/index.html）也能正确渲染，
+ * 其相对资源仍按该文件所在目录解析。
+ */
+const previewBaseUrl = computed(() => {
+  const base = previewInfo.value?.url ?? '';
+  if (!base) return '';
+  const path = activeTab.value;
+  if (!path || !/\.html?$/i.test(path)) return base;
+  const dir = base.endsWith('/') ? base : `${base}/`;
+  return dir + path.split('/').map((seg) => encodeURIComponent(seg)).join('/');
+});
+
 const previewSrc = computed(() => {
-  if (!previewInfo.value) return '';
+  const url = previewBaseUrl.value;
+  if (!url) return '';
   // iframe src 指向独立源（预览子域 / 独立端口），由后端下发
-  const url = previewInfo.value.url;
-  return previewKey.value <= 1 ? url : `${url}?t=${previewKey.value}`;
+  if (previewKey.value <= 1) return url;
+  return `${url}${url.includes('?') ? '&' : '?'}t=${previewKey.value}`;
 });
 
 function reloadPreview() {
@@ -720,11 +740,12 @@ function reloadPreview() {
 
 /** 在浏览器新标签页打开独立源预览：便于调试、验证与复制链接分享。 */
 function openPreviewInBrowser() {
-  if (!previewInfo.value?.url) {
+  const url = previewBaseUrl.value;
+  if (!url) {
     message.warning('预览尚未就绪，请稍后重试');
     return;
   }
-  window.open(previewInfo.value.url, '_blank', 'noopener,noreferrer');
+  window.open(url, '_blank', 'noopener,noreferrer');
 }
 
 /** 发布项目到本地 nginx 发布目录（优先 dist 构建产物，否则源目录）。 */

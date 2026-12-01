@@ -280,7 +280,7 @@ watch(
               :key="file.path"
               type="button"
               class="mb-1 w-full rounded px-2 py-1 text-left font-mono text-xs hover:bg-gray-100 dark:hover:bg-gray-800"
-              :class="{ 'bg-primary-50 dark:bg-primary-900': activeFile === file.path }"
+              :class="{ 'bg-primary-50 text-primary-700': activeFile === file.path }"
               :title="file.path"
               @click="file.size <= 2 * 1024 * 1024 ? readFile(file.path) : message.warning('文件超过 2 MB，请通过 Gitea 查看')"
             >

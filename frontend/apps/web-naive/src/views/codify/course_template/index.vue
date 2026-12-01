@@ -650,8 +650,11 @@ const TemplateTreeNodeItem = defineComponent({
         'div',
         {
           class: [
-            'flex w-full cursor-pointer items-center justify-between gap-2 rounded px-2 py-1 text-sm hover:bg-gray-100 dark:hover:bg-gray-700',
-            { 'bg-primary-50 font-medium': activeFileId.value === file.id },
+            'flex w-full cursor-pointer items-center justify-between gap-2 rounded px-2 py-1 text-sm',
+            // 选中态：浅色底纹 + 深色文字（不用 dark: 变体，明暗主题下都清晰可读）
+            activeFileId.value === file.id
+              ? 'bg-primary-50 font-medium text-primary-700'
+              : 'text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-700',
           ],
           key: file.id,
           onClick: () => void openFile(file),

@@ -155,7 +155,7 @@ onBeforeUnmount(() => {
             v-for="entry in entries"
             :key="entryPath(entry)"
             class="flex cursor-pointer items-center justify-between gap-1 rounded px-2 py-1 text-xs hover:bg-gray-100 dark:hover:bg-gray-700"
-            :class="{ 'bg-primary-50': activePath === entryPath(entry) }"
+            :class="{ 'bg-primary-50 text-primary-700': activePath === entryPath(entry) }"
             @click="selectEntry(entry)"
           >
             <span class="truncate" :title="entryPath(entry)">
