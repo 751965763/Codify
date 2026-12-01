@@ -82,16 +82,33 @@ public class GiteaService {
         }
         RepositoryInfo repository = repository(courseId);
         String organization = repository.organization();
-        send(HttpRequest.newBuilder(endpoint("/orgs/" + organization))
+        // 建组织：Gitea 的创建接口是 POST /orgs（组织名放 body）。
+        // 旧实现打 POST /orgs/{org}，而该路径只支持 GET/PATCH/DELETE，Gitea 直接回 405，
+        // 导致"课程仓库从未真正建出来"。组织已存在时 Gitea 回 422，视为成功。
+        sendIgnoringExists(HttpRequest.newBuilder(endpoint("/orgs"))
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(OBJECT_MAPPER.writeValueAsString(
-                        java.util.Map.of("username", organization)))).build());
-        send(HttpRequest.newBuilder(endpoint("/orgs/" + organization + "/repos"))
+                        java.util.Map.of("username", organization, "visibility", "private")))).build());
+        // 组织下建私有仓库；已存在时 Gitea 回 409/422，同样视为成功（幂等）
+        sendIgnoringExists(HttpRequest.newBuilder(endpoint("/orgs/" + organization + "/repos"))
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(OBJECT_MAPPER.writeValueAsString(java.util.Map.of(
                         "name", repository.repository(), "private", true,
                         "default_branch", "master", "description", "Codify 课程代码版本库")))).build());
         return repository;
+    }
+
+    /** 幂等创建：已存在（409/422）不算失败，其余非 2xx 仍然抛错。 */
+    private void sendIgnoringExists(HttpRequest request) throws IOException, InterruptedException {
+        HttpResponse<String> response = execute(request);
+        int status = response.statusCode();
+        if (status == 409 || status == 422) {
+            log.debug("Gitea 资源已存在，跳过创建：{} -> {}", request.uri(), status);
+            return;
+        }
+        if (status < 200 || status >= 300) {
+            throw new IOException("Gitea API " + status + " " + request.uri());
+        }
     }
 
     public List<BranchInfo> listBranches(Long courseId) throws IOException, InterruptedException {
