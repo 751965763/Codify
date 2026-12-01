@@ -93,6 +93,16 @@ public class WorkspaceGitService {
     }
 
     /**
+     * 当前 HEAD commit id；空仓库（无任何提交）返回 null。
+     * 课程仓库同步用它判断"无提交需先做初始提交"。
+     */
+    public String headCommitId(Path workTree) throws IOException {
+        try (Git git = Git.open(workTree.toFile())) {
+            return HEAD(git) == null ? null : HEAD(git).getName();
+        }
+    }
+
+    /**
      * 提交工作区全部变更。
      *
      * <p>无变更时复用 HEAD commit（命名快照仍生成元数据行，指向当前状态）。

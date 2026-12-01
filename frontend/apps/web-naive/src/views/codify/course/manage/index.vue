@@ -19,6 +19,8 @@ import {
   NPopconfirm,
   NSelect,
   NSpace,
+  NTabPane,
+  NTabs,
   NTag,
   NUpload,
   useDialog,
@@ -34,6 +36,8 @@ import {
   listOrganizations,
   type OrganizationDTO,
 } from '#/api/system/organization';
+
+import CourseRepoPanel from './components/CourseRepoPanel.vue';
 
 const dialog = useDialog();
 const message = useMessage();
@@ -496,7 +500,9 @@ onMounted(loadCourses);
             </NSpace>
           </div>
 
-          <!-- 组织关联区块 -->
+          <NTabs type="line" animated>
+            <NTabPane name="classes" tab="班级与名单">
+              <!-- 组织关联区块 -->
           <div class="mb-4 rounded-lg border border-amber-200 bg-amber-50/60 p-3 dark:border-amber-900 dark:bg-amber-950/30">
             <div class="mb-2 flex items-center justify-between">
               <div class="text-sm font-medium">
@@ -595,6 +601,11 @@ onMounted(loadCourses);
               </tbody>
             </table>
           </div>
+            </NTabPane>
+            <NTabPane name="repo" tab="版本库">
+              <CourseRepoPanel :course-id="detailCourse.id" />
+            </NTabPane>
+          </NTabs>
         </template>
       </NDrawerContent>
     </NDrawer>

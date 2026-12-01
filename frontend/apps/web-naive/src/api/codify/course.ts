@@ -86,6 +86,31 @@ export namespace CourseApi {
     /** 组织内启用用户数（潜在学生数） */
     memberCount: number;
   }
+
+  /** 课程版本库信息（Gitea，与课程为推导式 1:1 映射）；enabled=false 表示集成未启用 */
+  export interface GiteaRepositoryDTO {
+    branchCount: number;
+    enabled: boolean;
+    organization: string;
+    repository: string;
+    webUrl: string;
+  }
+
+  /** 课程下学生分支（workspace-u{userId}） */
+  export interface GiteaBranchDTO {
+    commitId: string;
+    committedAt: string;
+    message: string;
+    name: string;
+    webUrl: string;
+  }
+
+  /** 课程仓库手动同步结果 */
+  export interface GiteaSyncResultDTO {
+    errors: string[];
+    failed: number;
+    synced: number;
+  }
 }
 
 export const courseApi = {
@@ -148,5 +173,28 @@ export const courseApi = {
   /** 设置课程关联组织，返回新增学生数 */
   setCourseOrgs(courseId: number, orgIds: number[]) {
     return requestClient.put<number>(`/v1/courses/${courseId}/orgs`, { orgIds });
+  },
+
+  // ===================== 课程版本库（Gitea） =====================
+
+  /** 课程仓库信息（组织/仓库/地址/分支数） */
+  giteaRepository(courseId: number) {
+    return requestClient.get<CourseApi.GiteaRepositoryDTO>(
+      `/v1/courses/${courseId}/gitea/repository`,
+    );
+  },
+
+  /** 课程下全部学生分支 */
+  giteaBranches(courseId: number) {
+    return requestClient.get<CourseApi.GiteaBranchDTO[]>(
+      `/v1/courses/${courseId}/gitea/branches`,
+    );
+  },
+
+  /** 手动同步：幂等推送课程下全部学生工作区到各自分支 */
+  giteaSync(courseId: number) {
+    return requestClient.post<CourseApi.GiteaSyncResultDTO>(
+      `/v1/courses/${courseId}/gitea/sync`,
+    );
   },
 };
