@@ -47,10 +47,18 @@ if (-not $ROOT) { $ROOT = (Get-Location).Path }
 Set-Location $ROOT
 
 # Docker 凭据按 registry 主机名存储（不含命名空间），docker login 也用主机名
-# 默认上海 ACR（2026-12-01 起 212 会话登录的是上海实例）；可用环境变量 CODIFY_ACR_REGISTRY 覆盖
-$REG = $env:CODIFY_ACR_REGISTRY
-if (-not $REG) { $REG = "registry.cn-shanghai.aliyuncs.com/hbcit_linux" }
-$REG_HOST = ($REG -split '/')[0]
+# 默认双站推送：杭州（历史默认）+ 上海（2026-12-01 新增）。
+# 可用环境变量 CODIFY_ACR_REGISTRY 覆盖为单一 registry（填完整 namespace）。
+$envReg = $env:CODIFY_ACR_REGISTRY
+if ($envReg) {
+    $REGS = @($envReg)
+} else {
+    $REGS = @(
+        "registry.cn-hangzhou.aliyuncs.com/hbcit_linux",
+        "registry.cn-shanghai.aliyuncs.com/hbcit_linux"
+    )
+}
+$REG_HOSTS = @($REGS | ForEach-Object { ($_ -split '/')[0] } | Select-Object -Unique)
 $CONTAINERS = @(
     @{ Name = "codify-app";   Repo = "codify-app" },
     @{ Name = "codify-nginx"; Repo = "codify-nginx" },
@@ -68,7 +76,7 @@ function Assert-Exit([string]$what) {
     }
 }
 
-Write-Host "Codify -> 阿里云 ACR 公开仓库 | tag=$Tag | registry=$REG" -ForegroundColor Green
+Write-Host "Codify -> 阿里云 ACR 公开仓库 | tag=$Tag | registries=$($REGS -join ', ')" -ForegroundColor Green
 
 # ---------------------------------------------------------------- [1/5]
 Write-Step "[1/5] 检查 Docker daemon"
@@ -80,11 +88,13 @@ Write-Step "[2/5] 检查 ACR 登录凭据"
 $helper = Get-Command docker-credential-desktop.exe -ErrorAction SilentlyContinue
 if ($helper) {
     $cred = (& $helper.Source list 2>$null | Out-String)
-    if ($cred -match [regex]::Escape($REG_HOST)) {
-        Write-Host "    凭据已就绪（Docker Desktop credential store）"
-    } else {
-        Write-Host "    警告：凭据列表中没有 $REG_HOST，push 可能失败；请先执行" -ForegroundColor Yellow
-        Write-Host "        docker login --username=AllanFeng $REG_HOST" -ForegroundColor Yellow
+    foreach ($rh in $REG_HOSTS) {
+        if ($cred -match [regex]::Escape($rh)) {
+            Write-Host "    凭据已就绪：$rh（Docker Desktop credential store）"
+        } else {
+            Write-Host "    警告：凭据列表中没有 $rh，push 可能失败；请先执行" -ForegroundColor Yellow
+            Write-Host "        docker login --username=AllanFeng $rh" -ForegroundColor Yellow
+        }
     }
 } else {
     Write-Host "    未找到 credential helper，跳过检查（push 若报 unauthorized 请手动 docker login）" -ForegroundColor Yellow
@@ -125,21 +135,29 @@ foreach ($c in $CONTAINERS) {
 }
 
 # ---------------------------------------------------------------- [5/5]
-Write-Step "[5/5] docker commit + docker push"
+Write-Step "[5/5] docker commit + docker push（双站）"
 foreach ($c in $CONTAINERS) {
     if ($ExcludeMysql -and $c.Name -eq "codify-mysql") { continue }
     $name = $c.Name
-    $target = "$REG/$($c.Repo):$Tag"
-    Write-Host "---- $name -> $target"
-    docker commit $name $target
+    # 先 commit 到本地 tag，再分别推到各站，避免重复 commit
+    $localTarget = "$($c.Repo):$Tag"
+    docker commit $name $localTarget
     Assert-Exit "docker commit $name"
-    # --platform linux/amd64 排除 OCI attestation，兼容 ACR 老网关
-    docker push --platform linux/amd64 $target
-    Assert-Exit "docker push $target"
+    foreach ($reg in $REGS) {
+        $target = "$reg/$($c.Repo):$Tag"
+        docker tag $localTarget $target
+        Assert-Exit "docker tag $localTarget $target"
+        Write-Host "---- $name -> $target"
+        # --platform linux/amd64 排除 OCI attestation，兼容 ACR 老网关
+        docker push --platform linux/amd64 $target
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host "警告：推送失败 $target（可能是该站未登录），继续其它站" -ForegroundColor Yellow
+        }
+    }
 }
 
 Write-Host ""
-Write-Host "完成。三镜像已推送到 $REG（tag=$Tag）。" -ForegroundColor Green
+Write-Host "完成。镜像已推送到 $($REGS -join ', ')（tag=$Tag）。" -ForegroundColor Green
 Write-Host "目标服务器更新（同名 tag 被覆盖，必须显式 pull）：" -ForegroundColor Green
 Write-Host "    cd deploy && docker compose pull && docker compose up -d"
 Write-Host "提示：docker commit 不含 mysql-data / app-upload 卷数据；业务数据迁移用 deploy/SQL/2data.sql。"
