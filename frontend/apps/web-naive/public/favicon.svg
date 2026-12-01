@@ -1,9 +1,28 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Codify">
-  <!-- 深色圆角底：保证白色线段在浅色标签栏上依然可见 -->
-  <rect width="64" height="64" rx="14" fill="#0B1220" />
-  <!-- 四色方形轮廓：每条边顺时针错开 6px，端点互不连接 -->
-  <path d="M21 15h28" stroke="#3B82F6" stroke-width="7" stroke-linecap="round" />
-  <path d="M49 21v28" stroke="#06B6D4" stroke-width="7" stroke-linecap="round" />
-  <path d="M43 49H15" stroke="#EF4444" stroke-width="7" stroke-linecap="round" />
-  <path d="M15 43V15" stroke="#FFFFFF" stroke-width="7" stroke-linecap="round" />
+  <defs>
+    <!-- 蓝 -> 紫 对角渐变 -->
+    <linearGradient id="bluePurple" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3B82F6"/>
+      <stop offset="0.55" stop-color="#6366F1"/>
+      <stop offset="1" stop-color="#8B5CF6"/>
+    </linearGradient>
+    <linearGradient id="purpleBlue" x1="1" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8B5CF6"/>
+      <stop offset="0.5" stop-color="#6366F1"/>
+      <stop offset="1" stop-color="#3B82F6"/>
+    </linearGradient>
+    <linearGradient id="lightBlue" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#60A5FA"/>
+      <stop offset="1" stop-color="#A78BFA"/>
+    </linearGradient>
+  </defs>
+
+  <!-- 深色圆角底：保证在浅色标签栏上依然清晰 -->
+  <rect width="64" height="64" rx="14" fill="#0B1220"/>
+
+  <!-- 三个圆角方块：上方两个并排拼接，下方一个居中叠放并上压，形成层次 -->
+  <rect x="7"  y="7"  width="23" height="23" rx="6" fill="url(#bluePurple)"/>
+  <rect x="34" y="7"  width="23" height="23" rx="6" fill="url(#purpleBlue)"/>
+  <rect x="20.5" y="30" width="23" height="23" rx="6" fill="url(#lightBlue)"
+        stroke="#0B1220" stroke-width="2.5"/>
 </svg>
