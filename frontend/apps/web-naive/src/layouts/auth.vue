@@ -6,6 +6,8 @@ import { preferences } from '@vben/preferences';
 
 import { $t } from '#/locales';
 
+import CodeEditorAnimation from './code-editor-animation.vue';
+
 const appName = computed(() => preferences.app.name);
 const logo = computed(() => preferences.logo.source);
 const logoDark = computed(() => preferences.logo.sourceDark);
@@ -45,6 +47,10 @@ const logoDark = computed(() => preferences.logo.sourceDark);
           <p class="codify-brand__eyebrow">编程学习 · 上机考试 · 教学洞察</p>
           <h1 class="codify-brand__title">Codify</h1>
           <p class="codify-brand__tagline">写代码，见真章</p>
+
+          <!-- HTML 编辑器动画主视觉：打字机逐行显现 + 光标闪烁 + 轻微浮动 -->
+          <CodeEditorAnimation class="codify-brand__editor" />
+
           <ul class="codify-brand__values">
             <li>
               <svg
@@ -223,8 +229,17 @@ const logoDark = computed(() => preferences.logo.sourceDark);
   font-weight: 500;
   line-height: 1.4;
   color: hsl(var(--primary-foreground) / 0.94);
-  margin: 0 0 32px;
+  margin: 0 0 28px;
 }
+
+/* ---------- HTML 编辑器动画主视觉（组件包装） ---------- */
+.codify-brand__editor {
+  position: relative;
+  z-index: 2;
+  max-width: 470px;
+  margin: 0 0 28px;
+}
+
 .codify-brand__values {
   list-style: none;
   margin: 0;
