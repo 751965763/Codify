@@ -1,12 +1,17 @@
 package io.github.kevin.codify.workspace;
 
 import cn.dev33.satoken.stp.StpUtil;
+import io.github.kevin.codify.common.ApiCode;
 import io.github.kevin.codify.common.BusinessException;
+import io.github.kevin.codify.entity.EduAssignment;
 import io.github.kevin.codify.entity.EduCourse;
 import io.github.kevin.codify.entity.Workspace;
 import io.github.kevin.codify.ide.IdeProperties;
 import io.github.kevin.codify.ide.IdeSessionService;
+import io.github.kevin.codify.mapper.EduAssignmentMapper;
+import io.github.kevin.codify.mapper.ExamQuestionMapper;
 import io.github.kevin.codify.service.CourseTemplateService;
+import io.github.kevin.codify.service.TaskTemplateService;
 import io.github.kevin.codify.web.dto.resp.WorkspaceArchiveDTO;
 import io.github.kevin.codify.web.dto.resp.WorkspaceDTO;
 import io.github.kevin.codify.web.dto.resp.WorkspaceIdeDTO;
@@ -17,6 +22,8 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.util.List;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -36,6 +43,9 @@ public class WorkspaceFacadeServiceImpl implements WorkspaceFacadeService {
     private final IdeProperties ideProperties;
     private final IdeSessionService ideSessionService;
     private final CourseTemplateService courseTemplateService;
+    private final TaskTemplateService taskTemplateService;
+    private final EduAssignmentMapper assignmentMapper;
+    private final ExamQuestionMapper examQuestionMapper;
 
     @Override
     @Transactional
@@ -48,6 +58,80 @@ public class WorkspaceFacadeServiceImpl implements WorkspaceFacadeService {
     @Override
     public WorkspaceDTO info(Long id) {
         return toDTO(owned(id));
+    }
+
+    @Override
+    @Transactional
+    public WorkspaceDTO applyTaskTemplate(Long workspaceId, String ownerType, Long ownerId) {
+        Long userId = StpUtil.getLoginIdAsLong();
+        Workspace workspace = workspaceService.getOwned(workspaceId,
+                StpUtil.hasRole("super-admin") ? null : userId);
+        workspaceService.assertCourseAccess(workspace.getCourseId(), userId);
+        validateActivity(ownerType, ownerId, workspace.getCourseId());
+
+        List<TaskTemplateService.SeedFile> seeds = taskTemplateService.seedFiles(ownerType, ownerId);
+        if (seeds.isEmpty()) {
+            return toDTO(workspace);
+        }
+
+        String subdir = TaskTemplateService.OWNER_ASSIGNMENT.equals(ownerType)
+                ? "assignments/a" + ownerId : "practices/q" + ownerId;
+        Path base = workspaceService.workspaceRoot();
+        Path workspaceDir = WorkspacePathUtils.ensureInside(base,
+                base.resolve(WorkspacePathUtils.validateNamespace(workspace.getNamespace())));
+        for (TaskTemplateService.SeedFile seed : seeds) {
+            String relative = WorkspacePathUtils.normalizeAndValidate(subdir + "/" + seed.path());
+            Path target = WorkspacePathUtils.ensureInside(workspaceDir, workspaceDir.resolve(relative));
+            try {
+                Files.createDirectories(target.getParent());
+                // 幂等：已有学生代码绝不覆盖；并发播种时另一方先写入也视为成功。
+                Files.write(target, seed.content(), StandardOpenOption.CREATE_NEW);
+            } catch (IOException e) {
+                if (!Files.exists(target)) {
+                    throw new BusinessException(ApiCode.INTERNAL, "模板播种失败：" + e.getMessage());
+                }
+            }
+        }
+        workspaceService.touch(workspace.getId());
+        return toDTO(workspace, activityEntryIfExists(workspace, workspaceDir, subdir, ownerType, ownerId));
+    }
+
+    /** ASSIGNMENT 校验归属课程一致；QUESTION 仅确认题目存在，不强制课程关联。 */
+    private void validateActivity(String ownerType, Long ownerId, Long courseId) {
+        if (ownerId == null) {
+            throw new BusinessException(ApiCode.VALIDATION_ERROR, "模板对象 ID 不能为空");
+        }
+        if (TaskTemplateService.OWNER_ASSIGNMENT.equals(ownerType)) {
+            EduAssignment assignment = assignmentMapper.selectById(ownerId);
+            if (assignment == null) {
+                throw new BusinessException(ApiCode.NOT_FOUND, "作业不存在");
+            }
+            if (!courseId.equals(assignment.getCourseId())) {
+                throw new BusinessException(ApiCode.FORBIDDEN, "作业不属于该工作区课程");
+            }
+        } else if (TaskTemplateService.OWNER_QUESTION.equals(ownerType)) {
+            if (examQuestionMapper.selectById(ownerId) == null) {
+                throw new BusinessException(ApiCode.NOT_FOUND, "题目不存在");
+            }
+        } else {
+            throw new BusinessException(ApiCode.VALIDATION_ERROR, "模板对象类型非法：" + ownerType);
+        }
+    }
+
+    /** 活动模板子目录入口真实存在时优先返回，否则回退课程模板入口。 */
+    private String activityEntryIfExists(Workspace workspace, Path workspaceDir, String subdir,
+                                         String ownerType, Long ownerId) {
+        String entry = taskTemplateService.entryPathOf(ownerType, ownerId);
+        if (entry == null || entry.isBlank()) {
+            return null;
+        }
+        try {
+            String relative = WorkspacePathUtils.normalizeAndValidate(subdir + "/" + entry);
+            Path target = WorkspacePathUtils.ensureInside(workspaceDir, workspaceDir.resolve(relative));
+            return Files.isRegularFile(target) ? relative : null;
+        } catch (BusinessException e) {
+            return null;
+        }
     }
 
     @Override
@@ -189,11 +273,16 @@ public class WorkspaceFacadeServiceImpl implements WorkspaceFacadeService {
     }
 
     private WorkspaceDTO toDTO(Workspace workspace) {
+        return toDTO(workspace, null);
+    }
+
+    private WorkspaceDTO toDTO(Workspace workspace, String preferredEntry) {
+        String entry = preferredEntry != null ? preferredEntry : entryPathIfExists(workspace);
         return new WorkspaceDTO(workspace.getCourseId(),
                 workspace.getLastActiveAt() == null ? null : workspace.getLastActiveAt().toString(),
                 workspace.getNamespace(), workspace.getPreviewDomain(), workspace.getRuntimeMode(),
                 workspaceService.ideMode(workspace.getCourseId()), workspace.getSizeBytes(), workspace.getId(),
-                entryPathIfExists(workspace));
+                entry);
     }
 
     /**

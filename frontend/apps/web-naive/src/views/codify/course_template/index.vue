@@ -1,9 +1,9 @@
 <script setup lang="ts">
 /**
- * 课程案例模板管理（一课一套，任课教师/超管维护）。
+ * 案例模板管理（课程 / 作业 / 练习，任课教师/超管维护）。
  *
- * 流程：选择课程 → 拉取该课程模板详情（后端做任课校验）→ 浏览文件列表、编辑文本
- * 文件、下载二进制文件、设置入口文件、上传文件/zip、删除模板或单个文件。
+ * 顶部选择对象类型与对象：COURSE 走 courseTemplateApi，ASSIGNMENT/QUESTION 走
+ * taskTemplateApi；两者 DTO 字段同名，经统一 adapter 复用同一套浏览/编辑逻辑。
  * 目录名 course_template 与后端菜单 component 保持一致，不要改名。
  */
 defineOptions({ name: 'CourseTemplatePage' });
@@ -43,11 +43,13 @@ import {
 
 import { useAccessStore } from '@vben/stores';
 
+import { assignmentApi, type AssignmentApi } from '#/api/codify/assignment';
 import { courseApi, type CourseApi } from '#/api/codify/course';
+import { courseTemplateApi } from '#/api/codify/course-template';
 import {
-  courseTemplateApi,
-  type CourseTemplateApi,
-} from '#/api/codify/course-template';
+  taskTemplateApi,
+  type TaskTemplateApi,
+} from '#/api/codify/task-template';
 import {
   languageForFileName,
   monaco,
@@ -68,11 +70,71 @@ const message = useMessage();
 const dialog = useDialog();
 
 // ===================== 状态 =====================
+type TemplateOwnerType = 'ASSIGNMENT' | 'COURSE' | 'QUESTION';
+
+/** 课程模板与活动模板 DTO 的公共结构（字段同名，仅入口键不同） */
+interface TemplateFileDTO {
+  binary: boolean;
+  id: number;
+  path: string;
+  sizeBytes: number;
+  updatedAt: string;
+}
+interface TemplateDTO {
+  /** COURSE 模板无此字段（视为已配置）；ASSIGNMENT/QUESTION 由后端返回 */
+  configured?: boolean;
+  entryPath: string;
+  fileCount: number;
+  files: TemplateFileDTO[];
+  id?: number;
+  status: number;
+  totalBytes: number;
+  updatedAt: null | string;
+}
+interface TemplateFileContentDTO {
+  binary: boolean;
+  content: null | string;
+  fileId: number;
+  path: string;
+}
+interface TemplateUpdateRequest {
+  entryPath?: string;
+  status?: number;
+}
+
+/** 统一 API 适配器：屏蔽课程模板 / 活动模板两套后端接口 */
+interface TemplateAdapter {
+  deleteFile(fileId: number): Promise<void>;
+  downloadUrl(fileId: number): string;
+  get(): Promise<TemplateDTO>;
+  importArchive(file: File, overwrite: boolean): Promise<void>;
+  readFile(fileId: number): Promise<TemplateFileContentDTO>;
+  remove(): Promise<void>;
+  saveFile(fileId: number, content: string): Promise<void>;
+  update(data: TemplateUpdateRequest): Promise<void>;
+  uploadFiles(files: File[], overwrite: boolean): Promise<void>;
+}
+
+const ownerTypeOptions = [
+  { label: '课程', value: 'COURSE' as const },
+  { label: '作业', value: 'ASSIGNMENT' as const },
+  { label: '练习', value: 'QUESTION' as const },
+];
+const ownerType = ref<TemplateOwnerType>('COURSE');
+
 const courses = ref<CourseApi.CourseDTO[]>([]);
 const coursesLoading = ref(false);
 const selectedCourseId = ref<number | null>(null);
 
-const detail = ref<CourseTemplateApi.CourseTemplateDTO | null>(null);
+const assignments = ref<AssignmentApi.AssignmentWithCount[]>([]);
+const assignmentsLoading = ref(false);
+const selectedAssignmentId = ref<number | null>(null);
+
+const questions = ref<TaskTemplateApi.QuestionOptionDTO[]>([]);
+const questionsLoading = ref(false);
+const selectedQuestionId = ref<number | null>(null);
+
+const detail = ref<TemplateDTO | null>(null);
 const detailLoading = ref(false);
 const entryPathDraft = ref('');
 const overwrite = ref(false);
@@ -100,6 +162,66 @@ const courseOptions = computed(() =>
     value: course.id,
   })),
 );
+const assignmentOptions = computed(() =>
+  assignments.value.map((assignment) => ({
+    label: assignment.title,
+    value: assignment.id,
+  })),
+);
+const questionOptions = computed(() =>
+  questions.value.map((question) => ({
+    label: question.name || question.title,
+    value: question.id,
+  })),
+);
+
+/** 当前选中对象的 id：COURSE=课程 / ASSIGNMENT=作业 / QUESTION=题目 */
+const currentTargetId = computed(() => {
+  if (ownerType.value === 'COURSE') return selectedCourseId.value;
+  if (ownerType.value === 'ASSIGNMENT') return selectedAssignmentId.value;
+  return selectedQuestionId.value;
+});
+/** 任一选择变化时重新加载模板详情 */
+const ownerKey = computed(() =>
+  currentTargetId.value ? `${ownerType.value}:${currentTargetId.value}` : '',
+);
+
+/** 按当前对象类型返回对应后端实现 */
+const api = computed<TemplateAdapter>(() => {
+  if (ownerType.value === 'COURSE') {
+    const courseId = selectedCourseId.value ?? 0;
+    return {
+      deleteFile: (fileId) => courseTemplateApi.deleteFile(courseId, fileId),
+      downloadUrl: (fileId) => courseTemplateApi.downloadUrl(courseId, fileId),
+      get: () => courseTemplateApi.get(courseId),
+      importArchive: (file, overwriteFiles) =>
+        courseTemplateApi.importArchive(courseId, file, overwriteFiles),
+      readFile: (fileId) => courseTemplateApi.readFile(courseId, fileId),
+      remove: () => courseTemplateApi.remove(courseId),
+      saveFile: (fileId, content) =>
+        courseTemplateApi.saveFile(courseId, fileId, content),
+      update: (data) => courseTemplateApi.update(courseId, data),
+      uploadFiles: (files, overwriteFiles) =>
+        courseTemplateApi.uploadFiles(courseId, files, overwriteFiles),
+    };
+  }
+  const type = ownerType.value as TaskTemplateApi.OwnerType;
+  const ownerId = currentTargetId.value ?? 0;
+  return {
+    deleteFile: (fileId) => taskTemplateApi.deleteFile(type, ownerId, fileId),
+    downloadUrl: (fileId) => taskTemplateApi.downloadUrl(type, ownerId, fileId),
+    get: () => taskTemplateApi.get(type, ownerId),
+    importArchive: (file, overwriteFiles) =>
+      taskTemplateApi.importArchive(type, ownerId, file, overwriteFiles),
+    readFile: (fileId) => taskTemplateApi.readFile(type, ownerId, fileId),
+    remove: () => taskTemplateApi.remove(type, ownerId),
+    saveFile: (fileId, content) =>
+      taskTemplateApi.saveFile(type, ownerId, fileId, content),
+    update: (data) => taskTemplateApi.update(type, ownerId, data),
+    uploadFiles: (files, overwriteFiles) =>
+      taskTemplateApi.uploadFiles(type, ownerId, files, overwriteFiles),
+  };
+});
 
 const activeFile = computed(
   () =>
@@ -193,13 +315,52 @@ async function loadCourses() {
   }
 }
 
+/** 作业下拉：依赖课程，切换课程时重新拉取并重置选择 */
+async function loadAssignments() {
+  const courseId = selectedCourseId.value;
+  assignments.value = [];
+  selectedAssignmentId.value = null;
+  if (!courseId) return;
+  assignmentsLoading.value = true;
+  try {
+    assignments.value = await assignmentApi.listByCourse(courseId);
+    const queryAssignmentId = Number(route.query.assignmentId) || 0;
+    selectedAssignmentId.value =
+      assignments.value.find((item) => item.id === queryAssignmentId)?.id ??
+      assignments.value[0]?.id ??
+      null;
+  } catch {
+    // 拦截器统一提示
+  } finally {
+    assignmentsLoading.value = false;
+  }
+}
+
+/** 练习（上机题）下拉：复用题目管理分页列表 */
+async function loadQuestions() {
+  questionsLoading.value = true;
+  try {
+    // 用课程模板权限保护的专用端点：教师默认无 exam:question:list，
+    // 且该端点只返回 id/名称/要求摘要，不暴露参考答案与客观题选项。
+    questions.value = (await taskTemplateApi.questionOptions()) ?? [];
+    const queryQuestionId = Number(route.query.questionId) || 0;
+    selectedQuestionId.value =
+      questions.value.find((item) => item.id === queryQuestionId)?.id ??
+      questions.value[0]?.id ??
+      null;
+  } catch {
+    // 拦截器统一提示
+  } finally {
+    questionsLoading.value = false;
+  }
+}
+
 /**
  * 加载模板详情。preserveActive=true 时保留当前打开的文件（保存/上传/删除后刷新用），
  * 否则默认打开入口文件对应的文本文件，再回退第一个文本文件。
  */
 async function loadDetail(preserveActive = false) {
-  const courseId = selectedCourseId.value;
-  if (!courseId) {
+  if (!currentTargetId.value) {
     detail.value = null;
     resetEditor();
     return;
@@ -207,7 +368,7 @@ async function loadDetail(preserveActive = false) {
   const previousFileId = activeFileId.value;
   detailLoading.value = true;
   try {
-    const data = await courseTemplateApi.get(courseId);
+    const data = await api.value.get();
     detail.value = data;
     entryPathDraft.value = data.entryPath ?? '';
     const files = data.files ?? [];
@@ -232,8 +393,27 @@ async function loadDetail(preserveActive = false) {
   }
 }
 
-watch(selectedCourseId, () => {
+watch(ownerKey, () => {
   void loadDetail();
+});
+
+watch(ownerType, (type) => {
+  detail.value = null;
+  resetEditor();
+  if (type === 'ASSIGNMENT') {
+    selectedAssignmentId.value = null;
+    void loadAssignments();
+  } else if (type === 'QUESTION') {
+    if (questions.value.length) {
+      selectedQuestionId.value = questions.value[0]?.id ?? null;
+    } else {
+      void loadQuestions();
+    }
+  }
+});
+
+watch(selectedCourseId, () => {
+  if (ownerType.value === 'ASSIGNMENT') void loadAssignments();
 });
 
 // ===================== 文件查看 / 保存 =====================
@@ -266,7 +446,7 @@ function extensionOf(path: string): string {
 }
 
 /** 按扩展名判断是否为图片（大小写不敏感） */
-function isImageFile(file: CourseTemplateApi.CourseTemplateFileDTO): boolean {
+function isImageFile(file: TemplateFileDTO): boolean {
   return IMAGE_EXTENSIONS.has(extensionOf(file.path));
 }
 
@@ -290,12 +470,12 @@ function resetPreview() {
  * 通过下载端点拉取图片字节，构造带正确 MIME 的 Blob 并生成 object URL 供 <n-image> 预览。
  * 该端点返回 application/octet-stream，显式指定 MIME 便于浏览器识别图片。
  */
-async function loadImagePreview(file: CourseTemplateApi.CourseTemplateFileDTO) {
-  if (!selectedCourseId.value) return;
+async function loadImagePreview(file: TemplateFileDTO) {
+  if (!currentTargetId.value) return;
   const token = previewRequestToken;
   try {
     const resp = await fetch(
-      courseTemplateApi.downloadUrl(selectedCourseId.value, file.id),
+      api.value.downloadUrl(file.id),
       {
         headers: {
           Authorization: `Bearer ${useAccessStore().accessToken ?? ''}`,
@@ -320,8 +500,8 @@ async function loadImagePreview(file: CourseTemplateApi.CourseTemplateFileDTO) {
   }
 }
 
-async function openFile(file: CourseTemplateApi.CourseTemplateFileDTO) {
-  if (!selectedCourseId.value) return;
+async function openFile(file: TemplateFileDTO) {
+  if (!currentTargetId.value) return;
   resetPreview();
   activeFileId.value = file.id;
   activeFilePath.value = file.path;
@@ -336,19 +516,14 @@ async function openFile(file: CourseTemplateApi.CourseTemplateFileDTO) {
       if (isImageFile(file)) await loadImagePreview(file);
       return;
     }
-    const data = await courseTemplateApi.readFile(
-      selectedCourseId.value,
-      file.id,
-    );
+    const data = await api.value.readFile(file.id);
     applyingContent = true;
     editorModel?.dispose();
     editorModel = markRaw(
       monaco.editor.createModel(
         data.content ?? '',
         languageForFileName(file.path),
-        monaco.Uri.parse(
-          `codify://course-template/${selectedCourseId.value}/${file.id}`,
-        ),
+        monaco.Uri.parse(`codify://template/${ownerKey.value}/${file.id}`),
       ),
     );
     editor?.updateOptions({ readOnly: false });
@@ -363,16 +538,12 @@ async function openFile(file: CourseTemplateApi.CourseTemplateFileDTO) {
 }
 
 async function saveActiveFile() {
-  const courseId = selectedCourseId.value;
   const file = activeFile.value;
-  if (!courseId || !file || file.binary || !editorModel || saving.value) return;
+  if (!currentTargetId.value || !file || file.binary || !editorModel || saving.value)
+    return;
   saving.value = true;
   try {
-    await courseTemplateApi.saveFile(
-      courseId,
-      file.id,
-      editorModel.getValue(),
-    );
+    await api.value.saveFile(file.id, editorModel.getValue());
     dirty.value = false;
     message.success('文件已保存');
     await loadDetail(true);
@@ -383,12 +554,12 @@ async function saveActiveFile() {
   }
 }
 
-async function downloadFile(file: CourseTemplateApi.CourseTemplateFileDTO) {
-  if (!selectedCourseId.value) return;
+async function downloadFile(file: TemplateFileDTO) {
+  if (!currentTargetId.value) return;
   try {
     // 该端点返回二进制流，需 fetch + blob 并手动携带 Bearer（不走 requestClient）
     const resp = await fetch(
-      courseTemplateApi.downloadUrl(selectedCourseId.value, file.id),
+      api.value.downloadUrl(file.id),
       {
         headers: {
           Authorization: `Bearer ${useAccessStore().accessToken ?? ''}`,
@@ -409,11 +580,10 @@ async function downloadFile(file: CourseTemplateApi.CourseTemplateFileDTO) {
 
 // ===================== 入口文件 / 状态 =====================
 async function onEntryPathChange(value: string) {
-  const courseId = selectedCourseId.value;
-  if (!courseId) return;
+  if (!currentTargetId.value) return;
   entryPathDraft.value = value;
   try {
-    await courseTemplateApi.update(courseId, { entryPath: value });
+    await api.value.update({ entryPath: value });
     message.success('入口文件已更新');
     await loadDetail(true);
   } catch {
@@ -422,10 +592,15 @@ async function onEntryPathChange(value: string) {
 }
 
 async function onStatusChange(value: boolean) {
-  const courseId = selectedCourseId.value;
-  if (!courseId) return;
+  if (!currentTargetId.value) return;
+  // 尚未配置模板时禁止切换状态（后端 update 会抛 NOT_FOUND）
+  if (detail.value?.configured === false) {
+    message.warning('请先上传模板文件，再启用模板');
+    await loadDetail(true);
+    return;
+  }
   try {
-    await courseTemplateApi.update(courseId, { status: value ? 1 : 0 });
+    await api.value.update({ status: value ? 1 : 0 });
     message.success('模板状态已更新');
     await loadDetail(true);
   } catch {
@@ -436,17 +611,13 @@ async function onStatusChange(value: boolean) {
 // ===================== 上传 =====================
 async function handleFilesUpload(options: UploadCustomRequestOptions) {
   const file = options.file.file;
-  if (!file || !selectedCourseId.value) {
+  if (!file || !currentTargetId.value) {
     options.onError();
     return;
   }
   uploadLoading.value = true;
   try {
-    await courseTemplateApi.uploadFiles(
-      selectedCourseId.value,
-      [file],
-      overwrite.value,
-    );
+    await api.value.uploadFiles([file], overwrite.value);
     options.onFinish();
     message.success(`已上传：${file.name}`);
     await loadDetail(true);
@@ -466,14 +637,10 @@ async function onArchiveChange(event: Event) {
   const input = event.target as HTMLInputElement;
   const file = input.files?.[0];
   input.value = '';
-  if (!file || !selectedCourseId.value) return;
+  if (!file || !currentTargetId.value) return;
   archiveLoading.value = true;
   try {
-    await courseTemplateApi.importArchive(
-      selectedCourseId.value,
-      file,
-      overwrite.value,
-    );
+    await api.value.importArchive(file, overwrite.value);
     message.success('压缩包导入完成');
     await loadDetail(true);
   } catch {
@@ -485,16 +652,15 @@ async function onArchiveChange(event: Event) {
 
 // ===================== 删除 =====================
 function removeTemplate() {
-  const courseId = selectedCourseId.value;
-  if (!courseId) return;
+  if (!currentTargetId.value) return;
   dialog.warning({
-    title: '删除课程案例模板',
-    content: '删除后该课程将回退内置模板，且不可恢复。确定删除吗？',
+    title: '删除模板',
+    content: '删除后该对象将回退内置模板，且不可恢复。确定删除吗？',
     positiveText: '删除',
     negativeText: '取消',
     async onPositiveClick() {
       try {
-        await courseTemplateApi.remove(courseId);
+        await api.value.remove();
         message.success('模板已删除');
         await loadDetail();
       } catch {
@@ -504,9 +670,8 @@ function removeTemplate() {
   });
 }
 
-function removeFile(file: CourseTemplateApi.CourseTemplateFileDTO) {
-  const courseId = selectedCourseId.value;
-  if (!courseId) return;
+function removeFile(file: TemplateFileDTO) {
+  if (!currentTargetId.value) return;
   dialog.warning({
     title: '删除文件',
     content: `确定从模板中删除 ${file.path} 吗？`,
@@ -514,7 +679,7 @@ function removeFile(file: CourseTemplateApi.CourseTemplateFileDTO) {
     negativeText: '取消',
     async onPositiveClick() {
       try {
-        await courseTemplateApi.deleteFile(courseId, file.id);
+        await api.value.deleteFile(file.id);
         message.success('文件已删除');
         if (activeFileId.value === file.id) resetEditor();
         await loadDetail();
@@ -553,7 +718,7 @@ interface TemplateFileNode {
   name: string;
   path: string;
   /** 原始文件对象引用，不修改数据源 */
-  file: CourseTemplateApi.CourseTemplateFileDTO;
+  file: TemplateFileDTO;
 }
 
 type TemplateTreeNode = TemplateDirNode | TemplateFileNode;
@@ -724,23 +889,51 @@ onMounted(loadCourses);
 <template>
   <div class="p-4">
     <div class="mb-4 flex items-center justify-between">
-      <h2 class="text-lg font-medium">课程案例模板</h2>
+      <h2 class="text-lg font-medium">案例模板管理</h2>
       <n-button size="small" :loading="detailLoading" @click="loadDetail()">
         <template #icon><n-icon><RefreshIcon /></n-icon></template>
         刷新
       </n-button>
     </div>
 
-    <n-card class="mb-4" title="选择课程">
-      <n-select
-        v-model:value="selectedCourseId"
-        :options="courseOptions"
-        :loading="coursesLoading"
-        placeholder="请选择课程"
-        style="max-width: 420px"
-      />
+    <n-card class="mb-4" title="选择模板对象">
+      <n-space align="center" :size="12" wrap>
+        <n-select
+          v-model:value="ownerType"
+          :options="ownerTypeOptions"
+          size="small"
+          style="width: 140px"
+        />
+        <n-select
+          v-if="ownerType !== 'QUESTION'"
+          v-model:value="selectedCourseId"
+          :options="courseOptions"
+          :loading="coursesLoading"
+          size="small"
+          placeholder="请选择课程"
+          style="width: 280px"
+        />
+        <n-select
+          v-if="ownerType === 'ASSIGNMENT'"
+          v-model:value="selectedAssignmentId"
+          :options="assignmentOptions"
+          :loading="assignmentsLoading"
+          size="small"
+          placeholder="请选择作业"
+          style="width: 280px"
+        />
+        <n-select
+          v-if="ownerType === 'QUESTION'"
+          v-model:value="selectedQuestionId"
+          :options="questionOptions"
+          :loading="questionsLoading"
+          size="small"
+          placeholder="请选择练习题目"
+          style="width: 320px"
+        />
+      </n-space>
       <div class="mt-2 text-xs text-gray-400">
-        仅显示当前账户可见课程；无管理权的课程会在加载详情时被后端拒绝。
+        无管理权的对象会在加载详情时被后端拒绝；课程/作业/练习模板分别隔离维护。
       </div>
     </n-card>
 
@@ -756,7 +949,7 @@ onMounted(loadCourses);
                     删除模板
                   </n-button>
                 </template>
-                确定删除该课程的整套案例模板吗？删除后不可恢复。
+                确定删除该对象的整套案例模板吗？删除后不可恢复。
               </n-popconfirm>
             </n-space>
           </template>
@@ -907,7 +1100,7 @@ onMounted(loadCourses);
 
       <n-empty
         v-else-if="!detailLoading"
-        description="请选择课程以查看课程案例模板"
+        description="请选择对象以查看案例模板"
       />
     </n-spin>
   </div>

@@ -11,6 +11,9 @@ public interface WorkspaceFacadeService {
 
     WorkspaceDTO info(Long id);
 
+    /** 幂等播种作业 / 上机题模板到工作区子目录，返回带活动入口路径的工作区信息。 */
+    WorkspaceDTO applyTaskTemplate(Long workspaceId, String ownerType, Long ownerId);
+
     WorkspaceFileService.TreeNode tree(Long id);
 
     WorkspaceFileService.FileContent read(Long id, String path);

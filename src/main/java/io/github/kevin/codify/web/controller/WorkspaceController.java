@@ -57,6 +57,14 @@ public class WorkspaceController {
     }
 
     @SaCheckPermission("edu:workspace:open")
+    @OperationLog(type = OperTypeEnum.ADD, value = "应用作业/上机题模板到工作区", menuName = "Coding工作台")
+    @PostMapping("/{id}/task-template")
+    public R<WorkspaceDTO> applyTaskTemplate(@PathVariable Long id,
+                                             @Valid @RequestBody ApplyTaskTemplateRequest request) {
+        return R.ok(workspaceFacadeService.applyTaskTemplate(id, request.getOwnerType(), request.getOwnerId()));
+    }
+
+    @SaCheckPermission("edu:workspace:open")
     @GetMapping("/{id}/tree")
     public R<WorkspaceFileService.TreeNode> tree(@PathVariable Long id) {
         return R.ok(workspaceFacadeService.tree(id));
@@ -177,6 +185,15 @@ public class WorkspaceController {
     public static class CreateRequest {
         @NotNull(message = "课程 ID 不能为空")
         private Long courseId;
+    }
+
+    @Getter
+    @Setter
+    public static class ApplyTaskTemplateRequest {
+        @NotBlank(message = "模板对象类型不能为空")
+        private String ownerType;
+        @NotNull(message = "模板对象 ID 不能为空")
+        private Long ownerId;
     }
 
     @Getter

@@ -284,7 +284,7 @@ class CourseTemplateServiceTest {
     }
 
     private boolean binaryOf(String path) {
-        return Boolean.TRUE.equals(fileRows.get(indexOf(path)).getBinary());
+        return Boolean.TRUE.equals(fileRows.get(indexOf(path)).getIsBinary());
     }
 
     private static CourseTemplateUpdateRequest updateRequest(String entryPath, Integer status) {
@@ -301,7 +301,7 @@ class CourseTemplateServiceTest {
         copy.setFilePath(source.getFilePath());
         copy.setContent(source.getContent());
         copy.setSizeBytes(source.getSizeBytes());
-        copy.setBinary(source.getBinary());
+        copy.setIsBinary(source.getIsBinary());
         return copy;
     }
 
@@ -310,7 +310,7 @@ class CourseTemplateServiceTest {
         row.setId(file.getId());
         row.setFilePath(file.getFilePath());
         row.setSizeBytes(file.getSizeBytes());
-        row.setIsBinary(file.getBinary());
+        row.setIsBinary(file.getIsBinary());
         return row;
     }
 

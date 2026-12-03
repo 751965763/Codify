@@ -38,6 +38,7 @@ import {
   NInput,
   NModal,
   NPopover,
+  NSelect,
   NSplit,
   NSpin,
   NTag,
@@ -51,6 +52,10 @@ import { useAccessStore } from '@vben/stores';
 
 import { workspaceApi, type WorkspaceApi } from '#/api/codify/workspace';
 import { examRecordApi } from '#/api/codify/exam-record';
+import {
+  taskTemplateApi,
+  type TaskTemplateApi,
+} from '#/api/codify/task-template';
 import {
   examQuestionApi,
   type ExamPracticeQuestionDTO,
@@ -82,6 +87,7 @@ const workspaceId = ref(Number(route.params.workspaceId) || 0);
 const isFullscreen = computed(() => route.query.fullscreen === '1');
 const practiceRecordId = computed(() => Number(route.query.recordId) || 0);
 const practiceQuestionId = computed(() => Number(route.query.questionId) || 0);
+const assignmentIdQuery = computed(() => Number(route.query.assignmentId) || 0);
 const isPracticeMode = computed(() => practiceRecordId.value > 0);
 const isPracticeReview = computed(() => route.query.review === '1');
 const practiceSubmitting = ref(false);
@@ -139,6 +145,46 @@ const workspace = ref<WorkspaceApi.WorkspaceDTO | null>(null);
 const tree = ref<WorkspaceApi.TreeNode | null>(null);
 const previewInfo = ref<WorkspaceApi.PreviewInfo | null>(null);
 const previewKey = ref(0);
+
+// ===================== 课程活动模板（作业 / 练习） =====================
+interface TaskTemplateTarget {
+  ownerType: TaskTemplateApi.OwnerType;
+  ownerId: number;
+}
+
+/** 下拉中代表「回到课程案例模板」的固定值 */
+const NO_TEMPLATE_KEY = '__course_default__';
+/** 课程案例模板入口（切换活动模板时保持原始值，不受返回 DTO 影响） */
+const courseEntryPath = ref<null | string>(null);
+/** 已播种的活动模板入口（优先于课程模板 entryPath 打开） */
+const activeTemplateEntryPath = ref<null | string>(null);
+/** 当前 dropdown 选中的活动模板，key = `${ownerType}:${ownerId}` */
+const selectedTemplateKey = ref<null | string>(null);
+const availableTemplates = ref<TaskTemplateApi.TaskTemplateAvailableDTO[]>([]);
+const templatesLoading = ref(false);
+
+/** URL 活动目标：练习 questionId 优先，其次作业 assignmentId */
+const activeTemplateTarget = computed<TaskTemplateTarget | null>(() => {
+  if (practiceQuestionId.value > 0) {
+    return { ownerType: 'QUESTION', ownerId: practiceQuestionId.value };
+  }
+  if (assignmentIdQuery.value > 0) {
+    return { ownerType: 'ASSIGNMENT', ownerId: assignmentIdQuery.value };
+  }
+  return null;
+});
+
+const templateOptions = computed(() => [
+  { label: '默认（课程案例模板）', value: NO_TEMPLATE_KEY },
+  ...availableTemplates.value.map((item) => ({
+    label: `${item.ownerType === 'ASSIGNMENT' ? '作业' : '练习'}：${item.label}`,
+    value: `${item.ownerType}:${item.ownerId}`,
+  })),
+]);
+
+function templateKey(target: TaskTemplateTarget) {
+  return `${target.ownerType}:${target.ownerId}`;
+}
 
 // 容器化 IDE（课程级开关：CODE_SERVER 时主编辑区交给 code-server iframe）
 const ideInfo = ref<null | WorkspaceApi.IdeInfo>(null);
@@ -372,19 +418,32 @@ function collectFilePaths(node: WorkspaceApi.TreeNode | null): string[] {
 }
 
 /**
- * 默认打开文件优先级：route.query.file > 工作区 entryPath > index.html。
- * 候选必须真实存在于当前文件树中，否则依次回退；都不存在时取第一个文件。
+ * 默认打开文件优先级：route.query.file > 活动模板 entryPath > 课程案例模板 entryPath
+ * > index.html。候选必须真实存在于当前文件树中，否则依次回退；都不存在时取第一个文件。
  */
 function resolveInitialFilePath(
   filePaths: string[],
   entryPath?: string | null,
+  templateEntryPath?: string | null,
+  excludePrefixes: string[] = [],
 ): string | null {
   const queryFile = typeof route.query.file === 'string' ? route.query.file : '';
-  const candidates = [queryFile, entryPath ?? '', 'index.html'];
+  const pool = excludePrefixes.length
+    ? filePaths.filter(
+        (p) => !excludePrefixes.some((prefix) => p.startsWith(prefix)),
+      )
+    : filePaths;
+  const candidates = [
+    queryFile,
+    templateEntryPath ?? '',
+    entryPath ?? '',
+    'index.html',
+  ];
   for (const candidate of candidates) {
-    if (candidate && filePaths.includes(candidate)) return candidate;
+    if (candidate && pool.includes(candidate)) return candidate;
   }
-  return filePaths[0] ?? null;
+  // 有排除条件时不再回退到被排除的活动模板文件，避免"切回默认"看起来没生效
+  return excludePrefixes.length ? null : (filePaths[0] ?? null);
 }
 
 async function loadWorkspaceData() {
@@ -412,6 +471,16 @@ async function loadWorkspaceData() {
     }
     const ws = await workspaceApi.getWorkspace(workspaceId.value);
     workspace.value = ws;
+    courseEntryPath.value = ws.entryPath ?? null;
+    // 每次加载都重置活动模板状态，避免切换工作区后残留上一处的入口文件
+    activeTemplateEntryPath.value = null;
+    selectedTemplateKey.value = null;
+    availableTemplates.value = [];
+    // 练习/作业入口：先幂等播种模板（CREATE_NEW，绝不覆盖学生代码），
+    // 再决定默认打开哪个文件；播种发生在拉取文件树之前，树里能看到新文件。
+    const target = activeTemplateTarget.value;
+    if (target) await applyTaskTemplate(target, false);
+    void loadAvailableTemplates();
     // 课程级开关：CODE_SERVER 时向 sandbox-manager 申请学生专属容器（池化复用，
     // 首次进入需启动容器，可能耗时 10–30 秒）；失败时降级为内置 Monaco。
     if (ws.ideMode === 'CODE_SERVER') {
@@ -431,12 +500,13 @@ async function loadWorkspaceData() {
     tree.value = treeData;
     previewInfo.value = preview;
     previewKey.value += 1;
-    // 默认打开文件：?file > 案例模板 entryPath > index.html（code-server 模式下在 iframe 内完成）。
-    // tree 已加载完成后再判断，避免打开不存在的文件。
+    // 默认打开文件：?file > 活动模板 entryPath > 课程模板 entryPath > index.html
+    // （code-server 模式下在 iframe 内完成）。tree 加载完成后再判断，避免打开不存在的文件。
     if (!useCodeServer.value && !activeTab.value) {
       const initialFile = resolveInitialFilePath(
         collectFilePaths(treeData),
-        ws.entryPath,
+        courseEntryPath.value,
+        activeTemplateEntryPath.value,
       );
       if (initialFile) await openFile(initialFile);
     }
@@ -982,6 +1052,82 @@ async function reloadTree() {
   tree.value = await workspaceApi.tree(workspaceId.value);
 }
 
+/**
+ * 幂等播种活动模板。refreshAndOpen=false 用于初次加载（随后统一拉取树并选默认文件）；
+ * true 用于用户在下拉里切换模板，需要立刻刷新树并打开入口文件。
+ */
+async function applyTaskTemplate(
+  target: TaskTemplateTarget,
+  refreshAndOpen: boolean,
+) {
+  try {
+    const updated = await workspaceApi.applyTaskTemplate(
+      workspaceId.value,
+      target.ownerType,
+      target.ownerId,
+    );
+    workspace.value = updated;
+    const entry = updated.entryPath ?? null;
+    // 后端无模板时会回退课程模板 entryPath，此时不应把下拉标记为已选活动模板
+    const applied = !!entry && entry !== courseEntryPath.value;
+    activeTemplateEntryPath.value = applied ? entry : null;
+    selectedTemplateKey.value = applied ? templateKey(target) : null;
+    if (refreshAndOpen) {
+      await reloadTree();
+      // code-server 模式下编辑器在 iframe 内，无需在本地 Monaco 打开标签
+      if (!useCodeServer.value && activeTemplateEntryPath.value) {
+        if (collectFilePaths(tree.value).includes(activeTemplateEntryPath.value)) {
+          await openFile(activeTemplateEntryPath.value);
+        } else {
+          message.warning('模板入口文件不存在，已保留当前打开的文件');
+        }
+      }
+    }
+  } catch {
+    // 错误提示由请求拦截器统一处理
+  }
+}
+
+/** 课程下有启用模板的作业 / 练习，供顶部下拉切换 */
+async function loadAvailableTemplates() {
+  const courseId = workspace.value?.courseId ?? 0;
+  availableTemplates.value = [];
+  if (!courseId || isPracticeReview.value) return;
+  templatesLoading.value = true;
+  try {
+    availableTemplates.value = await taskTemplateApi.available(courseId);
+  } catch {
+    // 错误提示由请求拦截器统一处理
+  } finally {
+    templatesLoading.value = false;
+  }
+}
+
+async function onTemplateChange(key: string) {
+  if (key === NO_TEMPLATE_KEY) {
+    selectedTemplateKey.value = null;
+    activeTemplateEntryPath.value = null;
+    // 排除已播种的活动模板子目录，避免回退到 filePaths[0] 时又打开活动模板文件
+    const initialFile = resolveInitialFilePath(
+      collectFilePaths(tree.value),
+      courseEntryPath.value,
+      null,
+      ['assignments/a', 'practices/q'],
+    );
+    if (initialFile && !useCodeServer.value) await openFile(initialFile);
+    return;
+  }
+  const [ownerTypeValue, ownerIdValue] = key.split(':');
+  const ownerId = Number(ownerIdValue);
+  if (
+    (ownerTypeValue !== 'ASSIGNMENT' && ownerTypeValue !== 'QUESTION') ||
+    !ownerId
+  ) {
+    return;
+  }
+  await applyTaskTemplate({ ownerType: ownerTypeValue, ownerId }, true);
+}
+
 /** 快照回滚后：重载文件树与当前标签内容（FR-04-05） */
 async function onRolledBack() {
   await reloadTree();
@@ -1132,10 +1278,16 @@ onMounted(async () => {
       try {
         const ws = await workspaceApi.createWorkspace(courseId);
         workspaceId.value = ws.id;
+        // 保留活动模板相关参数：刷新后仍能重新播种并定位到对应模板入口
+        const query: Record<string, string> = {};
+        for (const key of ['fullscreen', 'questionId', 'recordId', 'assignmentId']) {
+          const value = route.query[key];
+          if (value !== undefined) query[key] = String(value);
+        }
         const resolved = router.resolve({
           name: 'WorkspacePage',
           params: { workspaceId: ws.id },
-          query: { fullscreen: route.query.fullscreen },
+          query,
         }).href;
         window.history.replaceState(window.history.state, '', resolved);
       } catch {
@@ -1251,6 +1403,16 @@ watch(
           <NButton size="small" quaternary>操作 ▾</NButton>
         </NDropdown>
       </template>
+      <NSelect
+        v-if="workspace && !isPracticeReview"
+        v-model:value="selectedTemplateKey"
+        :options="templateOptions"
+        :loading="templatesLoading"
+        size="small"
+        placeholder="课程活动模板"
+        style="width: 240px"
+        @update:value="onTemplateChange"
+      />
       <NTag v-if="workspace" size="small" :bordered="false">
         {{ workspace.namespace }}
       </NTag>

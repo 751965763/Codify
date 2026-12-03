@@ -97,6 +97,21 @@ export const workspaceApi = {
     return requestClient.get<WorkspaceApi.WorkspaceDTO>(`/v1/workspaces/${id}`);
   },
 
+  /**
+   * 把某活动（作业 / 上机题）的模板幂等播种到工作区子目录，
+   * 返回带活动模板入口文件的最新工作区信息。
+   */
+  applyTaskTemplate(
+    workspaceId: number,
+    ownerType: string,
+    ownerId: number,
+  ) {
+    return requestClient.post<WorkspaceApi.WorkspaceDTO>(
+      `/v1/workspaces/${workspaceId}/task-template`,
+      { ownerType, ownerId },
+    );
+  },
+
   tree(id: number) {
     return requestClient.get<WorkspaceApi.TreeNode>(
       `/v1/workspaces/${id}/tree`,
