@@ -21,6 +21,8 @@ import {
   NRadioGroup,
   NSelect,
   NSwitch,
+  NTabPane,
+  NTabs,
   NTag,
   useDialog,
   useMessage,
@@ -35,7 +37,7 @@ import {
   type AttachmentApi,
 } from '#/api/codify/attachment';
 import { courseApi } from '#/api/codify/course';
-import { groupApi } from '#/api/codify/group';
+import { groupApi, type GroupApi } from '#/api/codify/group';
 import type { SnapshotApi } from '#/api/codify/snapshot';
 import AttachmentPreview from '#/views/codify/components/AttachmentPreview.vue';
 import GiteaBranchBrowser from '#/views/codify/course/manage/components/GiteaBranchBrowser.vue';
@@ -237,6 +239,17 @@ const retryingSyncId = ref<number | null>(null);
 /** 行内编辑的成绩/评语草稿 */
 const gradeDraft = ref<Record<number, { comment: string; score: null | number }>>({});
 
+/** 批改抽屉视图：个人提交 / 小组评分（G3） */
+const drawerTab = ref<'groups' | 'submissions'>('submissions');
+const groupGrades = ref<GroupApi.GroupGradeDTO[]>([]);
+const groupGradesLoading = ref(false);
+/** 小组统一评分的草稿（按 groupId） */
+const groupDrafts = ref<Record<number, { comment: string; score: null | number }>>({});
+/** 成员个人评分的草稿（按 submissionId） */
+const memberDrafts = ref<Record<number, { comment: string; score: null | number }>>({});
+const savingGroupId = ref<null | number>(null);
+const savingMemberId = ref<null | number>(null);
+
 /** 只读页面复现（AC-04：独立源沙箱 iframe） */
 const previewModal = ref(false);
 const previewUrl = ref('');
@@ -288,7 +301,106 @@ function openStudentGitea(studentId: number) {
 async function openSubmissions(a: AssignmentApi.AssignmentDTO) {
   activeAssignment.value = a;
   submissionsDrawer.value = true;
-  await loadSubmissions(a.id);
+  drawerTab.value = 'submissions';
+  await Promise.all([loadSubmissions(a.id), loadGroupGrades(a.id)]);
+}
+
+async function loadGroupGrades(assignmentId: number) {
+  groupGradesLoading.value = true;
+  try {
+    groupGrades.value = (await groupApi.listGroupGrades(assignmentId)) ?? [];
+    groupDrafts.value = {};
+    memberDrafts.value = {};
+    for (const row of groupGrades.value) {
+      groupDrafts.value[row.groupId] = {
+        comment: row.comment ?? '',
+        score: row.score,
+      };
+      for (const member of row.members) {
+        if (member.submissionId) {
+          memberDrafts.value[member.submissionId] = {
+            comment: '',
+            score: member.score,
+          };
+        }
+      }
+    }
+  } catch {
+    groupGrades.value = [];
+  } finally {
+    groupGradesLoading.value = false;
+  }
+}
+
+/** 小组统一评分：组内已提交成员同分，个人评分成员保持原分 */
+async function saveGroupScore(row: GroupApi.GroupGradeDTO) {
+  const draft = groupDrafts.value[row.groupId];
+  if (!draft || draft.score === null || draft.score === undefined) {
+    message.warning('请先填写小组分（0-100）');
+    return;
+  }
+  savingGroupId.value = row.groupId;
+  try {
+    await groupApi.saveGroupGrade(activeAssignment.value!.id, row.groupId, {
+      comment: draft.comment || undefined,
+      score: draft.score,
+    });
+    message.success(`已登记 ${row.groupName} 小组分 ${draft.score}`);
+    await Promise.all([
+      loadGroupGrades(activeAssignment.value!.id),
+      loadSubmissions(activeAssignment.value!.id),
+    ]);
+  } catch {
+    // 拦截器统一提示
+  } finally {
+    savingGroupId.value = null;
+  }
+}
+
+/** 小组分与评语草稿写入 */
+function updateGroupScore(row: GroupApi.GroupGradeDTO, value: null | number) {
+  const draft = groupDrafts.value[row.groupId];
+  if (draft) draft.score = value;
+}
+
+function updateGroupComment(row: GroupApi.GroupGradeDTO, value: string) {
+  const draft = groupDrafts.value[row.groupId];
+  if (draft) draft.comment = value;
+}
+
+function updateMemberScore(
+  member: GroupApi.GroupGradeMemberDTO,
+  value: null | number,
+) {
+  if (!member.submissionId) return;
+  const draft = memberDrafts.value[member.submissionId];
+  if (draft) draft.score = value;
+}
+
+/** 组内个人单独评分：覆盖小组分（score_source=INDIVIDUAL） */
+async function saveMemberScore(member: GroupApi.GroupGradeMemberDTO) {
+  if (!member.submissionId) return;
+  const draft = memberDrafts.value[member.submissionId];
+  if (!draft || draft.score === null || draft.score === undefined) {
+    message.warning('请先填写分数（0-100）');
+    return;
+  }
+  savingMemberId.value = member.submissionId;
+  try {
+    await assignmentApi.grade(member.submissionId, {
+      comment: draft.comment || null,
+      score: draft.score,
+    });
+    message.success(`已单独评分：${member.nickname || member.username} ${draft.score}`);
+    await Promise.all([
+      loadGroupGrades(activeAssignment.value!.id),
+      loadSubmissions(activeAssignment.value!.id),
+    ]);
+  } catch {
+    // 拦截器统一提示
+  } finally {
+    savingMemberId.value = null;
+  }
 }
 
 async function loadSubmissions(assignmentId: number) {
@@ -588,8 +700,10 @@ onMounted(load);
     </NModal>
 
     <!-- 提交列表与批改（FR-05-05） -->
-    <NDrawer v-model:show="submissionsDrawer" :width="760" placement="right">
+    <NDrawer v-model:show="submissionsDrawer" :width="880" placement="right">
       <NDrawerContent :title="`提交列表 · ${activeAssignment?.title ?? ''}`" closable>
+        <NTabs v-model:value="drawerTab" type="line" animated>
+          <NTabPane name="submissions" :tab="`个人提交（${submissions.length}）`">
         <div class="mb-2 text-xs text-gray-400">
           按学生聚合提交记录；学生 ID 即 Gitea 用户名。点击「对比」选择同一学生的两次提交可查看版本差异。
         </div>
@@ -696,6 +810,125 @@ onMounted(load);
         >
           暂无提交记录
         </div>
+          </NTabPane>
+
+          <NTabPane name="groups" :tab="`小组评分（${groupGrades.length}）`">
+            <div class="mb-2 text-xs text-gray-400">
+              小组分只作用于组内已提交成员：评分后组内已提交成员同分，未提交成员不得分；已做个人评分的成员保持个人分，不被小组分覆盖。
+            </div>
+            <div
+              v-if="groupGrades.length === 0 && !groupGradesLoading"
+              class="py-10 text-center text-xs text-gray-400"
+            >
+              该课程暂无小组，请先到「学生分组」页建组
+            </div>
+            <div
+              v-for="row in groupGrades"
+              :key="row.groupId"
+              class="mb-3 rounded-lg border border-gray-200 p-3 text-sm dark:border-gray-700"
+            >
+              <div
+                class="mb-2 flex flex-wrap items-center gap-2 border-b border-gray-100 pb-2 dark:border-gray-800"
+              >
+                <span class="font-medium">{{ row.groupName }}</span>
+                <NTag size="small" :bordered="false" type="info">
+                  已提交 {{ row.submittedCount }}/{{ row.memberCount }}
+                </NTag>
+                <NTag
+                  v-if="row.score !== null && row.score !== undefined"
+                  size="small"
+                  :bordered="false"
+                  type="primary"
+                >
+                  当前小组分 {{ row.score }}
+                </NTag>
+                <NTag v-else size="small" :bordered="false">未评分</NTag>
+                <span v-if="row.gradedAt" class="text-xs text-gray-400">
+                  {{ dayjs(row.gradedAt).format('MM-DD HH:mm') }} 评分
+                </span>
+              </div>
+              <div class="mb-3 flex flex-wrap items-center gap-2">
+                <NInputNumber
+                  :value="groupDrafts[row.groupId]?.score ?? null"
+                  size="small"
+                  class="!w-24"
+                  :max="100"
+                  :min="0"
+                  placeholder="小组分"
+                  @update:value="(value: null | number) => updateGroupScore(row, value)"
+                />
+                <NInput
+                  :value="groupDrafts[row.groupId]?.comment ?? ''"
+                  size="small"
+                  class="!w-64"
+                  placeholder="小组评语"
+                  @update:value="(value: string) => updateGroupComment(row, value)"
+                />
+                <NButton
+                  size="tiny"
+                  type="primary"
+                  :loading="savingGroupId === row.groupId"
+                  @click="saveGroupScore(row)"
+                >
+                  保存小组分
+                </NButton>
+              </div>
+              <div
+                v-for="member in row.members"
+                :key="member.userId"
+                class="mb-2 flex flex-wrap items-center gap-2 last:mb-0"
+              >
+                <span class="min-w-24 font-medium">
+                  {{ member.nickname || member.username }}
+                </span>
+                <span class="text-xs text-gray-400">{{ member.username }}</span>
+                <NTag
+                  v-if="!member.submissionId"
+                  size="small"
+                  :bordered="false"
+                  type="warning"
+                >
+                  未提交 · 不得分
+                </NTag>
+                <template v-else>
+                  <NTag
+                    v-if="member.scoreSource === 'INDIVIDUAL'"
+                    size="small"
+                    :bordered="false"
+                    type="success"
+                  >
+                    个人评分 {{ member.score ?? '-' }}
+                  </NTag>
+                  <NTag
+                    v-else-if="member.scoreSource === 'GROUP'"
+                    size="small"
+                    :bordered="false"
+                    type="info"
+                  >
+                    小组分 {{ member.score ?? '-' }}
+                  </NTag>
+                  <NTag v-else size="small" :bordered="false">未评分</NTag>
+                  <NInputNumber
+                    :value="memberDrafts[member.submissionId]?.score ?? null"
+                    size="tiny"
+                    class="!w-20"
+                    :max="100"
+                    :min="0"
+                    placeholder="分数"
+                    @update:value="(value: null | number) => updateMemberScore(member, value)"
+                  />
+                  <NButton
+                    size="tiny"
+                    :loading="savingMemberId === member.submissionId"
+                    @click="saveMemberScore(member)"
+                  >
+                    单独评分
+                  </NButton>
+                </template>
+              </div>
+            </div>
+          </NTabPane>
+        </NTabs>
       </NDrawerContent>
     </NDrawer>
 

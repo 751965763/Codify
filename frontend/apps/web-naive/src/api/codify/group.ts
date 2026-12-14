@@ -59,6 +59,35 @@ export namespace GroupApi {
     alreadyGrouped: number[];
     notEnrolled: number[];
   }
+
+  /** G3 小组评分成员行：scoreSource=GROUP 小组分，INDIVIDUAL 个人覆盖分。 */
+  export interface GroupGradeMemberDTO {
+    attemptNo: null | number;
+    nickname: null | string;
+    score: null | number;
+    scoreSource: 'GROUP' | 'INDIVIDUAL' | null;
+    submissionId: null | number;
+    submittedAt: null | string;
+    userId: number;
+    username: string;
+  }
+
+  export interface GroupGradeDTO {
+    comment: null | string;
+    gradedAt: null | string;
+    groupId: number;
+    groupName: string;
+    memberCount: number;
+    members: GroupGradeMemberDTO[];
+    /** 小组分（未评分时为空）。 */
+    score: null | number;
+    submittedCount: number;
+  }
+
+  export interface GroupGradeRequest {
+    comment?: string;
+    score: number;
+  }
 }
 
 export async function listGroups(courseId: number) {
@@ -117,14 +146,35 @@ export async function listUngroupedStudents(courseId: number) {
   );
 }
 
+/** G3：作业下各小组的评分视图（含成员当前分数与来源）。 */
+export async function listGroupGrades(assignmentId: number) {
+  return requestClient.get<GroupApi.GroupGradeDTO[]>(
+    `/v1/assignments/${assignmentId}/group-grades`,
+  );
+}
+
+/** G3：小组统一评分，组内已提交成员同分；个人分不被覆盖。 */
+export async function saveGroupGrade(
+  assignmentId: number,
+  groupId: number,
+  data: GroupApi.GroupGradeRequest,
+) {
+  return requestClient.put<GroupApi.GroupGradeDTO>(
+    `/v1/assignments/${assignmentId}/groups/${groupId}/grade`,
+    data,
+  );
+}
+
 export const groupApi = {
   addMembers,
   createGroup,
   deleteGroup,
+  listGroupGrades,
   listGroups,
   listMembers,
   listUngroupedStudents,
   removeMember,
+  saveGroupGrade,
   setLeader,
   updateGroup,
 };
