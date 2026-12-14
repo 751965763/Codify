@@ -138,6 +138,8 @@ const detail = ref<TemplateDTO | null>(null);
 const detailLoading = ref(false);
 const entryPathDraft = ref('');
 const overwrite = ref(false);
+/** 多标签页：files 模板文件与编辑 / upload 上传与导入 */
+const activeTab = ref<'files' | 'upload'>('files');
 
 const activeFileId = ref<number | null>(null);
 const activeFilePath = ref('');
@@ -888,99 +890,196 @@ onMounted(loadCourses);
 
 <template>
   <div class="p-4">
-    <div class="mb-4 flex items-center justify-between">
-      <h2 class="text-lg font-medium">案例模板管理</h2>
+    <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <h2 class="text-lg font-medium">案例模板管理</h2>
+        <p class="mt-0.5 text-xs text-gray-500">
+          课程 / 作业 / 练习题目分别维护一套模板；启用后学生首次进入工作区按此模板播种。
+        </p>
+      </div>
       <n-button size="small" :loading="detailLoading" @click="loadDetail()">
         <template #icon><n-icon><RefreshIcon /></n-icon></template>
         刷新
       </n-button>
     </div>
 
-    <n-card class="mb-4" title="选择模板对象">
-      <n-space align="center" :size="12" wrap>
-        <n-select
-          v-model:value="ownerType"
-          :options="ownerTypeOptions"
-          size="small"
-          style="width: 140px"
-        />
-        <n-select
-          v-if="ownerType !== 'QUESTION'"
-          v-model:value="selectedCourseId"
-          :options="courseOptions"
-          :loading="coursesLoading"
-          size="small"
-          placeholder="请选择课程"
-          style="width: 280px"
-        />
-        <n-select
-          v-if="ownerType === 'ASSIGNMENT'"
-          v-model:value="selectedAssignmentId"
-          :options="assignmentOptions"
-          :loading="assignmentsLoading"
-          size="small"
-          placeholder="请选择作业"
-          style="width: 280px"
-        />
-        <n-select
-          v-if="ownerType === 'QUESTION'"
-          v-model:value="selectedQuestionId"
-          :options="questionOptions"
-          :loading="questionsLoading"
-          size="small"
-          placeholder="请选择练习题目"
-          style="width: 320px"
-        />
-      </n-space>
-      <div class="mt-2 text-xs text-gray-400">
-        无管理权的对象会在加载详情时被后端拒绝；课程/作业/练习模板分别隔离维护。
-      </div>
-    </n-card>
+    <!-- 模板对象：一行内联，不再占用整块卡片 -->
+    <div
+      class="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-700"
+    >
+      <span class="whitespace-nowrap text-xs text-gray-500">模板对象</span>
+      <n-select
+        v-model:value="ownerType"
+        :options="ownerTypeOptions"
+        size="small"
+        style="width: 120px"
+      />
+      <n-select
+        v-if="ownerType !== 'QUESTION'"
+        v-model:value="selectedCourseId"
+        :options="courseOptions"
+        :loading="coursesLoading"
+        size="small"
+        placeholder="请选择课程"
+        style="width: 260px"
+      />
+      <n-select
+        v-if="ownerType === 'ASSIGNMENT'"
+        v-model:value="selectedAssignmentId"
+        :options="assignmentOptions"
+        :loading="assignmentsLoading"
+        size="small"
+        placeholder="请选择作业"
+        style="width: 260px"
+      />
+      <n-select
+        v-if="ownerType === 'QUESTION'"
+        v-model:value="selectedQuestionId"
+        :options="questionOptions"
+        :loading="questionsLoading"
+        size="small"
+        placeholder="请选择练习题目"
+        style="width: 300px"
+      />
+      <span class="text-xs text-gray-400">无管理权的对象会在加载详情时被后端拒绝</span>
+    </div>
 
     <n-spin :show="detailLoading">
       <template v-if="detail">
-        <n-card class="mb-4" title="模板概览">
-          <template #header-extra>
-            <n-space align="center">
-              <n-tag :type="statusType" size="small">{{ statusLabel }}</n-tag>
-              <n-popconfirm @positive-click="removeTemplate">
-                <template #trigger>
-                  <n-button size="tiny" type="error" quaternary>
-                    删除模板
+        <n-tabs v-model:value="activeTab" type="line" animated class="mb-2">
+          <n-tab-pane name="files" tab="模板文件与编辑">
+            <div class="grid gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">
+              <n-card title="模板文件" size="small">
+                <div v-if="fileTree.length" class="px-1">
+                  <TemplateTreeNodeItem
+                    v-for="node in fileTree"
+                    :key="node.path"
+                    :depth="0"
+                    :node="node"
+                  />
+                </div>
+                <n-empty v-else description="暂无文件，请到「上传与导入」标签页添加" />
+              </n-card>
+
+              <n-card
+                :title="activeFilePath ? `编辑：${activeFilePath}` : '文件编辑'"
+                size="small"
+              >
+                <template #header-extra>
+                  <n-space align="center" v-if="activeFile && !activeFile.binary">
+                    <n-tag v-if="dirty" size="tiny" type="warning">未保存</n-tag>
+                    <n-button
+                      size="tiny"
+                      type="primary"
+                      :loading="saving"
+                      :disabled="!dirty"
+                      @click="saveActiveFile"
+                    >
+                      <template #icon><n-icon><SaveIcon /></n-icon></template>
+                      保存
+                    </n-button>
+                  </n-space>
+                  <n-button
+                    v-else-if="activeFile && activeFile.binary"
+                    size="tiny"
+                    @click="downloadFile(activeFile)"
+                  >
+                    <template #icon><n-icon><DownloadIcon /></n-icon></template>
+                    下载
                   </n-button>
                 </template>
-                确定删除该对象的整套案例模板吗？删除后不可恢复。
-              </n-popconfirm>
-            </n-space>
-          </template>
 
-          <div class="grid grid-cols-2 gap-y-2 md:grid-cols-4">
-            <div>
-              <span class="text-xs text-gray-400">入口文件</span>
-              <div class="text-sm">{{ detail.entryPath || '-' }}</div>
+                <n-spin :show="fileLoading">
+                  <div
+                    ref="editorHost"
+                    class="h-[calc(100vh-360px)] min-h-[360px] w-full rounded border border-gray-200"
+                    :class="{ hidden: !activeFilePath || activeFileIsImage }"
+                  ></div>
+                  <n-empty
+                    v-if="!activeFilePath"
+                    description="点击左侧文本文件查看并编辑内容"
+                  />
+                  <template v-else-if="activeFileIsImage">
+                    <n-image
+                      v-if="previewUrl && !imageError"
+                      :src="previewUrl"
+                      object-fit="contain"
+                      class="rounded border border-gray-200"
+                      style="max-width: 100%; max-height: 480px"
+                      preview
+                    />
+                    <div v-else-if="imageError" class="mt-2 text-xs text-red-500">
+                      图片加载失败，请使用右上角下载按钮获取原文件。
+                    </div>
+                  </template>
+                  <div
+                    v-else-if="activeFile?.binary"
+                    class="mt-2 text-xs text-gray-400"
+                  >
+                    二进制文件只读，请使用下载按钮获取原文件。
+                  </div>
+                </n-spin>
+              </n-card>
             </div>
-            <div>
-              <span class="text-xs text-gray-400">文件数</span>
-              <div class="text-sm">{{ detail.fileCount ?? 0 }}</div>
-            </div>
-            <div>
-              <span class="text-xs text-gray-400">总字节</span>
-              <div class="text-sm">{{ formatBytes(detail.totalBytes ?? 0) }}</div>
-            </div>
-            <div>
-              <span class="text-xs text-gray-400">更新时间</span>
-              <div class="text-sm">{{ detail.updatedAt || '-' }}</div>
-            </div>
-          </div>
+          </n-tab-pane>
 
-          <div class="mt-4 flex flex-wrap items-center gap-3">
-            <span class="text-sm">入口文件</span>
+          <n-tab-pane name="upload" tab="上传与导入">
+            <n-card size="small">
+              <n-space align="center">
+                <n-upload
+                  :show-file-list="false"
+                  :custom-request="handleFilesUpload"
+                  multiple
+                >
+                  <n-button size="small" :loading="uploadLoading">
+                    <template #icon><n-icon><AddIcon /></n-icon></template>
+                    上传文件
+                  </n-button>
+                </n-upload>
+                <n-button
+                  size="small"
+                  :loading="archiveLoading"
+                  @click="pickArchiveFile"
+                >
+                  <template #icon><n-icon><FileIcon /></n-icon></template>
+                  导入 zip
+                </n-button>
+                <input
+                  ref="archiveInput"
+                  type="file"
+                  accept=".zip"
+                  class="hidden"
+                  @change="onArchiveChange"
+                />
+                <n-checkbox v-model:checked="overwrite">覆盖同名文件</n-checkbox>
+              </n-space>
+              <div class="mt-3 text-xs text-gray-400">
+                可多选文件上传，或直接导入 zip 压缩包；勾选「覆盖同名文件」时会替换路径相同的文件，
+                未勾选则同名文件上传会被拒绝。
+              </div>
+            </n-card>
+          </n-tab-pane>
+        </n-tabs>
+
+        <!-- 模板概览：压缩为底部一行，保留入口文件与启用开关 -->
+        <div
+          class="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-lg border border-gray-200 bg-gray-50/60 px-4 py-2 text-xs dark:border-gray-700 dark:bg-gray-900/40"
+        >
+          <span class="flex items-center gap-1.5">
+            <span class="text-gray-400">状态</span>
+            <n-tag :type="statusType" size="tiny">{{ statusLabel }}</n-tag>
+          </span>
+          <span><span class="text-gray-400">入口</span> {{ detail.entryPath || '-' }}</span>
+          <span><span class="text-gray-400">文件</span> {{ detail.fileCount ?? 0 }}</span>
+          <span><span class="text-gray-400">大小</span> {{ formatBytes(detail.totalBytes ?? 0) }}</span>
+          <span><span class="text-gray-400">更新</span> {{ detail.updatedAt || '-' }}</span>
+          <span class="ml-auto flex flex-wrap items-center gap-2">
             <n-select
               v-model:value="entryPathDraft"
               :options="entryPathOptions"
-              size="small"
-              placeholder="选择模板内的文本文件"
-              style="width: 280px"
+              size="tiny"
+              placeholder="入口文件"
+              style="width: 180px"
               @update:value="onEntryPathChange"
             />
             <n-switch
@@ -988,119 +1087,20 @@ onMounted(loadCourses);
               size="small"
               @update:value="onStatusChange"
             />
-            <span class="text-xs text-gray-400">
-              启用后，学生首次进入工作区将按此模板播种
-            </span>
-          </div>
-        </n-card>
-
-        <n-card class="mb-4" title="上传">
-          <n-space align="center">
-            <n-upload
-              :show-file-list="false"
-              :custom-request="handleFilesUpload"
-              multiple
-            >
-              <n-button size="small" :loading="uploadLoading">
-                <template #icon><n-icon><AddIcon /></n-icon></template>
-                上传文件
-              </n-button>
-            </n-upload>
-            <n-button
-              size="small"
-              :loading="archiveLoading"
-              @click="pickArchiveFile"
-            >
-              <template #icon><n-icon><FileIcon /></n-icon></template>
-              导入 zip
-            </n-button>
-            <input
-              ref="archiveInput"
-              type="file"
-              accept=".zip"
-              class="hidden"
-              @change="onArchiveChange"
-            />
-            <n-checkbox v-model:checked="overwrite">覆盖同名文件</n-checkbox>
-            <span class="text-xs text-gray-400">可多选文件上传，或导入 zip 压缩包</span>
-          </n-space>
-        </n-card>
-
-        <div class="grid gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
-          <n-card title="模板文件">
-            <div v-if="fileTree.length" class="px-1">
-              <TemplateTreeNodeItem
-                v-for="node in fileTree"
-                :key="node.path"
-                :depth="0"
-                :node="node"
-              />
-            </div>
-            <n-empty v-else description="暂无文件，请上传或导入 zip" />
-          </n-card>
-
-          <n-card :title="activeFilePath ? `编辑：${activeFilePath}` : '文件编辑'">
-            <template #header-extra>
-              <n-space align="center" v-if="activeFile && !activeFile.binary">
-                <n-tag v-if="dirty" size="tiny" type="warning">未保存</n-tag>
-                <n-button
-                  size="tiny"
-                  type="primary"
-                  :loading="saving"
-                  :disabled="!dirty"
-                  @click="saveActiveFile"
-                >
-                  <template #icon><n-icon><SaveIcon /></n-icon></template>
-                  保存
-                </n-button>
-              </n-space>
-              <n-button
-                v-else-if="activeFile && activeFile.binary"
-                size="tiny"
-                @click="downloadFile(activeFile)"
-              >
-                <template #icon><n-icon><DownloadIcon /></n-icon></template>
-                下载
-              </n-button>
-            </template>
-
-            <n-spin :show="fileLoading">
-              <div
-                ref="editorHost"
-                class="h-[520px] w-full rounded border border-gray-200"
-                :class="{ hidden: !activeFilePath || activeFileIsImage }"
-              ></div>
-              <n-empty
-                v-if="!activeFilePath"
-                description="点击左侧文本文件查看并编辑内容"
-              />
-              <template v-else-if="activeFileIsImage">
-                <n-image
-                  v-if="previewUrl && !imageError"
-                  :src="previewUrl"
-                  object-fit="contain"
-                  class="rounded border border-gray-200"
-                  style="max-width: 100%; max-height: 480px"
-                  preview
-                />
-                <div v-else-if="imageError" class="mt-2 text-xs text-red-500">
-                  图片加载失败，请使用右上角下载按钮获取原文件。
-                </div>
+            <n-popconfirm @positive-click="removeTemplate">
+              <template #trigger>
+                <n-button size="tiny" type="error" quaternary>删除模板</n-button>
               </template>
-              <div
-                v-else-if="activeFile?.binary"
-                class="mt-2 text-xs text-gray-400"
-              >
-                二进制文件只读，请使用下载按钮获取原文件。
-              </div>
-            </n-spin>
-          </n-card>
+              确定删除该对象的整套案例模板吗？删除后不可恢复。
+            </n-popconfirm>
+          </span>
         </div>
       </template>
 
       <n-empty
         v-else-if="!detailLoading"
         description="请选择对象以查看案例模板"
+        class="py-10"
       />
     </n-spin>
   </div>

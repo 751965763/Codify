@@ -49,6 +49,11 @@ const dialog = useDialog();
 // ===================== 作业列表 =====================
 const loading = ref(false);
 const assignments = ref<AssignmentApi.AssignmentWithCount[]>([]);
+/** 正在切换发布状态的作业 id（按钮 loading） */
+const publishingId = ref<null | number>(null);
+const publishedCount = computed(
+  () => assignments.value.filter((a) => a.status === 1).length,
+);
 
 async function load() {
   loading.value = true;
@@ -204,6 +209,23 @@ function confirmRemove(a: AssignmentApi.AssignmentDTO) {
       await load();
     },
   });
+}
+
+/** 发布 / 下线：status=1 学生可见，status=0 学生列表与提交入口都不可用 */
+async function togglePublish(a: AssignmentApi.AssignmentDTO) {
+  publishingId.value = a.id;
+  try {
+    const next = a.status === 1 ? 0 : 1;
+    await assignmentApi.update(a.id, { status: next });
+    message.success(
+      next === 1 ? '已发布，学生可见并可提交' : '已下线，学生不再看到该作业',
+    );
+    await load();
+  } catch {
+    // 拦截器统一提示
+  } finally {
+    publishingId.value = null;
+  }
 }
 
 // ===================== 提交列表与批改 =====================
@@ -396,8 +418,13 @@ onMounted(load);
 
 <template>
   <div>
-    <div class="mb-3 flex items-center justify-between">
-      <div class="text-sm font-medium">作业</div>
+    <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-baseline gap-2">
+        <span class="text-sm font-medium">作业</span>
+        <span class="text-xs text-gray-400">
+          共 {{ assignments.length }} 个 · 已发布 {{ publishedCount }} 个
+        </span>
+      </div>
       <NButton size="small" type="primary" @click="openCreate">新增作业</NButton>
     </div>
 
@@ -405,53 +432,78 @@ onMounted(load);
       v-if="assignments.length === 0"
       class="rounded border border-dashed border-gray-300 px-4 py-6 text-center text-xs text-gray-400 dark:border-gray-700"
     >
-      暂无作业，点击「新增作业」发布实验任务（学生将在工作台命令栏提交）
+      暂无作业，点击「新增作业」创建；新建后默认已发布，可随时下线
     </div>
 
-    <div class="space-y-2">
+    <div class="space-y-3">
       <div
         v-for="a in assignments"
         :key="a.id"
-        class="rounded-lg border border-gray-200 p-3 text-sm dark:border-gray-700"
+        class="overflow-hidden rounded-lg border border-gray-200 bg-white transition-shadow hover:shadow-sm dark:border-gray-700 dark:bg-transparent"
       >
-        <div class="mb-1 flex flex-wrap items-center gap-2">
-          <span class="font-medium">{{ a.title }}</span>
-          <NTag size="small" :bordered="false" :type="a.status === 1 ? 'success' : 'default'">
-            {{ a.status === 1 ? '已发布' : '已归档' }}
-          </NTag>
-          <NTag v-if="a.deadline" size="small" :bordered="false">
-            截止 {{ dayjs(a.deadline).format('MM-DD HH:mm') }}
-          </NTag>
-          <NTag v-if="a.allowLate === 1" size="small" :bordered="false" type="warning">
-            允许迟交
-          </NTag>
-          <NTag size="small" :bordered="false" type="info">
-            最多 {{ a.maxAttempts }} 次
-          </NTag>
-          <NTag
-            size="small"
-            :bordered="false"
-            :type="a.scopeLabel && a.scopeLabel !== '全部课程' ? 'warning' : 'default'"
-          >
-            范围：{{ a.scopeLabel ?? '全部课程' }}
-          </NTag>
-        </div>
-        <div class="mb-2 text-xs text-gray-500">{{ a.description }}</div>
-        <div class="flex flex-wrap gap-2">
-          <NButton size="tiny" type="primary" ghost @click="openSubmissions(a)">
-            提交列表与批改
-          </NButton>
-          <NButton size="tiny" @click="openGitea(a)">Gitea 分支与历史</NButton>
-          <NButton size="tiny" tag="a" :href="assignmentApi.assignmentArchiveUrl(a.id)" target="_blank">
-            导出全部提交
-          </NButton>
-          <NButton size="tiny" quaternary @click="openEdit(a)">编辑</NButton>
-          <NPopconfirm @positive-click="confirmRemove(a)">
-            <template #trigger>
-              <NButton size="tiny" type="error" quaternary>删除</NButton>
-            </template>
-            确认删除该作业？
-          </NPopconfirm>
+        <div class="flex flex-col gap-3 p-4 lg:flex-row lg:items-start lg:justify-between">
+          <div class="min-w-0 flex-1">
+            <div class="mb-1 flex flex-wrap items-center gap-2">
+              <span class="text-sm font-semibold">{{ a.title }}</span>
+              <NTag
+                size="small"
+                :bordered="false"
+                :type="a.status === 1 ? 'success' : 'warning'"
+              >
+                {{ a.status === 1 ? '已发布' : '未发布' }}
+              </NTag>
+              <NTag
+                v-if="a.scopeLabel && a.scopeLabel !== '全部课程'"
+                size="small"
+                :bordered="false"
+                type="info"
+              >
+                {{ a.scopeLabel }}
+              </NTag>
+              <NTag v-if="a.allowLate === 1" size="small" :bordered="false">允许迟交</NTag>
+            </div>
+            <p class="mb-2 line-clamp-2 text-xs text-gray-500">
+              {{ a.description || '（无作业说明）' }}
+            </p>
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-500">
+              <span>
+                截止：{{ a.deadline ? dayjs(a.deadline).format('YYYY-MM-DD HH:mm') : '不限' }}
+              </span>
+              <span>最多 {{ a.maxAttempts }} 次提交</span>
+              <span>范围：{{ a.scopeLabel ?? '全部课程' }}</span>
+              <span>{{ a.status === 1 ? '学生可见' : '学生不可见' }}</span>
+            </div>
+          </div>
+          <div class="flex shrink-0 flex-wrap items-center gap-2 lg:justify-end">
+            <NButton size="small" type="primary" @click="openSubmissions(a)">
+              提交列表与批改
+            </NButton>
+            <NButton
+              size="small"
+              :type="a.status === 1 ? 'default' : 'primary'"
+              :loading="publishingId === a.id"
+              @click="togglePublish(a)"
+            >
+              {{ a.status === 1 ? '下线' : '发布' }}
+            </NButton>
+            <NButton size="small" quaternary @click="openEdit(a)">编辑</NButton>
+            <NButton
+              size="small"
+              quaternary
+              tag="a"
+              :href="assignmentApi.assignmentArchiveUrl(a.id)"
+              target="_blank"
+            >
+              导出
+            </NButton>
+            <NButton size="small" quaternary @click="openGitea(a)">Gitea</NButton>
+            <NPopconfirm @positive-click="confirmRemove(a)">
+              <template #trigger>
+                <NButton size="small" type="error" quaternary>删除</NButton>
+              </template>
+              确认删除该作业？
+            </NPopconfirm>
+          </div>
         </div>
       </div>
     </div>

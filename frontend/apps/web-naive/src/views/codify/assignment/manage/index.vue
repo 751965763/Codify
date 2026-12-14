@@ -48,8 +48,8 @@ onMounted(loadCourses);
           按课程发布作业，查看学生提交、登记成绩并对比多次提交版本。
         </p>
       </div>
-      <div class="flex items-center gap-2">
-        <span class="text-sm text-gray-500">课程</span>
+      <div class="flex shrink-0 items-center gap-2">
+        <span class="whitespace-nowrap text-sm text-gray-500">课程</span>
         <NSelect
           :value="selectedCourseId"
           :options="courseOptions"
@@ -57,7 +57,7 @@ onMounted(loadCourses);
           :disabled="loading || courseOptions.length === 0"
           placeholder="请选择课程"
           filterable
-          class="w-72"
+          class="w-64"
           @update:value="selectedCourseId = $event"
         />
         <NButton :loading="loading" @click="loadCourses">刷新</NButton>

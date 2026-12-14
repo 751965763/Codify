@@ -10,13 +10,7 @@ import {
 } from '#/api/codify/exam-question';
 import { examRecordApi } from '#/api/codify/exam-record';
 import { courseApi, type CourseApi } from '#/api/codify/course';
-import { hostApi, type HostDTO } from '#/api/codify/host';
-import {
-  CodeIcon,
-  LockIcon,
-  CheckCircleIcon,
-  TerminalIcon,
-} from '../icons';
+import { CodeIcon, LockIcon, CheckCircleIcon } from '../icons';
 
 const router = useRouter();
 const message = useMessage();
@@ -130,49 +124,6 @@ async function startCodePractice(row: ExamQuestionDTO) {
   }
 }
 
-// ===================== 主机选择弹窗（终端练习） =====================
-const hostModalVisible = ref(false);
-const hosts = ref<HostDTO[]>([]);
-const hostLoading = ref(false);
-const selectedHostId = ref<number | undefined>(undefined);
-const selectedQuestion = ref<ExamQuestionDTO | null>(null);
-
-const hostOptions = computed(() =>
-  hosts.value.map((h) => ({
-    label: h.name || `${h.username}@${h.ip}:${h.port}`,
-    value: h.id,
-  })),
-);
-
-async function openPractice(record: ExamQuestionDTO) {
-  selectedQuestion.value = record;
-  selectedHostId.value = undefined;
-  hostLoading.value = true;
-  hostModalVisible.value = true;
-  try {
-    hosts.value = (await hostApi.listHosts()) ?? [];
-    // 只展示启用的主机
-    hosts.value = hosts.value.filter((h) => h.enabled);
-  } catch {
-    // 拦截器统一处理
-  } finally {
-    hostLoading.value = false;
-  }
-}
-
-function confirmPractice() {
-  if (!selectedHostId.value) {
-    message.warning('请选择练习主机');
-    return false;
-  }
-  const questionId = selectedQuestion.value?.id;
-  if (!questionId) {
-    return false;
-  }
-  router.push(`/exercise/${questionId}?hostId=${selectedHostId.value}`);
-  return false; // 手动控制关闭
-}
-
 // ===================== 辅助函数 =====================
 function difficultyLabel(d?: string): string {
   return d === 'EASY' ? '易' : d === 'MEDIUM' ? '中' : '难';
@@ -239,7 +190,7 @@ function buildColumns() {
     {
       title: '操作',
       key: 'action',
-      width: 190,
+      width: 110,
       align: 'center' as const,
       fixed: 'right' as const,
       render: (row: ExamQuestionDTO) =>
@@ -266,29 +217,6 @@ function buildColumns() {
                   [[accessDirective, 'exam:practice']],
                 ),
               default: () => '进入在线编辑页面完成该题并提交',
-            },
-          ),
-          h(
-            NTooltip,
-            { trigger: 'hover' },
-            {
-              trigger: () =>
-                withDirectives(
-                  h(
-                    NButton,
-                    {
-                      size: 'small',
-                      quaternary: true,
-                      onClick: () => openPractice(row),
-                    },
-                    {
-                      icon: () => h(NIcon, null, () => h(TerminalIcon)),
-                      default: () => '终端',
-                    },
-                  ),
-                  [[accessDirective, 'exam:practice']],
-                ),
-              default: () => '选择 SSH 主机在终端中练习',
             },
           ),
         ]),
@@ -441,44 +369,6 @@ loadData().then(() => initExpandedNames());
 
       <n-empty v-else description="暂无上线题目" />
     </n-spin>
-
-    <!-- 主机选择弹窗 -->
-    <n-modal
-      v-model:show="hostModalVisible"
-      title="选择练习主机（终端练习）"
-      preset="dialog"
-      positive-text="确定"
-      negative-text="取消"
-      :positive-button-props="{ type: 'primary' }"
-      :style="{ width: '480px' }"
-      :closable="true"
-      :mask-closable="false"
-      @positive-click="confirmPractice"
-      @negative-click="() => (hostModalVisible = false)"
-    >
-      <n-spin :show="hostLoading">
-        <n-form label-placement="top">
-          <n-form-item label="练习题目">
-            <span class="text-gray-500">
-              {{ selectedQuestion?.title?.substring(0, 80)
-              }}{{ (selectedQuestion?.title?.length ?? 0) > 80 ? '...' : '' }}
-            </span>
-          </n-form-item>
-          <n-form-item label="选择主机" required>
-            <n-select
-              v-model:value="selectedHostId"
-              :options="hostOptions"
-              placeholder="请选择一台启用状态的SSH主机"
-              style="width: 100%"
-            />
-          </n-form-item>
-        </n-form>
-        <n-empty
-          v-if="!hostLoading && !hosts.length"
-          description="暂无可用的启用主机"
-        />
-      </n-spin>
-    </n-modal>
   </div>
 </template>
 
