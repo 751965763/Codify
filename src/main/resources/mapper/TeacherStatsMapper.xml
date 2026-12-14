@@ -140,4 +140,20 @@
         WHERE 1 = 1
         <if test="start != null"> AND cs.submitted_at &gt;= #{start}</if>
     </select>
+
+    <!-- D2：按日提交曲线（提交次数 / 迟交次数），补零与月度合并由 Service 完成 -->
+    <select id="submissionTrend"
+            resultType="io.github.kevin.codify.mapper.projection.TeacherStatsPO$TrendRow">
+        SELECT DATE_FORMAT(cs.submitted_at, '%Y-%m-%d') AS date,
+               COUNT(*) AS submissions,
+               SUM(CASE WHEN cs.status = 'LATE' THEN 1 ELSE 0 END) AS lateCount
+        FROM code_submission cs
+        JOIN edu_assignment a ON a.id = cs.assignment_id AND a.course_id = #{courseId}
+        JOIN edu_enrollment e ON e.user_id = cs.student_id AND e.course_id = #{courseId}
+            <if test="classId != null"> AND e.class_id = #{classId}</if>
+        WHERE cs.submitted_at IS NOT NULL
+        <if test="start != null"> AND cs.submitted_at &gt;= #{start}</if>
+        GROUP BY DATE_FORMAT(cs.submitted_at, '%Y-%m-%d')
+        ORDER BY date
+    </select>
 </mapper>

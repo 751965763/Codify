@@ -14,9 +14,13 @@ import io.github.kevin.codify.web.vo.TeacherStatsVO.PracticeVO;
 import io.github.kevin.codify.web.vo.TeacherStatsVO.ProgressVO;
 import io.github.kevin.codify.web.vo.TeacherStatsVO.ScoreBucketVO;
 import io.github.kevin.codify.web.vo.TeacherStatsVO.TeacherStatsSummaryVO;
+import io.github.kevin.codify.web.vo.TeacherStatsVO.TrendPointVO;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -82,6 +86,8 @@ public class TeacherStatsServiceImpl implements TeacherStatsService {
                 teacherStatsMapper.practice(effectiveCourseId, classId, start);
         long submissionCount = practiceRow == null ? 0L : nvl(practiceRow.getSubmissionCount());
         long lateCount = practiceRow == null ? 0L : nvl(practiceRow.getLateCount());
+        List<TrendPointVO> trend = buildTrend(range,
+                teacherStatsMapper.submissionTrend(effectiveCourseId, classId, start));
 
         return new TeacherStatsSummaryVO(
                 effectiveCourseId,
@@ -100,7 +106,8 @@ public class TeacherStatsServiceImpl implements TeacherStatsService {
                         round(examRow == null ? null : examRow.getMinScore()),
                         scoredCount,
                         distribution),
-                new PracticeVO(submissionCount, rate(submissionCount, studentCount), lateCount));
+                new PracticeVO(submissionCount, rate(submissionCount, studentCount), lateCount),
+                trend);
     }
 
     @Override
@@ -151,6 +158,38 @@ public class TeacherStatsServiceImpl implements TeacherStatsService {
             log.warn("越权访问班级统计 teacherId={}, courseId={}, classId={}", teacherId, courseId, classId);
             throw new BusinessException(ApiCode.FORBIDDEN, "该班级不属于所选课程");
         }
+    }
+
+    /** 7d/30d 按天补零；本学期/全部时间按自然月合并（提交次数与迟交次数可直接相加）。 */
+    private List<TrendPointVO> buildTrend(String range, List<TeacherStatsPO.TrendRow> rows) {
+        List<TeacherStatsPO.TrendRow> safeRows = rows == null ? List.of() : rows;
+        if ("7d".equals(range) || "30d".equals(range)) {
+            Map<String, TeacherStatsPO.TrendRow> byDate = new LinkedHashMap<>();
+            for (TeacherStatsPO.TrendRow row : safeRows) {
+                byDate.put(row.getDate(), row);
+            }
+            int days = "7d".equals(range) ? 7 : 30;
+            LocalDate today = LocalDate.now();
+            List<TrendPointVO> points = new ArrayList<>(days);
+            for (int i = days - 1; i >= 0; i--) {
+                LocalDate day = today.minusDays(i);
+                TeacherStatsPO.TrendRow row = byDate.get(day.toString());
+                points.add(new TrendPointVO(day.toString(),
+                        row == null ? 0L : nvl(row.getSubmissions()),
+                        row == null ? 0L : nvl(row.getLateCount())));
+            }
+            return points;
+        }
+        Map<String, long[]> monthly = new LinkedHashMap<>();
+        for (TeacherStatsPO.TrendRow row : safeRows) {
+            String key = row.getDate().substring(0, 7);
+            long[] acc = monthly.computeIfAbsent(key, ignored -> new long[2]);
+            acc[0] += nvl(row.getSubmissions());
+            acc[1] += nvl(row.getLateCount());
+        }
+        List<TrendPointVO> points = new ArrayList<>(monthly.size());
+        monthly.forEach((key, acc) -> points.add(new TrendPointVO(key, acc[0], acc[1])));
+        return points;
     }
 
     /** 7d/30d 为近 N 天；term 为本学期开学日；其余（含空）表示不限时间。 */

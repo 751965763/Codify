@@ -69,4 +69,10 @@ public interface TeacherStatsMapper {
             @Param("courseId") Long courseId,
             @Param("classId") Long classId,
             @Param("start") LocalDateTime start);
+
+    /** D2 按日提交曲线（提交次数 + 迟交次数）。 */
+    List<TeacherStatsPO.TrendRow> submissionTrend(
+            @Param("courseId") Long courseId,
+            @Param("classId") Long classId,
+            @Param("start") LocalDateTime start);
 }

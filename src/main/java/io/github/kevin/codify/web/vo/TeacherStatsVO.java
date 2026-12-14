@@ -17,7 +17,12 @@ public final class TeacherStatsVO {
             OverviewVO overview,
             ProgressVO progress,
             ExamVO exam,
-            PracticeVO practice) {
+            PracticeVO practice,
+            List<TrendPointVO> trend) {
+    }
+
+    /** 提交趋势点：date 为 yyyy-MM-dd（月度聚合时为 yyyy-MM）。 */
+    public record TrendPointVO(String date, long submissions, long lateCount) {
     }
 
     public record OverviewVO(long studentCount, long activeCount) {

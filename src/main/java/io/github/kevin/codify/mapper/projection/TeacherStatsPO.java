@@ -59,6 +59,15 @@ public final class TeacherStatsPO {
         private Long lateCount;
     }
 
+    /** D2 按日提交曲线（date 为 yyyy-MM-dd）。 */
+    @Getter
+    @Setter
+    public static class TrendRow {
+        private String date;
+        private Long submissions;
+        private Long lateCount;
+    }
+
     /** 班级筛选器选项。 */
     @Getter
     @Setter
