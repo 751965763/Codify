@@ -5,16 +5,14 @@ import { computed, onMounted, ref } from 'vue';
 
 import {
   NAlert,
+  NButton,
   NCard,
   NEmpty,
-  NGrid,
-  NGridItem,
-  NProgress,
   NRadioButton,
   NRadioGroup,
   NSelect,
   NSpin,
-  NStatistic,
+  NTag,
 } from 'naive-ui';
 
 import { courseApi, type CourseApi } from '#/api/codify/course';
@@ -22,6 +20,9 @@ import {
   teacherStatsApi,
   type TeacherStatsApi,
 } from '#/api/codify/teacher-stats';
+
+import BarChart from './components/BarChart.vue';
+import LineChart from './components/LineChart.vue';
 
 const courses = ref<CourseApi.CourseDTO[]>([]);
 const classes = ref<TeacherStatsApi.ClassOption[]>([]);
@@ -52,42 +53,88 @@ const rangeOptions = [
   { label: '全部时间', value: 'all' },
 ];
 
+const rangeLabel = computed(
+  () => rangeOptions.find((item) => item.value === range.value)?.label ?? '',
+);
+
 const metrics = computed(() => [
   {
     label: '选课学生',
     value: summary.value?.overview.studentCount ?? 0,
     suffix: '人',
+    hint: '当前班级范围内',
   },
   {
     label: '活跃学生',
     value: summary.value?.overview.activeCount ?? 0,
     suffix: '人',
+    hint: '时间段内有学习行为',
   },
   {
     label: '人均作业提交',
     value: summary.value?.practice.avgSubmissions ?? 0,
     suffix: '次',
+    hint: '按选课学生均摊',
   },
   {
     label: '迟交提交',
     value: summary.value?.practice.lateCount ?? 0,
     suffix: '次',
+    hint: '含学生主动说明',
   },
   {
     label: '考试平均分',
     value: summary.value?.exam.avgScore ?? 0,
     suffix: '分',
+    hint: `及格线 ${summary.value?.passLine ?? 60} 分`,
   },
   {
     label: '考试通过率',
     value: percent(summary.value?.exam.passRate),
     suffix: '%',
+    hint: `已评分 ${summary.value?.exam.scoredCount ?? 0} 人`,
   },
 ]);
 
-const maxDistribution = computed(() =>
-  Math.max(1, ...(summary.value?.exam.distribution ?? []).map((item) => item.count)),
+/** 章节完成率柱状图数据（百分比） */
+const chapterBars = computed(() =>
+  (summary.value?.progress.chapters ?? []).map((chapter) => ({
+    hint: chapter.chapterName,
+    label: chapter.chapterName,
+    value: percent(chapter.completionRate),
+  })),
 );
+
+/** 考试分数分布柱状图数据（人数） */
+const scoreBars = computed(() =>
+  (summary.value?.exam.distribution ?? []).map((item) => ({
+    hint: `${item.label} 分区间`,
+    label: item.label,
+    value: item.count,
+  })),
+);
+
+/** 提交趋势折线：近 7/30 天用 MM-DD，本学期/全部时间用 YYYY-MM */
+const trendLabels = computed(() =>
+  (summary.value?.trend ?? []).map((point) =>
+    point.date.includes('-') && point.date.length === 10
+      ? point.date.slice(5)
+      : point.date,
+  ),
+);
+
+const trendSeries = computed(() => [
+  {
+    name: '提交次数',
+    color: 'hsl(var(--codify-primary))',
+    data: (summary.value?.trend ?? []).map((point) => point.submissions),
+  },
+  {
+    name: '迟交次数',
+    color: '#f59e0b',
+    data: (summary.value?.trend ?? []).map((point) => point.lateCount),
+  },
+]);
 
 function percent(value?: number) {
   return Math.round((value ?? 0) * 1000) / 10;
@@ -181,43 +228,70 @@ onMounted(loadCourses);
 <template>
   <div class="h-full bg-[hsl(var(--codify-page))] p-6 text-[hsl(var(--codify-foreground))]">
     <div class="mx-auto max-w-[1400px]">
-      <header class="mb-6 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 class="text-2xl font-semibold tracking-tight">教学统计</h1>
-          <p class="mt-1 text-sm text-[hsl(var(--codify-muted))]">
-            从班级活跃、学习进度、考试表现和作业提交四个维度了解教学情况。
-          </p>
+      <!-- 顶部：标题 + 筛选器（同一张卡片内对齐，避免右栏堆叠错位） -->
+      <section
+        class="mb-5 rounded-2xl border border-[hsl(var(--codify-border))] bg-[hsl(var(--codify-surface))] p-5"
+      >
+        <div class="flex flex-wrap items-start justify-between gap-5">
+          <div class="min-w-[260px]">
+            <h1 class="text-2xl font-semibold tracking-tight">教学统计</h1>
+            <p class="mt-1 text-sm text-[hsl(var(--codify-muted))]">
+              从班级活跃、学习进度、考试表现和作业提交四个维度了解教学情况。
+            </p>
+          </div>
+          <div class="flex flex-wrap items-end gap-4">
+            <div class="flex flex-col gap-1">
+              <span class="text-xs text-[hsl(var(--codify-muted))]">课程</span>
+              <NSelect
+                :value="courseId"
+                :options="courseOptions"
+                placeholder="选择课程"
+                class="w-[220px]"
+                @update:value="handleCourseChange"
+              />
+            </div>
+            <div class="flex flex-col gap-1">
+              <span class="text-xs text-[hsl(var(--codify-muted))]">班级</span>
+              <NSelect
+                :value="classId"
+                :options="classOptions"
+                placeholder="全部班级"
+                class="w-[160px]"
+                @update:value="handleClassChange"
+              />
+            </div>
+            <div class="flex flex-col gap-1">
+              <span class="text-xs text-[hsl(var(--codify-muted))]">统计范围</span>
+              <NRadioGroup
+                :value="range"
+                size="small"
+                @update:value="handleRangeChange"
+              >
+                <NRadioButton
+                  v-for="item in rangeOptions"
+                  :key="item.value"
+                  :value="item.value"
+                >
+                  {{ item.label }}
+                </NRadioButton>
+              </NRadioGroup>
+            </div>
+          </div>
         </div>
-        <div class="flex flex-wrap gap-3">
-          <NSelect
-            :value="courseId"
-            :options="courseOptions"
-            placeholder="选择课程"
-            class="w-[220px]"
-            @update:value="handleCourseChange"
-          />
-          <NSelect
-            :value="classId"
-            :options="classOptions"
-            placeholder="选择班级"
-            class="w-[160px]"
-            @update:value="handleClassChange"
-          />
-          <NRadioGroup
-            :value="range"
-            size="small"
-            @update:value="handleRangeChange"
-          >
-            <NRadioButton
-              v-for="item in rangeOptions"
-              :key="item.value"
-              :value="item.value"
-            >
-              {{ item.label }}
-            </NRadioButton>
-          </NRadioGroup>
+        <div
+          v-if="summary"
+          class="mt-4 flex flex-wrap items-center gap-2 border-t border-[hsl(var(--codify-border))] pt-3 text-xs text-[hsl(var(--codify-muted))]"
+        >
+          <NTag size="small" :bordered="false" type="info">
+            {{ summary.courseName || '当前课程' }}
+          </NTag>
+          <NTag size="small" :bordered="false">
+            {{ summary.className || '全部班级' }}
+          </NTag>
+          <NTag size="small" :bordered="false">及格线 {{ summary.passLine }} 分</NTag>
+          <NTag size="small" :bordered="false">{{ rangeLabel }}</NTag>
         </div>
-      </header>
+      </section>
 
       <NSpin :show="loading">
         <NAlert v-if="loadError" type="error" class="mb-4" :bordered="false">
@@ -228,127 +302,118 @@ onMounted(loadCourses);
             </div>
           </template>
         </NAlert>
-        <NEmpty v-if="!summary && !loading && !loadError" description="暂无任课课程或统计数据" class="py-24" />
+        <NEmpty
+          v-if="!summary && !loading && !loadError"
+          description="暂无任课课程或统计数据"
+          class="py-24"
+        />
 
         <template v-else-if="summary">
-          <div class="mb-4 flex flex-wrap items-center gap-2 text-sm text-[hsl(var(--codify-muted))]">
-            <span class="font-medium text-[hsl(var(--codify-foreground))]">
-              {{ summary.courseName || '当前课程' }}
-            </span>
-            <span>/</span>
-            <span>{{ summary.className || '全部班级' }}</span>
-            <span>·</span>
-            <span>及格线 {{ summary.passLine }} 分</span>
+          <!-- KPI：统一高度、标签在上数值在下 -->
+          <div class="mb-5 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+            <div
+              v-for="item in metrics"
+              :key="item.label"
+              class="rounded-xl border border-[hsl(var(--codify-border))] bg-[hsl(var(--codify-surface))] px-4 py-3 transition-colors hover:border-[hsl(var(--codify-primary))]"
+            >
+              <div class="text-xs text-[hsl(var(--codify-muted))]">{{ item.label }}</div>
+              <div class="mt-1 flex items-baseline gap-1">
+                <span class="text-2xl font-semibold tracking-tight">{{ item.value }}</span>
+                <span class="text-xs text-[hsl(var(--codify-muted))]">{{ item.suffix }}</span>
+              </div>
+              <div class="mt-1 truncate text-[11px] text-[hsl(var(--codify-muted))]">
+                {{ item.hint }}
+              </div>
+            </div>
           </div>
 
-          <NGrid :cols="6" :x-gap="16" :y-gap="16" class="mb-5" responsive="screen">
-            <NGridItem v-for="item in metrics" :key="item.label">
-              <NCard size="small" class="border-[hsl(var(--codify-border))] bg-[hsl(var(--codify-surface))]">
-                <NStatistic :label="item.label">
-                  <span class="text-2xl">{{ item.value }}</span>
-                  <span class="ml-1 text-xs text-[hsl(var(--codify-muted))]">{{ item.suffix }}</span>
-                </NStatistic>
-              </NCard>
-            </NGridItem>
-          </NGrid>
+          <!-- 两张柱状图并排 -->
+          <div class="mb-5 grid grid-cols-1 gap-5 xl:grid-cols-2">
+            <NCard
+              size="small"
+              class="border-[hsl(var(--codify-border))] bg-[hsl(var(--codify-surface))]"
+            >
+              <template #header>
+                <div class="flex items-center justify-between gap-3">
+                  <span class="font-medium">班级进度 · 章节完成率</span>
+                  <NTag size="small" :bordered="false" type="success">
+                    平均 {{ percent(summary.progress.chapterCompletionRate) }}%
+                  </NTag>
+                </div>
+              </template>
+              <BarChart
+                :items="chapterBars"
+                unit="%"
+                empty-text="暂无章节数据"
+                :height="230"
+              />
+            </NCard>
 
-          <div class="grid grid-cols-1 gap-5 xl:grid-cols-3">
-            <NCard size="small" title="班级进度" class="border-[hsl(var(--codify-border))] bg-[hsl(var(--codify-surface))]">
-              <div class="mb-5">
-                <div class="mb-2 flex items-center justify-between text-sm">
-                  <span>平均章节完成率</span>
-                  <span class="font-semibold text-[hsl(var(--codify-primary))]">
-                    {{ percent(summary.progress.chapterCompletionRate) }}%
+            <NCard
+              size="small"
+              class="border-[hsl(var(--codify-border))] bg-[hsl(var(--codify-surface))]"
+            >
+              <template #header>
+                <div class="flex items-center justify-between gap-3">
+                  <span class="font-medium">考试成绩分布</span>
+                  <span class="text-xs text-[hsl(var(--codify-muted))]">
+                    最高 {{ summary.exam.maxScore }} · 平均 {{ summary.exam.avgScore }} ·
+                    最低 {{ summary.exam.minScore }}
                   </span>
                 </div>
-                <NProgress
-                  type="line"
-                  :percentage="percent(summary.progress.chapterCompletionRate)"
-                  :show-indicator="false"
-                  :height="8"
-                />
-              </div>
-              <div class="grid max-h-[360px] gap-3 overflow-auto pr-1">
-                <div v-for="chapter in summary.progress.chapters" :key="chapter.chapterId">
-                  <div class="mb-1 flex items-center justify-between gap-3 text-xs">
-                    <span class="truncate">{{ chapter.chapterName }}</span>
-                    <span class="shrink-0 text-[hsl(var(--codify-muted))]">
-                      {{ percent(chapter.completionRate) }}%
-                    </span>
-                  </div>
-                  <NProgress
-                    type="line"
-                    status="success"
-                    :percentage="percent(chapter.completionRate)"
-                    :show-indicator="false"
-                    :height="5"
-                  />
-                </div>
-                <NEmpty v-if="summary.progress.chapters.length === 0" description="暂无章节数据" />
-              </div>
-            </NCard>
-
-            <NCard size="small" title="考试成绩分布" class="border-[hsl(var(--codify-border))] bg-[hsl(var(--codify-surface))]">
-              <div class="mb-4 grid grid-cols-3 gap-2 text-center">
-                <div>
-                  <div class="text-xs text-[hsl(var(--codify-muted))]">最高分</div>
-                  <div class="text-lg font-semibold">{{ summary.exam.maxScore }}</div>
-                </div>
-                <div>
-                  <div class="text-xs text-[hsl(var(--codify-muted))]">平均分</div>
-                  <div class="text-lg font-semibold">{{ summary.exam.avgScore }}</div>
-                </div>
-                <div>
-                  <div class="text-xs text-[hsl(var(--codify-muted))]">最低分</div>
-                  <div class="text-lg font-semibold">{{ summary.exam.minScore }}</div>
-                </div>
-              </div>
-              <div v-if="summary.exam.distribution.length === 0" class="py-12">
-                <NEmpty description="暂无考试成绩" />
-              </div>
-              <div v-else class="grid gap-4">
-                <div v-for="item in summary.exam.distribution" :key="item.label">
-                  <div class="mb-1 flex items-center justify-between text-xs">
-                    <span>{{ item.label }} 分</span>
-                    <span class="text-[hsl(var(--codify-muted))]">{{ item.count }} 人</span>
-                  </div>
-                  <div class="h-2 overflow-hidden rounded-full bg-[hsl(var(--codify-surface-muted))]">
-                    <div
-                      class="h-full rounded-full bg-[hsl(var(--codify-primary))]"
-                      :style="{ width: `${(item.count / maxDistribution) * 100}%` }"
-                    />
-                  </div>
-                </div>
-              </div>
-              <div class="mt-5 border-t border-[hsl(var(--codify-border))] pt-4 text-xs text-[hsl(var(--codify-muted))]">
-                参考率 {{ percent(summary.exam.attendanceRate) }}% · 已评分 {{ summary.exam.scoredCount }} 人
-              </div>
-            </NCard>
-
-            <NCard size="small" title="作业提交" class="border-[hsl(var(--codify-border))] bg-[hsl(var(--codify-surface))]">
-              <div class="grid gap-4">
-                <div class="rounded-xl bg-[hsl(var(--codify-primary-soft))] p-4">
-                  <div class="text-xs text-[hsl(var(--codify-muted))]">提交总次数</div>
-                  <div class="mt-1 text-3xl font-semibold text-[hsl(var(--codify-primary))]">
-                    {{ summary.practice.submissionCount }}
-                  </div>
-                </div>
-                <div class="grid grid-cols-2 gap-3">
-                  <div class="rounded-xl border border-[hsl(var(--codify-border))] p-4">
-                    <div class="text-xs text-[hsl(var(--codify-muted))]">人均提交</div>
-                    <div class="mt-1 text-xl font-semibold">{{ summary.practice.avgSubmissions }}</div>
-                  </div>
-                  <div class="rounded-xl border border-[hsl(var(--codify-border))] p-4">
-                    <div class="text-xs text-[hsl(var(--codify-muted))]">迟交次数</div>
-                    <div class="mt-1 text-xl font-semibold">{{ summary.practice.lateCount }}</div>
-                  </div>
-                </div>
-                <p class="text-xs leading-6 text-[hsl(var(--codify-muted))]">
-                  统计口径：作业提交按课程与班级学生范围汇总；考试成绩使用教师改分后的最终成绩，练习记录不计入正式考试。
-                </p>
+              </template>
+              <BarChart
+                :items="scoreBars"
+                unit=" 人"
+                empty-text="暂无考试成绩"
+                :height="230"
+              />
+              <div
+                class="mt-2 border-t border-[hsl(var(--codify-border))] pt-3 text-xs text-[hsl(var(--codify-muted))]"
+              >
+                参考率 {{ percent(summary.exam.attendanceRate) }}% · 已评分
+                {{ summary.exam.scoredCount }} 人
               </div>
             </NCard>
           </div>
+
+          <!-- 折线图：作业提交趋势 -->
+          <NCard
+            size="small"
+            class="border-[hsl(var(--codify-border))] bg-[hsl(var(--codify-surface))]"
+          >
+            <template #header>
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <span class="font-medium">作业提交趋势</span>
+                <div class="flex flex-wrap items-center gap-4 text-xs">
+                  <span>
+                    提交总次数
+                    <b class="ml-1 text-base text-[hsl(var(--codify-primary))]">
+                      {{ summary.practice.submissionCount }}
+                    </b>
+                  </span>
+                  <span>
+                    人均提交
+                    <b class="ml-1 text-base">{{ summary.practice.avgSubmissions }}</b>
+                  </span>
+                  <span>
+                    迟交次数
+                    <b class="ml-1 text-base text-amber-500">{{ summary.practice.lateCount }}</b>
+                  </span>
+                </div>
+              </div>
+            </template>
+            <LineChart
+              :labels="trendLabels"
+              :series="trendSeries"
+              unit=" 次"
+              :height="250"
+            />
+            <p class="mt-3 text-xs leading-6 text-[hsl(var(--codify-muted))]">
+              统计口径：作业提交按课程与班级学生范围汇总；近 7/30 天按日、本学期与全部时间按月聚合。
+              考试成绩使用教师改分后的最终成绩，练习记录不计入正式考试。
+            </p>
+          </NCard>
         </template>
       </NSpin>
     </div>

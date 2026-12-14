@@ -17,6 +17,13 @@ export namespace TeacherStatsApi {
     count: number;
   }
 
+  /** 提交趋势点：近 7/30 天按日，本学期/全部时间按月。 */
+  export interface TrendPoint {
+    date: string;
+    lateCount: number;
+    submissions: number;
+  }
+
   export interface Summary {
     classId: null | number;
     className: null | string;
@@ -46,6 +53,7 @@ export namespace TeacherStatsApi {
       chapters: ChapterRate[];
     };
     range: null | string;
+    trend: TrendPoint[];
   }
 }
 
