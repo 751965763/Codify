@@ -21,6 +21,26 @@ export namespace AssignmentApi {
   /** 列表项附当前用户提交次数 */
   export interface AssignmentWithCount extends AssignmentDTO {
     attemptCount: number;
+    /** 是否按小组发布（学生端「小组作业」标识，G2） */
+    groupAssignment?: boolean;
+    /** 学生命中的小组名（未命中小组范围时为 null） */
+    groupName?: null | string;
+    /** 发布范围摘要：全部课程 / 2 个班级、1 个小组…（G2） */
+    scopeLabel?: null | string;
+  }
+
+  /** 作业发布范围条目（G2） */
+  export interface AssignmentTargetDTO {
+    targetId: number;
+    targetName: null | string;
+    targetType: 'CLASS' | 'GROUP' | 'STUDENT';
+  }
+
+  /** 发布范围写入请求；三类全空即全课程可见 */
+  export interface AssignmentTargetRequest {
+    classIds?: number[];
+    groupIds?: number[];
+    studentIds?: number[];
   }
 
   export interface SubmissionRow {
@@ -108,15 +128,42 @@ export namespace AssignmentApi {
 }
 
 export const assignmentApi = {
-  /** 课程下作业列表（附带当前用户提交次数；后端为 {assignment, attemptCount} 嵌套结构，此处扁平化） */
+  /** 课程下作业列表（附带提交次数与发布范围；后端为嵌套结构，此处扁平化） */
   async listByCourse(courseId: number) {
     const rows = await requestClient.get<
-      { assignment: AssignmentApi.AssignmentDTO; attemptCount: number }[]
+      {
+        assignment: AssignmentApi.AssignmentDTO;
+        attemptCount: number;
+        groupAssignment?: boolean;
+        groupName?: null | string;
+        scopeLabel?: null | string;
+      }[]
     >('/v1/assignments', { params: { courseId } });
     return (rows ?? []).map((row) => ({
       ...row.assignment,
       attemptCount: row.attemptCount,
+      groupAssignment: row.groupAssignment ?? false,
+      groupName: row.groupName ?? null,
+      scopeLabel: row.scopeLabel ?? null,
     })) as AssignmentApi.AssignmentWithCount[];
+  },
+
+  /** 作业发布范围（G2）：空列表表示全课程可见 */
+  listTargets(assignmentId: number) {
+    return requestClient.get<AssignmentApi.AssignmentTargetDTO[]>(
+      `/v1/assignments/${assignmentId}/targets`,
+    );
+  },
+
+  /** 覆盖式写入发布范围（G2） */
+  saveTargets(
+    assignmentId: number,
+    data: AssignmentApi.AssignmentTargetRequest,
+  ) {
+    return requestClient.put<AssignmentApi.AssignmentTargetDTO[]>(
+      `/v1/assignments/${assignmentId}/targets`,
+      data,
+    );
   },
 
   /** 教师创建作业（FR-05-01） */

@@ -260,6 +260,10 @@ watch(
                   ? '已截止·允许迟交'
                   : '已截止' }}
             </NTag>
+            <!-- G2：按小组发布时提示学生命中哪个小组（评分时小组同分） -->
+            <NTag v-if="selected.groupAssignment" size="small" :bordered="false" type="info">
+              {{ selected.groupName ? `小组作业 · ${selected.groupName}` : '小组作业' }}
+            </NTag>
           </div>
           <div class="text-xs text-gray-500">
             截止时间：{{ selected.deadline ? dayjs(selected.deadline).format('YYYY-MM-DD HH:mm') : '不限' }}

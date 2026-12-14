@@ -17,6 +17,9 @@ import {
   NInputNumber,
   NModal,
   NPopconfirm,
+  NRadioButton,
+  NRadioGroup,
+  NSelect,
   NSwitch,
   NTag,
   useDialog,
@@ -31,6 +34,8 @@ import {
   attachmentApi,
   type AttachmentApi,
 } from '#/api/codify/attachment';
+import { courseApi } from '#/api/codify/course';
+import { groupApi } from '#/api/codify/group';
 import type { SnapshotApi } from '#/api/codify/snapshot';
 import AttachmentPreview from '#/views/codify/components/AttachmentPreview.vue';
 import GiteaBranchBrowser from '#/views/codify/course/manage/components/GiteaBranchBrowser.vue';
@@ -65,13 +70,67 @@ const form = ref({
   title: '',
 });
 
-function openCreate() {
-  editing.value = null;
-  form.value = { allowLate: false, deadlineTs: dayjs().add(7, 'day').valueOf(), description: '', maxAttempts: 3, title: '' };
-  modal.value = true;
+// ===================== 发布范围（G2） =====================
+const scopeMode = ref<string>('ALL');
+const scopeForm = ref<{
+  classIds: number[];
+  groupIds: number[];
+  studentIds: number[];
+}>({ classIds: [], groupIds: [], studentIds: [] });
+const classOptions = ref<{ label: string; value: number }[]>([]);
+const groupOptions = ref<{ label: string; value: number }[]>([]);
+const studentOptions = ref<{ label: string; value: number }[]>([]);
+const scopeOptionsLoading = ref(false);
+
+/** naive-ui 多选值类型较宽，统一归一为 number[] */
+function pickIds(
+  key: 'classIds' | 'groupIds' | 'studentIds',
+  value: null | number | number[] | string | string[],
+) {
+  if (Array.isArray(value)) scopeForm.value[key] = value.map(Number);
+  else scopeForm.value[key] = value === null ? [] : [Number(value)];
 }
 
-function openEdit(a: AssignmentApi.AssignmentDTO) {
+function setScopeMode(value: null | number | string) {
+  scopeMode.value = value === 'CUSTOM' ? 'CUSTOM' : 'ALL';
+}
+
+/** 范围选项来自课程班级、小组与选课名单；单项失败不阻断其余选项 */
+async function loadScopeOptions() {
+  scopeOptionsLoading.value = true;
+  try {
+    const [classes, groups, enrollments] = await Promise.all([
+      courseApi.listClasses(props.courseId).catch(() => []),
+      groupApi.listGroups(props.courseId).catch(() => []),
+      courseApi.listEnrollments(props.courseId).catch(() => []),
+    ]);
+    classOptions.value = (classes ?? []).map((item) => ({
+      label: `${item.name}（${item.studentCount} 人）`,
+      value: item.id,
+    }));
+    groupOptions.value = (groups ?? []).map((item) => ({
+      label: `${item.name}（${item.memberCount} 人）`,
+      value: item.id,
+    }));
+    studentOptions.value = (enrollments ?? []).map((item) => ({
+      label: `${item.nickname || item.username}（${item.username}）`,
+      value: item.userId,
+    }));
+  } finally {
+    scopeOptionsLoading.value = false;
+  }
+}
+
+async function openCreate() {
+  editing.value = null;
+  form.value = { allowLate: false, deadlineTs: dayjs().add(7, 'day').valueOf(), description: '', maxAttempts: 3, title: '' };
+  scopeMode.value = 'ALL';
+  scopeForm.value = { classIds: [], groupIds: [], studentIds: [] };
+  modal.value = true;
+  await loadScopeOptions();
+}
+
+async function openEdit(a: AssignmentApi.AssignmentDTO) {
   editing.value = a;
   form.value = {
     allowLate: a.allowLate === 1,
@@ -81,11 +140,28 @@ function openEdit(a: AssignmentApi.AssignmentDTO) {
     title: a.title,
   };
   modal.value = true;
+  await loadScopeOptions();
+  await loadTargets(a.id);
+}
+
+/** 读取已有范围：无记录即「全部课程」 */
+async function loadTargets(assignmentId: number) {
+  const targets = (await assignmentApi.listTargets(assignmentId).catch(() => [])) ?? [];
+  scopeForm.value = {
+    classIds: targets.filter((t) => t.targetType === 'CLASS').map((t) => t.targetId),
+    groupIds: targets.filter((t) => t.targetType === 'GROUP').map((t) => t.targetId),
+    studentIds: targets.filter((t) => t.targetType === 'STUDENT').map((t) => t.targetId),
+  };
+  scopeMode.value = targets.length > 0 ? 'CUSTOM' : 'ALL';
 }
 
 async function submit() {
   if (!form.value.title.trim()) {
     message.error('请填写作业标题');
+    return;
+  }
+  if (scopeMode.value === 'CUSTOM' && scopeForm.value.classIds.length + scopeForm.value.groupIds.length + scopeForm.value.studentIds.length === 0) {
+    message.error('选择「指定范围」时至少填写班级、小组或学生之一');
     return;
   }
   const payload: Partial<AssignmentApi.AssignmentDTO> & { courseId: number } = {
@@ -99,13 +175,16 @@ async function submit() {
     title: form.value.title.trim(),
   };
   try {
-    if (editing.value) {
-      await assignmentApi.update(editing.value.id, payload);
-      message.success('作业已更新');
-    } else {
-      await assignmentApi.create(payload);
-      message.success('作业已发布');
-    }
+    const saved = editing.value
+      ? await assignmentApi.update(editing.value.id, payload)
+      : await assignmentApi.create(payload);
+    // 范围与作业主体分开保存：作业先落库拿到 id，再覆盖式写入范围（全空=全课程）
+    await assignmentApi.saveTargets(saved.id, {
+      classIds: scopeMode.value === 'CUSTOM' ? scopeForm.value.classIds : [],
+      groupIds: scopeMode.value === 'CUSTOM' ? scopeForm.value.groupIds : [],
+      studentIds: scopeMode.value === 'CUSTOM' ? scopeForm.value.studentIds : [],
+    });
+    message.success(editing.value ? '作业已更新' : '作业已发布');
     modal.value = false;
     await load();
   } catch {
@@ -349,6 +428,13 @@ onMounted(load);
           <NTag size="small" :bordered="false" type="info">
             最多 {{ a.maxAttempts }} 次
           </NTag>
+          <NTag
+            size="small"
+            :bordered="false"
+            :type="a.scopeLabel && a.scopeLabel !== '全部课程' ? 'warning' : 'default'"
+          >
+            范围：{{ a.scopeLabel ?? '全部课程' }}
+          </NTag>
         </div>
         <div class="mb-2 text-xs text-gray-500">{{ a.description }}</div>
         <div class="flex flex-wrap gap-2">
@@ -371,7 +457,7 @@ onMounted(load);
     </div>
 
     <!-- 作业创建/编辑 -->
-    <NModal v-model:show="modal" preset="card" :title="editing ? '编辑作业' : '新增作业'" style="width: 520px">
+    <NModal v-model:show="modal" preset="card" :title="editing ? '编辑作业' : '新增作业'" style="width: 620px">
       <NForm label-placement="left" label-width="90">
         <NFormItem label="作业标题">
           <NInput v-model:value="form.title" placeholder="如 实验一：Vue 计数器" />
@@ -392,6 +478,53 @@ onMounted(load);
         </NFormItem>
         <NFormItem label="提交次数">
           <NInputNumber v-model:value="form.maxAttempts" :min="1" :max="20" class="w-full" />
+        </NFormItem>
+        <NFormItem label="发布范围">
+          <div class="w-full">
+            <NRadioGroup :value="scopeMode" class="mb-2" @update:value="setScopeMode">
+              <NRadioButton value="ALL">全部课程</NRadioButton>
+              <NRadioButton value="CUSTOM">指定范围</NRadioButton>
+            </NRadioGroup>
+            <div v-if="scopeMode === 'CUSTOM'" class="space-y-2">
+              <NSelect
+                :value="scopeForm.classIds"
+                :options="classOptions"
+                :loading="scopeOptionsLoading"
+                multiple
+                filterable
+                clearable
+                placeholder="按班级发布（可多选）"
+                @update:value="(v) => pickIds('classIds', v)"
+              />
+              <NSelect
+                :value="scopeForm.groupIds"
+                :options="groupOptions"
+                :loading="scopeOptionsLoading"
+                multiple
+                filterable
+                clearable
+                placeholder="按小组发布（可多选，组内成员可见）"
+                @update:value="(v) => pickIds('groupIds', v)"
+              />
+              <NSelect
+                :value="scopeForm.studentIds"
+                :options="studentOptions"
+                :loading="scopeOptionsLoading"
+                multiple
+                filterable
+                clearable
+                placeholder="指定学生（可多选）"
+                @update:value="(v) => pickIds('studentIds', v)"
+              />
+              <div class="text-xs text-gray-400">
+                三类范围命中任一即可见；范围外的学生在作业列表看不到该作业，也无法提交。
+                小组只用于发布与评分，不共享工作区。
+              </div>
+            </div>
+            <div v-else class="text-xs text-gray-400">
+              课程内全部学生可见（存量作业默认口径）。
+            </div>
+          </div>
         </NFormItem>
       </NForm>
       <template #footer>
