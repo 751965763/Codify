@@ -1,6 +1,7 @@
 package io.github.kevin.codify.workspace;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import io.github.kevin.codify.common.ApiCode;
 import io.github.kevin.codify.common.BusinessException;
 import io.github.kevin.codify.entity.CodeSnapshot;
@@ -295,7 +296,21 @@ public class SubmissionService {
         submission.setComment(comment);
         submission.setGradedBy(graderId);
         submission.setGradedAt(LocalDateTime.now());
-        submissionMapper.updateById(submission);
+        if (score == null) {
+            // 撤销评分：同步清空分数来源，避免残留「小组分」标记
+            submission.setScoreSource(null);
+            submissionMapper.update(null, new UpdateWrapper<CodeSubmission>()
+                    .eq("id", submissionId)
+                    .set("score", null)
+                    .set("comment", comment)
+                    .set("score_source", null)
+                    .set("graded_by", graderId)
+                    .set("graded_at", submission.getGradedAt()));
+        } else {
+            // 个人评分优先：标记来源为 INDIVIDUAL，小组评分不再覆盖该成员（G3 口径）
+            submission.setScoreSource(GroupGradeService.SCORE_SOURCE_INDIVIDUAL);
+            submissionMapper.updateById(submission);
+        }
         // 通知学生成绩登记（FR-05-07）
         notify(submission.getStudentId(), "SUBMIT_GRADED", String.format(
                 "{\"assignmentId\":%d,\"attemptNo\":%d,\"score\":%s}",
@@ -327,7 +342,8 @@ public class SubmissionService {
         return new SubmissionRow(row.id(), row.assignmentId(), row.snapshotId(), row.studentId(),
                 row.username(), row.nickname(), row.attemptNo(), row.gitCommit(), row.status(),
                 row.lateReason(), row.score(), row.comment(), row.fileCount(), row.sizeBytes(),
-                row.submittedAt(), row.gradedAt(), row.syncStatus(), row.syncFailReason(), row.syncedAt());
+                row.submittedAt(), row.gradedAt(), row.scoreSource(), row.syncStatus(),
+                row.syncFailReason(), row.syncedAt());
     }
 
     public record AssignmentSubmissionScope(Long courseId, List<Long> studentIds) {
@@ -337,7 +353,8 @@ public class SubmissionService {
                                 String username, String nickname, Integer attemptNo, String gitCommit,
                                 String status, String lateReason, Integer score, String comment,
                                 Integer fileCount, Long sizeBytes, LocalDateTime submittedAt,
-                                LocalDateTime gradedAt, String syncStatus, String syncFailReason,
+                                LocalDateTime gradedAt, String scoreSource,
+                                String syncStatus, String syncFailReason,
                                 LocalDateTime syncedAt) {
     }
 

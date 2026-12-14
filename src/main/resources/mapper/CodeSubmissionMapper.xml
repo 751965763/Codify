@@ -27,6 +27,7 @@
         COALESCE(cs.size_bytes, 0) AS sizeBytes,
         s.submitted_at AS submittedAt,
         s.graded_at AS gradedAt,
+        s.score_source AS scoreSource,
         s.sync_status AS syncStatus,
         s.sync_fail_reason AS syncFailReason,
         s.synced_at AS syncedAt

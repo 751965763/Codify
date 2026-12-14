@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.github.kevin.codify.mapper.EduGroupGradeMapper">
+
+    <!-- 小组维度：成员数、已提交人数（按该作业最新一次提交统计）、当前小组分 -->
+    <select id="selectGradeRows"
+            resultType="io.github.kevin.codify.mapper.projection.GroupGradeProjection$GroupGradeRow">
+        SELECT g.id AS groupId,
+               g.name AS groupName,
+               (SELECT COUNT(*) FROM edu_group_member gm WHERE gm.group_id = g.id) AS memberCount,
+               (SELECT COUNT(DISTINCT cs.student_id)
+                FROM code_submission cs
+                WHERE cs.assignment_id = #{assignmentId}
+                  AND cs.student_id IN (SELECT gm2.user_id FROM edu_group_member gm2 WHERE gm2.group_id = g.id)
+               ) AS submittedCount,
+               gg.score AS score,
+               gg.comment AS comment,
+               gg.graded_at AS gradedAt
+        FROM edu_group g
+        LEFT JOIN edu_group_grade gg ON gg.group_id = g.id AND gg.assignment_id = #{assignmentId}
+        WHERE g.course_id = #{courseId}
+        ORDER BY g.id
+    </select>
+
+    <!-- 成员维度：只取该作业最新一次提交（attempt_no 最大），未提交的 submission_id 为空 -->
+    <select id="selectMemberRows"
+            resultType="io.github.kevin.codify.mapper.projection.GroupGradeProjection$GroupGradeMemberRow">
+        SELECT gm.group_id AS groupId,
+               gm.user_id AS userId,
+               COALESCE(u.username, '?') AS username,
+               u.nickname AS nickname,
+               cs.id AS submissionId,
+               cs.attempt_no AS attemptNo,
+               cs.score AS score,
+               cs.score_source AS scoreSource,
+               cs.submitted_at AS submittedAt
+        FROM edu_group_member gm
+        JOIN edu_group g ON g.id = gm.group_id AND g.course_id = #{courseId}
+        LEFT JOIN `user` u ON u.id = gm.user_id
+        LEFT JOIN (
+            SELECT s.student_id, MAX(s.attempt_no) AS max_no
+            FROM code_submission s
+            WHERE s.assignment_id = #{assignmentId}
+            GROUP BY s.student_id
+        ) mx ON mx.student_id = gm.user_id
+        LEFT JOIN code_submission cs
+               ON cs.assignment_id = #{assignmentId}
+              AND cs.student_id = gm.user_id
+              AND cs.attempt_no = mx.max_no
+        ORDER BY gm.group_id, gm.user_id
+    </select>
+
+</mapper>

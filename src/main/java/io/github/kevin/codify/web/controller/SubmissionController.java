@@ -8,15 +8,18 @@ import io.github.kevin.codify.common.BusinessException;
 import io.github.kevin.codify.common.R;
 import io.github.kevin.codify.common.annotation.OperationLog;
 import io.github.kevin.codify.common.enums.OperTypeEnum;
+import io.github.kevin.codify.workspace.GroupGradeService;
 import io.github.kevin.codify.workspace.SubmissionAttachmentService;
 import io.github.kevin.codify.workspace.SubmissionFacadeService;
 import io.github.kevin.codify.workspace.SubmissionGiteaService;
 import io.github.kevin.codify.workspace.SubmissionService;
 import io.github.kevin.codify.workspace.SubmissionSyncService;
+import io.github.kevin.codify.web.dto.req.GroupGradeRequest;
 import io.github.kevin.codify.web.dto.resp.GiteaBranchesDTO;
 import io.github.kevin.codify.web.dto.resp.GiteaCommitsDTO;
 import io.github.kevin.codify.web.dto.resp.GiteaFileDTO;
 import io.github.kevin.codify.web.dto.resp.GiteaTreeDTO;
+import io.github.kevin.codify.web.dto.resp.GroupGradeDTO;
 import io.github.kevin.codify.web.dto.resp.SubmissionArchiveDTO;
 import io.github.kevin.codify.web.dto.resp.SubmissionAttachmentCountDTO;
 import io.github.kevin.codify.web.dto.resp.SubmissionAttachmentDTO;
@@ -54,6 +57,7 @@ public class SubmissionController {
     private final SubmissionFacadeService submissionFacadeService;
     private final SubmissionGiteaService submissionGiteaService;
     private final SubmissionSyncService submissionSyncService;
+    private final GroupGradeService groupGradeService;
 
     @SaCheckPermission("edu:submission:create")
     @OperationLog(type = OperTypeEnum.ADD, value = "提交作业", menuName = "课程管理")
@@ -163,6 +167,25 @@ public class SubmissionController {
             @PathVariable Long id, @Valid @RequestBody GradeRequest request) {
         return R.ok(submissionService.gradeRow(
                 id, request.getScore(), request.getComment(), StpUtil.getLoginIdAsLong()));
+    }
+
+    // ===== 小组评分（G3）：组内已提交成员同分，个人评分可覆盖 =====
+
+    @SaCheckPermission("edu:submission:list")
+    @GetMapping("/assignments/{assignmentId}/group-grades")
+    public R<List<GroupGradeDTO>> groupGrades(@PathVariable Long assignmentId) {
+        return R.ok(groupGradeService.list(assignmentId));
+    }
+
+    @SaCheckPermission("edu:submission:grade:group")
+    @OperationLog(type = OperTypeEnum.UPDATE, value = "小组评分", menuName = "作业管理",
+            afterState = "#result.data.score")
+    @PutMapping("/assignments/{assignmentId}/groups/{groupId}/grade")
+    public R<GroupGradeDTO> gradeGroup(@PathVariable Long assignmentId,
+                                       @PathVariable Long groupId,
+                                       @Valid @RequestBody GroupGradeRequest request) {
+        return R.ok(groupGradeService.save(assignmentId, groupId, request.getScore(),
+                request.getComment(), StpUtil.getLoginIdAsLong()));
     }
 
     // ===== 作业附件（V1.3）：代码提交的可选说明文档 =====

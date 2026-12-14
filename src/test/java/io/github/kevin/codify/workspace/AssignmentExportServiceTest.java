@@ -77,7 +77,7 @@ class AssignmentExportServiceTest {
     private SubmissionService.SubmissionRow row(Long id, String commit) {
         return new SubmissionService.SubmissionRow(id, 4L, 5L, 8L, "student", "学生", 1,
                 commit, "SUBMITTED", null, null, null, 1, 3L, LocalDateTime.now(), null,
-                "SYNCED", null, LocalDateTime.now());
+                null, "SYNCED", null, LocalDateTime.now());
     }
 
     private CodeSnapshot snapshot(String commit) {

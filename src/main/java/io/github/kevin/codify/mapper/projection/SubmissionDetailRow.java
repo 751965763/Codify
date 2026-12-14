@@ -6,6 +6,7 @@ public record SubmissionDetailRow(Long id, Long assignmentId, Long snapshotId, L
                                   String username, String nickname, Integer attemptNo, String gitCommit,
                                   String status, String lateReason, Integer score, String comment,
                                   Integer fileCount, Long sizeBytes, LocalDateTime submittedAt,
-                                  LocalDateTime gradedAt, String syncStatus, String syncFailReason,
+                                  LocalDateTime gradedAt, String scoreSource,
+                                  String syncStatus, String syncFailReason,
                                   LocalDateTime syncedAt) {
 }

@@ -279,6 +279,8 @@ public class DataInitializer implements ApplicationRunner {
                 "edu:assignment:add", "edu:assignment:edit", "edu:assignment:remove",
                 "edu:submission:create", "edu:submission:list",
                 "edu:submission:grade", "edu:submission:download",
+                // G3 小组评分（组内同分，个人可覆盖）
+                "edu:submission:grade:group",
                 // V20 课程案例模板（教师维护课程首套默认代码）
                 "edu:course-template:list", "edu:course-template:add",
                 "edu:course-template:update", "edu:course-template:delete",
@@ -1581,6 +1583,7 @@ public class DataInitializer implements ApplicationRunner {
                     "edu:assignment:list", "edu:assignment:add", "edu:assignment:edit",
                     "edu:assignment:remove",
                     "edu:submission:list", "edu:submission:grade", "edu:submission:download",
+                    "edu:submission:grade:group",
                     "edu:course-template:list", "edu:course-template:add",
                     "edu:course-template:update", "edu:course-template:delete",
                     "edu:group:list", "edu:group:add", "edu:group:edit", "edu:group:remove",

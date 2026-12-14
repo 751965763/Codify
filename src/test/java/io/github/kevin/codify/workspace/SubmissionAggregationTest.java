@@ -62,7 +62,7 @@ class SubmissionAggregationTest {
         when(submissionMapper.selectDetailsByAssignment(4L)).thenReturn(List.of(
                 new SubmissionDetailRow(7L, 4L, 9L, 8L, "student", "学生", 1, "abc123",
                         "SUBMITTED", null, null, null, 2, 1024L, submittedAt, null,
-                        "PENDING", null, null)));
+                        null, "PENDING", null, null)));
 
         List<SubmissionService.SubmissionRow> rows = submissionService.listForAssignment(4L);
 

@@ -69,6 +69,10 @@ public class CodeSubmission {
     @TableField("graded_at")
     private LocalDateTime gradedAt;
 
+    /** 分数来源（G3）：GROUP=小组分，INDIVIDUAL=个人评分覆盖；null 表示未评分。 */
+    @TableField("score_source")
+    private String scoreSource;
+
     @TableField("sync_status")
     private String syncStatus = SYNC_PENDING;
 
