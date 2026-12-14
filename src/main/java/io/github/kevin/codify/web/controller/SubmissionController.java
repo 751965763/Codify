@@ -113,7 +113,7 @@ public class SubmissionController {
         return R.ok(submissionService.listMineForAssignment(assignmentId));
     }
 
-    @SaCheckPermission({"edu:submission:list", "edu:submission:create"})
+    @SaCheckPermission(value = {"edu:submission:list", "edu:submission:create"}, mode = SaMode.OR)
     @OperationLog(type = OperTypeEnum.UPDATE, value = "重试作业代码同步", menuName = "作业管理",
             afterState = "#result.data.syncStatus")
     @PostMapping("/submissions/{id}/sync-retry")
@@ -121,19 +121,19 @@ public class SubmissionController {
         return R.ok(submissionSyncService.retry(id, StpUtil.getLoginIdAsLong()));
     }
 
-    @SaCheckPermission({"edu:submission:list", "edu:submission:create"})
+    @SaCheckPermission(value = {"edu:submission:list", "edu:submission:create"}, mode = SaMode.OR)
     @GetMapping("/submissions/{id}")
     public R<SubmissionService.SubmissionRow> detail(@PathVariable Long id) {
         return R.ok(submissionFacadeService.detail(id));
     }
 
-    @SaCheckPermission({"edu:submission:list", "edu:submission:create"})
+    @SaCheckPermission(value = {"edu:submission:list", "edu:submission:create"}, mode = SaMode.OR)
     @GetMapping("/submissions/{id}/preview")
     public R<SubmissionPreviewDTO> preview(@PathVariable Long id) {
         return R.ok(submissionFacadeService.preview(id));
     }
 
-    @SaCheckPermission({"edu:submission:download", "edu:submission:create"})
+    @SaCheckPermission(value = {"edu:submission:download", "edu:submission:create"}, mode = SaMode.OR)
     @GetMapping("/submissions/{id}/archive")
     public ResponseEntity<byte[]> archive(@PathVariable Long id) throws IOException {
         SubmissionArchiveDTO archive = submissionFacadeService.archive(id);
