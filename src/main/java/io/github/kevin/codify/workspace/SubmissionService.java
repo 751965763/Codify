@@ -86,7 +86,12 @@ public class SubmissionService {
                     targetService.indexCourse(courseId), scope);
         }
 
-        // 2) 截止与迟交控制（FR-05-04）
+        // 2) 发布状态：学生不可提交草稿/已下线作业
+        if (!superAdmin && (assignment.getStatus() == null || assignment.getStatus() != 1)) {
+            throw new BusinessException(ApiCode.VALIDATION_ERROR, "该作业已下线，暂不可提交");
+        }
+
+        // 3) 截止与迟交控制（FR-05-04）
         AssignmentService.DeadlineState deadlineState = assignmentService.deadlineState(assignment);
         String status = CodeSubmission.STATUS_SUBMITTED;
         if (deadlineState == AssignmentService.DeadlineState.CLOSED) {

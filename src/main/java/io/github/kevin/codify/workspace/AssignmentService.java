@@ -58,6 +58,7 @@ public class AssignmentService {
         AssignmentTargetService.StudentScope scope =
                 manageable ? null : targetService.studentScope(courseId, userId);
         return assignments.stream()
+                .filter(a -> manageable || isPublished(a))
                 .filter(a -> manageable || scopeIndex.isVisible(a.getId(), scope))
                 .map(a -> new AssignmentDTO(toDTO(a),
                         attemptCounts.getOrDefault(a.getId(), 0L),
@@ -65,6 +66,11 @@ public class AssignmentService {
                         scope == null ? null : scopeIndex.matchedGroupName(a.getId(), scope),
                         scopeIndex.label(a.getId())))
                 .toList();
+    }
+
+    /** 学生仅可见「已发布」作业（status=1）；草稿/已下线不进入学生列表。 */
+    private static boolean isPublished(EduAssignment assignment) {
+        return assignment.getStatus() != null && assignment.getStatus() == 1;
     }
 
     /** 作业发布范围（G2）：空列表表示全课程可见。 */
