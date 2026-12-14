@@ -1,6 +1,7 @@
 package io.github.kevin.codify.web.controller;
 
 import cn.dev33.satoken.annotation.SaCheckPermission;
+import cn.dev33.satoken.annotation.SaMode;
 import io.github.kevin.codify.common.R;
 import io.github.kevin.codify.common.annotation.OperationLog;
 import io.github.kevin.codify.common.enums.OperTypeEnum;
@@ -32,7 +33,7 @@ public class AssignmentController {
     private final AssignmentService assignmentService;
 
     /** 课程下作业列表：教师管理视图或学生课程视图；附带当前用户提交次数。 */
-    @SaCheckPermission({"edu:assignment:list", "edu:assignment:view"})
+    @SaCheckPermission(value = {"edu:assignment:list", "edu:assignment:view"}, mode = SaMode.OR)
     @GetMapping
     public R<List<AssignmentDTO>> list(@RequestParam Long courseId) {
         return R.ok(assignmentService.listByCourse(courseId));

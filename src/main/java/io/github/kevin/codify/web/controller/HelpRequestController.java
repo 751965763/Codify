@@ -1,6 +1,7 @@
 package io.github.kevin.codify.web.controller;
 
 import cn.dev33.satoken.annotation.SaCheckPermission;
+import cn.dev33.satoken.annotation.SaMode;
 import io.github.kevin.codify.common.ApiCode;
 import io.github.kevin.codify.common.BusinessException;
 import io.github.kevin.codify.common.R;
@@ -38,13 +39,13 @@ public class HelpRequestController {
 
     private final HelpRequestFacadeService helpRequestFacadeService;
 
-    @SaCheckPermission({"self:help:manage", "edu:course:list"})
+    @SaCheckPermission(value = {"self:help:manage", "edu:course:list"}, mode = SaMode.OR)
     @GetMapping("/collect")
     public R<HelpRequestService.CollectPreview> collect(@RequestParam Long workspaceId) {
         return R.ok(helpRequestFacadeService.collect(workspaceId));
     }
 
-    @SaCheckPermission({"self:help:manage", "edu:course:list"})
+    @SaCheckPermission(value = {"self:help:manage", "edu:course:list"}, mode = SaMode.OR)
     @OperationLog(type = OperTypeEnum.ADD, value = "发起求助", menuName = "求助分享")
     @PostMapping
     public R<HelpCreatedDTO> create(@Valid @RequestBody CreateRequest request) {
@@ -60,7 +61,7 @@ public class HelpRequestController {
         }
     }
 
-    @SaCheckPermission({"self:help:manage", "edu:course:list"})
+    @SaCheckPermission(value = {"self:help:manage", "edu:course:list"}, mode = SaMode.OR)
     @GetMapping
     public R<List<HelpRequestListItemDTO>> list(
             @RequestParam(required = false) Long courseId,
@@ -68,7 +69,7 @@ public class HelpRequestController {
         return R.ok(helpRequestFacadeService.list(courseId, status));
     }
 
-    @SaCheckPermission({"self:help:manage", "edu:course:list"})
+    @SaCheckPermission(value = {"self:help:manage", "edu:course:list"}, mode = SaMode.OR)
     @OperationLog(type = OperTypeEnum.UPDATE, value = "修改求助状态", menuName = "求助分享",
             beforeState = "@helpRequestFacadeServiceImpl.get(#p0).status",
             afterState = "#result.data.status")
@@ -77,7 +78,7 @@ public class HelpRequestController {
         return R.ok(helpRequestFacadeService.changeStatus(id, request.getStatus()));
     }
 
-    @SaCheckPermission({"self:help:manage", "edu:course:list"})
+    @SaCheckPermission(value = {"self:help:manage", "edu:course:list"}, mode = SaMode.OR)
     @OperationLog(type = OperTypeEnum.ADD, value = "添加求助批注", menuName = "求助分享")
     @PostMapping("/{id}/comments")
     public R<ShareCommentDTO> addComment(@PathVariable Long id, @Valid @RequestBody CommentRequest request) {
@@ -85,19 +86,19 @@ public class HelpRequestController {
                 request.getContent(), request.getParentId()));
     }
 
-    @SaCheckPermission({"self:help:manage", "edu:course:list"})
+    @SaCheckPermission(value = {"self:help:manage", "edu:course:list"}, mode = SaMode.OR)
     @GetMapping("/{id}/comments")
     public R<List<ShareCommentDTO>> comments(@PathVariable Long id) {
         return R.ok(helpRequestFacadeService.comments(id));
     }
 
-    @SaCheckPermission({"self:help:manage", "edu:course:list"})
+    @SaCheckPermission(value = {"self:help:manage", "edu:course:list"}, mode = SaMode.OR)
     @GetMapping("/{id}/share-url")
     public R<ShareLinkListItemDTO> shareUrl(@PathVariable Long id) {
         return R.ok(helpRequestFacadeService.shareUrl(id));
     }
 
-    @SaCheckPermission({"self:help:manage", "edu:course:list"})
+    @SaCheckPermission(value = {"self:help:manage", "edu:course:list"}, mode = SaMode.OR)
     @OperationLog(type = OperTypeEnum.ADD, value = "签发求助分享链接", menuName = "求助分享")
     @PostMapping("/{id}/share-links")
     public R<ShareLinkListItemDTO> createShareLink(
@@ -106,7 +107,7 @@ public class HelpRequestController {
                 request.getExpiresInHours(), request.getAllowDownload()));
     }
 
-    @SaCheckPermission({"self:help:manage", "edu:course:list"})
+    @SaCheckPermission(value = {"self:help:manage", "edu:course:list"}, mode = SaMode.OR)
     @OperationLog(type = OperTypeEnum.DELETE, value = "撤销求助分享链接", menuName = "求助分享")
     @DeleteMapping("/share-links/{linkId}")
     public R<Void> revokeShareLink(@PathVariable Long linkId) {
