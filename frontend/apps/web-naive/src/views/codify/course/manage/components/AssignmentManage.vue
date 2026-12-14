@@ -27,7 +27,12 @@ import {
   assignmentApi,
   type AssignmentApi,
 } from '#/api/codify/assignment';
+import {
+  attachmentApi,
+  type AttachmentApi,
+} from '#/api/codify/attachment';
 import type { SnapshotApi } from '#/api/codify/snapshot';
+import AttachmentPreview from '#/views/codify/components/AttachmentPreview.vue';
 import GiteaBranchBrowser from '#/views/codify/course/manage/components/GiteaBranchBrowser.vue';
 import SnapshotDiffModal from '#/views/codify/workspace/components/SnapshotDiffModal.vue';
 
@@ -142,6 +147,18 @@ const diffModal = ref(false);
 const diffA = ref<SnapshotApi.SnapshotDTO | null>(null);
 const diffB = ref<SnapshotApi.SnapshotDTO | null>(null);
 
+/** 附件（V1.3）：各提交的附件数量 + 预览弹窗 */
+const attachmentCounts = ref<Record<number, number>>({});
+const attachmentVisible = ref(false);
+const attachmentItems = ref<AttachmentApi.Attachment[]>([]);
+const attachmentTitle = ref('附件预览');
+
+async function openAttachments(row: AssignmentApi.SubmissionRow) {
+  attachmentTitle.value = `${row.nickname || row.username} · 第 ${row.attemptNo} 次提交附件`;
+  attachmentItems.value = (await attachmentApi.listBySubmission(row.id)) ?? [];
+  attachmentVisible.value = true;
+}
+
 const giteaModal = ref(false);
 const giteaAssignment = ref<AssignmentApi.AssignmentDTO | null>(null);
 const giteaInitialBranch = ref('');
@@ -181,8 +198,21 @@ async function loadSubmissions(assignmentId: number) {
     for (const row of submissions.value) {
       gradeDraft.value[row.id] = { comment: row.comment ?? '', score: row.score };
     }
+    await loadAttachmentCounts(assignmentId);
   } finally {
     submissionsLoading.value = false;
+  }
+}
+
+/** 附件数量一次查全，避免逐行请求；失败不影响批改主流程 */
+async function loadAttachmentCounts(assignmentId: number) {
+  try {
+    const rows = (await attachmentApi.counts(assignmentId)) ?? [];
+    const map: Record<number, number> = {};
+    for (const row of rows) map[row.submissionId] = row.attachmentCount;
+    attachmentCounts.value = map;
+  } catch {
+    attachmentCounts.value = {};
   }
 }
 
@@ -451,6 +481,13 @@ onMounted(load);
               />
               <NButton size="tiny" type="primary" @click="saveGrade(row)">保存成绩</NButton>
               <NButton size="tiny" @click="openReproduce(row)">页面复现</NButton>
+              <NButton
+                size="tiny"
+                :type="attachmentCounts[row.id] ? 'info' : 'default'"
+                @click="openAttachments(row)"
+              >
+                附件{{ attachmentCounts[row.id] ? ` ${attachmentCounts[row.id]}` : '' }}
+              </NButton>
               <NButton size="tiny" tag="a" :href="assignmentApi.archiveUrl(row.id)" target="_blank">
                 下载归档
               </NButton>
@@ -496,6 +533,13 @@ onMounted(load);
         title="提交版本页面复现"
       />
     </NModal>
+
+    <!-- 提交附件预览（V1.3：docx/pdf/图片/md/txt 浏览器内直接看） -->
+    <AttachmentPreview
+      v-model:show="attachmentVisible"
+      :items="attachmentItems"
+      :title="attachmentTitle"
+    />
 
     <!-- 提交版本对比（FR-05-06） -->
     <SnapshotDiffModal

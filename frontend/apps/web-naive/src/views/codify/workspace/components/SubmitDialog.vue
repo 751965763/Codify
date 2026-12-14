@@ -22,6 +22,15 @@ import {
   assignmentApi,
   type AssignmentApi,
 } from '#/api/codify/assignment';
+import {
+  ATTACHMENT_ACCEPT,
+  ATTACHMENT_MAX_COUNT,
+  ATTACHMENT_MAX_SIZE,
+  attachmentApi,
+  type AttachmentApi,
+  formatAttachmentSize,
+} from '#/api/codify/attachment';
+import AttachmentPreview from '#/views/codify/components/AttachmentPreview.vue';
 
 const props = defineProps<{ courseId: number; show: boolean }>();
 const emit = defineEmits<{ (e: 'update:show', v: boolean): void }>();
@@ -37,6 +46,14 @@ const mySubmissions = ref<AssignmentApi.SubmissionRow[]>([]);
 const mySubmissionsLoading = ref(false);
 const retryingSyncId = ref<number | null>(null);
 const errorMsg = ref('');
+
+// ===== 附件（V1.3）：提交前上传成临时态，提交时随 attachmentIds 绑定 =====
+const pendingAttachments = ref<AttachmentApi.Attachment[]>([]);
+const uploadingAttachment = ref(false);
+const fileInput = ref<HTMLInputElement | null>(null);
+const previewVisible = ref(false);
+const previewItems = ref<AttachmentApi.Attachment[]>([]);
+const previewTitle = ref('附件预览');
 
 const selected = computed(() =>
   assignments.value.find((a) => a.id === selectedId.value) ?? null,
@@ -66,6 +83,7 @@ async function load() {
   loading.value = true;
   result.value = null;
   errorMsg.value = '';
+  pendingAttachments.value = [];
   try {
     assignments.value = (await assignmentApi.listByCourse(props.courseId)) ?? [];
     // 默认选中第一个作业；达到次数上限仍可查看同步失败记录并重试
@@ -73,6 +91,68 @@ async function load() {
   } finally {
     loading.value = false;
   }
+}
+
+function triggerPick() {
+  if (pendingAttachments.value.length >= ATTACHMENT_MAX_COUNT) {
+    message.warning(`一次提交最多附 ${ATTACHMENT_MAX_COUNT} 个文件`);
+    return;
+  }
+  fileInput.value?.click();
+}
+
+async function onFilesPicked(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const picked = Array.from(input.files ?? []);
+  input.value = '';
+  const assignmentId = selectedId.value;
+  if (!assignmentId || picked.length === 0) return;
+
+  uploadingAttachment.value = true;
+  try {
+    for (const file of picked) {
+      if (pendingAttachments.value.length >= ATTACHMENT_MAX_COUNT) {
+        message.warning(`一次提交最多附 ${ATTACHMENT_MAX_COUNT} 个文件`);
+        break;
+      }
+      if (file.size > ATTACHMENT_MAX_SIZE) {
+        message.warning(`${file.name} 超过 10MB，请压缩后再选`);
+        continue;
+      }
+      const uploaded = await attachmentApi.upload(assignmentId, file);
+      if (uploaded) pendingAttachments.value.push(uploaded);
+    }
+  } catch {
+    // 拦截器统一提示（类型/内容/份数不合法等）
+  } finally {
+    uploadingAttachment.value = false;
+  }
+}
+
+async function removePending(item: AttachmentApi.Attachment) {
+  try {
+    await attachmentApi.remove(item.id);
+    pendingAttachments.value = pendingAttachments.value.filter(
+      (row) => row.id !== item.id,
+    );
+  } catch {
+    // 拦截器统一提示
+  }
+}
+
+/** 换作业或关闭对话框时丢弃未绑定的临时附件，避免留下孤儿文件 */
+async function discardPending() {
+  const leftovers = pendingAttachments.value;
+  pendingAttachments.value = [];
+  await Promise.all(
+    leftovers.map((item) => attachmentApi.remove(item.id).catch(() => {})),
+  );
+}
+
+async function openAttachments(row: AssignmentApi.SubmissionRow) {
+  previewTitle.value = `第 ${row.attemptNo} 次提交 · 附件`;
+  previewItems.value = (await attachmentApi.listBySubmission(row.id)) ?? [];
+  previewVisible.value = true;
 }
 
 async function loadMySubmissions(assignmentId: number) {
@@ -109,7 +189,10 @@ async function submit() {
       deadlineState.value === 'LATE_ALLOWED'
         ? lateReason.value.trim() || '迟交'
         : undefined,
+      pendingAttachments.value.map((item) => item.id),
     );
+    // 已随提交绑定并冻结，清空本地待提交列表
+    pendingAttachments.value = [];
     message.success(result.value?.message || '提交成功');
     await loadMySubmissions(assignmentId).catch(() => {});
   } catch (error) {
@@ -121,6 +204,8 @@ async function submit() {
 }
 
 watch(selectedId, (assignmentId) => {
+  // 换作业时已上传的临时附件不再适用，直接丢弃
+  if (pendingAttachments.value.length > 0) void discardPending();
   if (assignmentId) void loadMySubmissions(assignmentId).catch(() => {});
 });
 
@@ -133,6 +218,9 @@ watch(
           void loadMySubmissions(selectedId.value).catch(() => {});
         }
       });
+    } else {
+      // 关闭时清掉未随提交绑定的临时附件
+      void discardPending();
     }
   },
 );
@@ -199,6 +287,9 @@ watch(
                   {{ row.syncStatus === 'FAILED' ? '同步失败' : row.syncStatus === 'SYNCED' ? '已同步' : '待同步' }}
                 </NTag>
                 <span class="font-mono text-xs text-gray-400">{{ row.gitCommit?.slice(0, 8) }}</span>
+                <NButton size="tiny" text type="primary" @click="openAttachments(row)">
+                  附件
+                </NButton>
                 <NButton
                   v-if="row.syncStatus === 'FAILED'"
                   size="tiny"
@@ -230,6 +321,52 @@ watch(
           />
         </NAlert>
 
+        <!-- 附件（V1.3，可选）：仍以代码提交为主，附件是说明文档 -->
+        <div class="mb-3 rounded border border-gray-200 p-3 text-sm dark:border-gray-700">
+          <div class="mb-1 flex items-center justify-between">
+            <span class="font-medium">附件（可选）</span>
+            <NButton
+              size="tiny"
+              :loading="uploadingAttachment"
+              :disabled="pendingAttachments.length >= ATTACHMENT_MAX_COUNT"
+              @click="triggerPick"
+            >
+              添加文件
+            </NButton>
+          </div>
+          <div class="text-xs text-gray-500">
+            支持 docx / pdf / 图片 / md / txt（旧版 doc、ppt、xls 可上传但不预览）；
+            单个不超过 10MB，最多 {{ ATTACHMENT_MAX_COUNT }} 个。
+          </div>
+          <div v-if="pendingAttachments.length > 0" class="mt-2">
+            <div
+              v-for="item in pendingAttachments"
+              :key="item.id"
+              class="mb-1 flex items-center gap-2 last:mb-0"
+            >
+              <NTag size="small" :bordered="false">{{ item.extension.toUpperCase() }}</NTag>
+              <span class="min-w-0 flex-1 truncate" :title="item.fileName">
+                {{ item.fileName }}
+              </span>
+              <span class="text-xs text-gray-400">{{ formatAttachmentSize(item.sizeBytes) }}</span>
+              <NButton size="tiny" text type="error" @click="removePending(item)">
+                移除
+              </NButton>
+            </div>
+            <div class="mt-1 text-xs text-gray-400">
+              这些文件会在点击“提交当前工作区”时一并绑定，提交后不可修改。
+            </div>
+          </div>
+          <input
+            ref="fileInput"
+            type="file"
+            multiple
+            class="hidden"
+            :accept="ATTACHMENT_ACCEPT"
+            @change="onFilesPicked"
+          />
+        </div>
+
         <!-- 提交结果（FR-05-03 提交单核心字段 + FR-05-07 反馈） -->
         <NAlert v-if="result" type="success" class="mb-3" title="提交已保存">
           第 {{ result.attemptNo }} 次提交 · commit
@@ -246,6 +383,12 @@ watch(
 
       <NEmpty v-if="assignments.length > 0 && !selected && !loading" description="请选择作业查看提交记录" />
     </NSpin>
+
+    <AttachmentPreview
+      v-model:show="previewVisible"
+      :items="previewItems"
+      :title="previewTitle"
+    />
 
     <template #footer>
       <div class="flex justify-between">
