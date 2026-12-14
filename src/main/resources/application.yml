@@ -77,6 +77,10 @@ codify:
     demo-enabled: ${CODIFY_DEMO_ENABLED:false}
     teacher-password: ${CODIFY_DEMO_TEACHER_PASSWORD:}
     student-password: ${CODIFY_DEMO_STUDENT_PASSWORD:}
+  # V1.3 作业附件（V23）：独立存储根，刻意与 codify.upload.dir 分离——
+  # /uploads/** 是静态直出目录，附件放入其中会被绕过鉴权读取。
+  attachment:
+    dir: ${CODIFY_ATTACHMENT_DIR:target/attachment}
   # V15 远程文件管理（SFTP）：写操作仅允许在 writable-roots 下进行，浏览不受限
   file-manager:
     connect-timeout: 10000

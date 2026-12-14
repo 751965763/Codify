@@ -1,12 +1,14 @@
 package io.github.kevin.codify.web.controller;
 
 import cn.dev33.satoken.annotation.SaCheckPermission;
+import cn.dev33.satoken.annotation.SaMode;
 import cn.dev33.satoken.stp.StpUtil;
 import io.github.kevin.codify.common.ApiCode;
 import io.github.kevin.codify.common.BusinessException;
 import io.github.kevin.codify.common.R;
 import io.github.kevin.codify.common.annotation.OperationLog;
 import io.github.kevin.codify.common.enums.OperTypeEnum;
+import io.github.kevin.codify.workspace.SubmissionAttachmentService;
 import io.github.kevin.codify.workspace.SubmissionFacadeService;
 import io.github.kevin.codify.workspace.SubmissionGiteaService;
 import io.github.kevin.codify.workspace.SubmissionService;
@@ -16,9 +18,12 @@ import io.github.kevin.codify.web.dto.resp.GiteaCommitsDTO;
 import io.github.kevin.codify.web.dto.resp.GiteaFileDTO;
 import io.github.kevin.codify.web.dto.resp.GiteaTreeDTO;
 import io.github.kevin.codify.web.dto.resp.SubmissionArchiveDTO;
+import io.github.kevin.codify.web.dto.resp.SubmissionAttachmentCountDTO;
+import io.github.kevin.codify.web.dto.resp.SubmissionAttachmentDTO;
 import io.github.kevin.codify.web.dto.resp.SubmissionPreviewDTO;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import java.io.IOException;
 import java.util.List;
 import lombok.Getter;
@@ -27,6 +32,7 @@ import lombok.Setter;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -35,6 +41,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 /** 作业提交 REST 控制器。 */
 @RestController
@@ -43,6 +50,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class SubmissionController {
 
     private final SubmissionService submissionService;
+    private final SubmissionAttachmentService attachmentService;
     private final SubmissionFacadeService submissionFacadeService;
     private final SubmissionGiteaService submissionGiteaService;
     private final SubmissionSyncService submissionSyncService;
@@ -53,7 +61,8 @@ public class SubmissionController {
     public R<SubmissionService.SubmitResult> submit(@Valid @RequestBody SubmitRequest request) {
         try {
             return R.ok(submissionService.submit(StpUtil.getLoginIdAsLong(),
-                    request.getAssignmentId(), request.getLateReason()));
+                    request.getAssignmentId(), request.getLateReason(),
+                    request.getAttachmentIds()));
         } catch (BusinessException e) {
             throw e;
         } catch (Exception e) {
@@ -156,12 +165,69 @@ public class SubmissionController {
                 id, request.getScore(), request.getComment(), StpUtil.getLoginIdAsLong()));
     }
 
+    // ===== 作业附件（V1.3）：代码提交的可选说明文档 =====
+
+    @SaCheckPermission("edu:submission:create")
+    @OperationLog(type = OperTypeEnum.ADD, value = "上传作业附件", menuName = "作业管理",
+            afterState = "#result.data.fileName")
+    @PostMapping(value = "/submissions/attachments", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public R<SubmissionAttachmentDTO> uploadAttachment(
+            @RequestParam("assignmentId") Long assignmentId,
+            @RequestParam("file") MultipartFile file) {
+        return R.ok(attachmentService.upload(StpUtil.getLoginIdAsLong(), assignmentId, file));
+    }
+
+    @SaCheckPermission("edu:submission:create")
+    @OperationLog(type = OperTypeEnum.DELETE, value = "删除作业附件", menuName = "作业管理")
+    @DeleteMapping("/submissions/attachments/{id}")
+    public R<Void> deleteAttachment(@PathVariable Long id) {
+        attachmentService.deleteTemp(StpUtil.getLoginIdAsLong(), id);
+        return R.ok(null);
+    }
+
+    @SaCheckPermission(value = {"edu:submission:list", "edu:submission:create"}, mode = SaMode.OR)
+    @GetMapping("/submissions/{id}/attachments")
+    public R<List<SubmissionAttachmentDTO>> attachments(@PathVariable Long id) {
+        return R.ok(attachmentService.listBySubmission(id, StpUtil.getLoginIdAsLong()));
+    }
+
+    @SaCheckPermission(value = {"edu:submission:list", "edu:submission:create"}, mode = SaMode.OR)
+    @GetMapping("/submissions/attachments/{id}/file")
+    public ResponseEntity<byte[]> attachmentFile(@PathVariable Long id) {
+        SubmissionAttachmentService.AttachmentFile file =
+                attachmentService.load(id, StpUtil.getLoginIdAsLong());
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, inlineDisposition(file.fileName()))
+                .header("X-Content-Type-Options", "nosniff")
+                .header("Content-Security-Policy", "default-src 'none'; sandbox")
+                .contentType(MediaType.parseMediaType(file.contentType()))
+                .body(file.content());
+    }
+
+    @SaCheckPermission("edu:submission:list")
+    @GetMapping("/assignments/{assignmentId}/attachment-counts")
+    public R<List<SubmissionAttachmentCountDTO>> attachmentCounts(@PathVariable Long assignmentId) {
+        return R.ok(attachmentService.countByAssignment(assignmentId));
+    }
+
+    /** RFC 5987 文件名：保留 ASCII 兜底名，非 ASCII 走 filename*，避免头注入。 */
+    private static String inlineDisposition(String fileName) {
+        String safe = fileName == null ? "attachment" : fileName;
+        String ascii = safe.replaceAll("[^\\x20-\\x7E]", "_").replace("\"", "_");
+        String encoded = java.net.URLEncoder.encode(safe, java.nio.charset.StandardCharsets.UTF_8)
+                .replace("+", "%20");
+        return "inline; filename=\"" + ascii + "\"; filename*=UTF-8''" + encoded;
+    }
+
     @Getter
     @Setter
     public static class SubmitRequest {
         @NotNull(message = "作业 ID 不能为空")
         private Long assignmentId;
         private String lateReason;
+        /** V1.3：随本次提交绑定的附件（可选，最多 3 份）。 */
+        @Size(max = 3, message = "一次提交最多附 3 个文件")
+        private List<Long> attachmentIds;
     }
 
     @Getter

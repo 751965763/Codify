@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.github.kevin.codify.mapper.SubmissionAttachmentMapper">
+
+    <select id="countByAssignment"
+            resultType="io.github.kevin.codify.mapper.projection.SubmissionAttachmentCount">
+        SELECT a.submission_id AS submissionId, COUNT(*) AS attachmentCount
+        FROM edu_submission_attachment a
+        WHERE a.assignment_id = #{assignmentId}
+          AND a.submission_id IS NOT NULL
+        GROUP BY a.submission_id
+    </select>
+
+</mapper>

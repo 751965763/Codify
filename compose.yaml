@@ -151,6 +151,8 @@ services:
       CODIFY_MINIO_PASSWORD: ${CODIFY_MINIO_PASSWORD:-}
       CODIFY_MINIO_BUCKET: ${CODIFY_MINIO_BUCKET:-codify-snapshots}
       CODIFY_ARCHIVE_DIR: /srv/archives
+      # 作业附件（V1.3）：与 /app/target/upload 分离，附件只经鉴权接口读取，不做静态直出
+      CODIFY_ATTACHMENT_DIR: /srv/attachments
       # JVM 内存：堆上限 2G（纯前端教学场景无编译负载，业务中台开销低）
       JAVA_OPTS: "-Xms512m -Xmx2g -XX:+UseG1GC -Duser.timezone=Asia/Shanghai"
     volumes:
@@ -165,6 +167,8 @@ services:
       - codify-git:/srv/git
       # 归档回退目录（MinIO 未启用时快照包落盘）
       - codify-archives:/srv/archives
+      # 作业附件（代码提交的可选说明文档）：不映射到 nginx，只能经鉴权接口下载
+      - codify-app-attachments:/srv/attachments
     read_only: true
     cap_drop: [ALL]
     tmpfs:
@@ -298,6 +302,7 @@ volumes:
   codify-git:
   codify-gitea-data:
   codify-archives:
+  codify-app-attachments:
   codify-ide-data:
   codify-minio-data:
   codify-prometheus-data:
