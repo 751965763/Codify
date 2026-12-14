@@ -452,6 +452,10 @@ public class CourseTemplateServiceImpl implements CourseTemplateService {
                 }
                 // Windows 资源管理器打包常用反斜杠分隔，先归一化再判忽略与越界
                 String name = entry.getName().replace('\\', '/');
+                // 越界路径必须显式拒绝（而不是被忽略规则静默吞掉），否则会在后续解析时被丢弃
+                if (isTraversalEntry(name)) {
+                    throw new BusinessException(ApiCode.VALIDATION_ERROR, "文件路径非法：" + name);
+                }
                 if (isIgnoredEntry(name)) {
                     continue;
                 }
@@ -505,6 +509,19 @@ public class CourseTemplateServiceImpl implements CourseTemplateService {
             }
         }
         return shared;
+    }
+
+    /** 绝对路径、盘符或含 {@code ..} 段的压缩包条目一律视为越界。 */
+    private static boolean isTraversalEntry(String name) {
+        if (name.startsWith("/") || name.matches("^[A-Za-z]:.*")) {
+            return true;
+        }
+        for (String segment : name.split("/")) {
+            if ("..".equals(segment)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean isIgnoredEntry(String name) {

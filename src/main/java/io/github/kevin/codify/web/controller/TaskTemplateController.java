@@ -1,12 +1,9 @@
 package io.github.kevin.codify.web.controller;
 
 import cn.dev33.satoken.annotation.SaCheckPermission;
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import io.github.kevin.codify.common.R;
 import io.github.kevin.codify.common.annotation.OperationLog;
 import io.github.kevin.codify.common.enums.OperTypeEnum;
-import io.github.kevin.codify.entity.ExamQuestion;
-import io.github.kevin.codify.mapper.ExamQuestionMapper;
 import io.github.kevin.codify.service.TaskTemplateService;
 import io.github.kevin.codify.web.dto.req.TaskTemplateFileSaveRequest;
 import io.github.kevin.codify.web.dto.req.TaskTemplateUpdateRequest;
@@ -49,7 +46,6 @@ import org.springframework.web.multipart.MultipartFile;
 public class TaskTemplateController {
 
     private final TaskTemplateService taskTemplateService;
-    private final ExamQuestionMapper examQuestionMapper;
 
     // 学生工作区活动下拉使用：学生只有 edu:workspace:open，没有课程模板管理权限码。
     @SaCheckPermission("edu:workspace:open")
@@ -68,14 +64,7 @@ public class TaskTemplateController {
     @SaCheckPermission("edu:course-template:list")
     @GetMapping("/question-options")
     public R<List<TaskTemplateQuestionOptionDTO>> questionOptions() {
-        List<ExamQuestion> questions = examQuestionMapper.selectList(
-                new QueryWrapper<ExamQuestion>()
-                        .select("id", "name", "title")
-                        .orderByAsc("id"));
-        return R.ok(questions.stream()
-                .map(q -> new TaskTemplateQuestionOptionDTO(
-                        q.getId(), q.getName(), q.getTitle()))
-                .toList());
+        return R.ok(taskTemplateService.questionOptions());
     }
 
     @SaCheckPermission("edu:course-template:list")

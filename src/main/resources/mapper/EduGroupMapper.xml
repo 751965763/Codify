@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.github.kevin.codify.mapper.EduGroupMapper">
+
+    <!-- 小组汇总的列与关联：列表与单条共用，保证两处返回的人数/组长口径一致 -->
+    <sql id="summaryColumns">
+        SELECT g.id, g.course_id AS courseId, g.class_id AS classId, cl.name AS className,
+               g.name, g.description, g.leader_user_id AS leaderUserId,
+               COALESCE(NULLIF(lu.nickname, ''), lu.username) AS leaderName,
+               COALESCE(mc.member_count, 0) AS memberCount, g.status, g.created_at AS createdAt
+        FROM edu_group g
+        LEFT JOIN edu_class cl ON cl.id = g.class_id
+        LEFT JOIN `user` lu ON lu.id = g.leader_user_id
+        LEFT JOIN (
+            SELECT group_id, COUNT(*) AS member_count
+            FROM edu_group_member
+            GROUP BY group_id
+        ) mc ON mc.group_id = g.id
+    </sql>
+
+    <select id="selectGroupSummaries"
+            resultType="io.github.kevin.codify.mapper.projection.StudentGroupProjection$GroupRow">
+        <include refid="summaryColumns"/>
+        WHERE g.course_id = #{courseId}
+        ORDER BY g.status DESC, g.id
+    </select>
+
+    <select id="selectGroupSummary"
+            resultType="io.github.kevin.codify.mapper.projection.StudentGroupProjection$GroupRow">
+        <include refid="summaryColumns"/>
+        WHERE g.id = #{groupId}
+    </select>
+
+    <select id="countAssignmentTargets" resultType="java.lang.Long">
+        SELECT COUNT(*) FROM edu_assignment_target
+        WHERE target_type = 'GROUP' AND target_id = #{groupId}
+    </select>
+
+    <select id="countGroupGrades" resultType="java.lang.Long">
+        SELECT COUNT(*) FROM edu_group_grade
+        WHERE group_id = #{groupId}
+    </select>
+</mapper>

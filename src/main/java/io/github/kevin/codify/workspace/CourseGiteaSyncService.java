@@ -1,8 +1,5 @@
 package io.github.kevin.codify.workspace;
 
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
-import io.github.kevin.codify.entity.Workspace;
-import io.github.kevin.codify.mapper.WorkspaceMapper;
 import io.github.kevin.codify.web.dto.resp.CourseGiteaBranchDTO;
 import io.github.kevin.codify.web.dto.resp.CourseGiteaRepositoryDTO;
 import io.github.kevin.codify.web.dto.resp.CourseGiteaSyncResultDTO;
@@ -31,7 +28,6 @@ public class CourseGiteaSyncService {
     private final GiteaService giteaService;
     private final WorkspaceGitService gitService;
     private final WorkspaceService workspaceService;
-    private final WorkspaceMapper workspaceMapper;
 
     /** 课程仓库信息；Gitea 未启用时 enabled=false 且其余字段为空。 */
     public CourseGiteaRepositoryDTO repository(Long courseId) {
@@ -75,15 +71,15 @@ public class CourseGiteaSyncService {
         if (repo == null) {
             throw new IllegalStateException("Gitea 集成未启用");
         }
-        List<Workspace> workspaces = workspaceMapper.selectList(
-                new QueryWrapper<Workspace>().eq("course_id", courseId));
+        // 经 WorkspaceService 读取（只读事务在服务内声明），本方法只做外部 Git 推送
+        List<WorkspaceService.WorkspaceRef> workspaces = workspaceService.listByCourse(courseId);
         int synced = 0;
         int failed = 0;
         List<String> errors = new ArrayList<>();
-        for (Workspace ws : workspaces) {
-            String branch = "workspace-u" + ws.getUserId();
+        for (WorkspaceService.WorkspaceRef ws : workspaces) {
+            String branch = "workspace-u" + ws.userId();
             try {
-                Path workTree = workspaceService.workspaceRoot().resolve(ws.getNamespace());
+                Path workTree = workspaceService.workspaceRoot().resolve(ws.namespace());
                 if (!Files.isDirectory(workTree)) {
                     continue;
                 }
@@ -98,9 +94,9 @@ public class CourseGiteaSyncService {
             } catch (GitAPIException | java.io.IOException | RuntimeException e) {
                 failed += 1;
                 String reason = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
-                errors.add(ws.getNamespace() + "（" + branch + "）：" + truncate(reason));
+                errors.add(ws.namespace() + "（" + branch + "）：" + truncate(reason));
                 log.warn("课程仓库同步失败 courseId={} workspace={} branch={}: {}",
-                        courseId, ws.getNamespace(), branch, reason);
+                        courseId, ws.namespace(), branch, reason);
             }
         }
         log.info("课程仓库手动同步完成 courseId={} synced={} failed={}", courseId, synced, failed);

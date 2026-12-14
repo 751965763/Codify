@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.github.kevin.codify.mapper.EduGroupMemberMapper">
+
+    <select id="selectMemberRows"
+            resultType="io.github.kevin.codify.mapper.projection.StudentGroupProjection$MemberRow">
+        SELECT gm.user_id AS userId, u.username, u.nickname, gm.member_role AS memberRole,
+               e.class_id AS classId, cl.name AS className, gm.joined_at AS joinedAt
+        FROM edu_group_member gm
+        LEFT JOIN `user` u ON u.id = gm.user_id
+        LEFT JOIN edu_enrollment e ON e.course_id = gm.course_id AND e.user_id = gm.user_id
+        LEFT JOIN edu_class cl ON cl.id = e.class_id
+        WHERE gm.group_id = #{groupId}
+        ORDER BY CASE WHEN gm.member_role = 'LEADER' THEN 0 ELSE 1 END, gm.user_id
+    </select>
+
+    <select id="selectUngroupedStudents"
+            resultType="io.github.kevin.codify.mapper.projection.StudentGroupProjection$UngroupedStudentRow">
+        SELECT e.user_id AS userId, u.username, u.nickname,
+               e.class_id AS classId, cl.name AS className
+        FROM edu_enrollment e
+        LEFT JOIN `user` u ON u.id = e.user_id
+        LEFT JOIN edu_class cl ON cl.id = e.class_id
+        WHERE e.course_id = #{courseId}
+          AND NOT EXISTS (
+              SELECT 1 FROM edu_group_member gm
+              WHERE gm.course_id = e.course_id AND gm.user_id = e.user_id
+          )
+        ORDER BY e.class_id, e.user_id
+    </select>
+
+    <select id="selectGroupedUserIds" resultType="java.lang.Long">
+        SELECT DISTINCT gm.user_id
+        FROM edu_group_member gm
+        WHERE gm.course_id = #{courseId}
+        <if test="userIds != null and userIds.size() > 0">
+          AND gm.user_id IN
+          <foreach collection="userIds" item="uid" open="(" separator="," close=")">
+            #{uid}
+          </foreach>
+        </if>
+        <if test="userIds == null or userIds.size() == 0">
+          AND 1 = 0
+        </if>
+    </select>
+</mapper>

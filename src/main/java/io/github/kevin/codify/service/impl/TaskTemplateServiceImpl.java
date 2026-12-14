@@ -25,6 +25,7 @@ import io.github.kevin.codify.web.dto.resp.TaskTemplateDTO;
 import io.github.kevin.codify.web.dto.resp.TaskTemplateFileContentDTO;
 import io.github.kevin.codify.web.dto.resp.TaskTemplateFileDTO;
 import io.github.kevin.codify.web.dto.resp.TaskTemplateFileDownloadDTO;
+import io.github.kevin.codify.web.dto.resp.TaskTemplateQuestionOptionDTO;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -261,6 +262,19 @@ public class TaskTemplateServiceImpl implements TaskTemplateService {
         result.sort(Comparator.comparing(TaskTemplateAvailableDTO::ownerType)
                 .thenComparing(TaskTemplateAvailableDTO::ownerId));
         return result;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<TaskTemplateQuestionOptionDTO> questionOptions() {
+        // 只取下拉展示所需字段，避免把参考答案、客观题选项带出到模板管理页
+        return examQuestionMapper.selectList(new LambdaQueryWrapper<ExamQuestion>()
+                        .select(ExamQuestion::getId, ExamQuestion::getName, ExamQuestion::getTitle)
+                        .orderByAsc(ExamQuestion::getId))
+                .stream()
+                .map(question -> new TaskTemplateQuestionOptionDTO(
+                        question.getId(), question.getName(), question.getTitle()))
+                .toList();
     }
 
     private List<EduTaskTemplate> enabledTemplates(String ownerType, Set<Long> ownerIds) {
