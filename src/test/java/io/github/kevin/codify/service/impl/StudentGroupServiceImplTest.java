@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -11,6 +12,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import cn.dev33.satoken.stp.StpUtil;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import io.github.kevin.codify.common.BusinessException;
 import io.github.kevin.codify.entity.EduGroup;
 import io.github.kevin.codify.entity.EduGroupMember;
@@ -171,19 +173,38 @@ class StudentGroupServiceImplTest {
     }
 
     @Test
-    @DisplayName("移除组长时同步清空小组组长字段")
+    @DisplayName("移除组长时用 UpdateWrapper 显式置空组长字段")
+    @SuppressWarnings("unchecked")
     void removeLeaderClearsGroupLeader() {
-        when(groupMapper.selectById(11L)).thenReturn(group(11L, 9L, EduGroup.STATUS_ACTIVE));
-        when(memberMapper.delete(any())).thenReturn(1);
         EduGroup existing = group(11L, 9L, EduGroup.STATUS_ACTIVE);
         existing.setLeaderUserId(5L);
         when(groupMapper.selectById(11L)).thenReturn(existing);
+        when(memberMapper.delete(any())).thenReturn(1);
 
         service.removeMember(11L, 5L);
 
-        ArgumentCaptor<EduGroup> captor = ArgumentCaptor.forClass(EduGroup.class);
-        verify(groupMapper).updateById(captor.capture());
-        assertThat(captor.getValue().getLeaderUserId()).isNull();
+        // updateById 会按 NOT_NULL 策略跳过 null 字段，必须走 UpdateWrapper 才真正置空
+        ArgumentCaptor<UpdateWrapper<EduGroup>> captor = ArgumentCaptor.forClass(UpdateWrapper.class);
+        verify(groupMapper).update(isNull(), captor.capture());
+        UpdateWrapper<EduGroup> wrapper = captor.getValue();
+        assertThat(wrapper.getSqlSet()).contains("leader_user_id");
+        assertThat(wrapper.getParamNameValuePairs().values()).containsExactly((Object) null);
+        verify(groupMapper, never()).updateById(any(EduGroup.class));
+    }
+
+    @Test
+    @DisplayName("移除非组长成员时不改动小组组长字段")
+    @SuppressWarnings("unchecked")
+    void removePlainMemberKeepsLeader() {
+        EduGroup existing = group(11L, 9L, EduGroup.STATUS_ACTIVE);
+        existing.setLeaderUserId(5L);
+        when(groupMapper.selectById(11L)).thenReturn(existing);
+        when(memberMapper.delete(any())).thenReturn(1);
+
+        service.removeMember(11L, 6L);
+
+        verify(groupMapper, never()).update(any(), any(UpdateWrapper.class));
+        verify(groupMapper, never()).updateById(any(EduGroup.class));
     }
 
     @Test

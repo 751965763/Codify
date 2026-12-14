@@ -192,8 +192,10 @@ public class StudentGroupServiceImpl implements StudentGroupService {
             throw new BusinessException(ApiCode.NOT_FOUND, "该学生不在此小组");
         }
         if (userId != null && userId.equals(group.getLeaderUserId())) {
-            group.setLeaderUserId(null);
-            groupMapper.updateById(group);
+            // updateById 受 FieldStrategy.NOT_NULL 影响会跳过 null 字段，置空必须用 UpdateWrapper 显式 set
+            groupMapper.update(null, new UpdateWrapper<EduGroup>()
+                    .eq("id", groupId)
+                    .set("leader_user_id", null));
         }
     }
 
