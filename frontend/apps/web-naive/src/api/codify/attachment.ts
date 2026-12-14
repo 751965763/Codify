@@ -76,13 +76,22 @@ export const attachmentApi = {
   /**
    * 取附件二进制。走 baseRequestClient 绕开统一响应解包（响应是文件流不是 JSON），
    * 但需手动带上 Bearer 令牌，避免用无鉴权的直链。
+   *
+   * 注意：baseRequestClient 未挂响应拦截器，download() 解析出的是完整 AxiosResponse，
+   * 真正的 Blob 在 response.data 上，必须取出后再交给调用方。
    */
   async file(id: number): Promise<Blob> {
     const accessStore = useAccessStore();
-    return await baseRequestClient.download<Blob>(
-      `/v1/submissions/attachments/${id}/file`,
-      { headers: { Authorization: `Bearer ${accessStore.accessToken ?? ''}` } },
-    );
+    const response = await baseRequestClient.download<
+      Blob | { data?: Blob }
+    >(`/v1/submissions/attachments/${id}/file`, {
+      headers: { Authorization: `Bearer ${accessStore.accessToken ?? ''}` },
+    });
+    const payload = (response as { data?: Blob })?.data ?? (response as Blob);
+    if (!(payload instanceof Blob)) {
+      throw new TypeError('附件响应不是二进制流');
+    }
+    return payload;
   },
 
   /** 下载到本地（文件名用原始名） */
