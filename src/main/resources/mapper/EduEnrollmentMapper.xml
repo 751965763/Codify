@@ -40,6 +40,21 @@
         </if>
     </select>
 
+    <select id="selectEnrolledUserIds" resultType="java.lang.Long">
+        SELECT DISTINCT e.user_id
+        FROM edu_enrollment e
+        WHERE e.course_id = #{courseId}
+        <if test="userIds != null and userIds.size() > 0">
+          AND e.user_id IN
+          <foreach collection="userIds" item="uid" open="(" separator="," close=")">
+            #{uid}
+          </foreach>
+        </if>
+        <if test="userIds == null or userIds.size() == 0">
+          AND 1 = 0
+        </if>
+    </select>
+
     <insert id="insertIgnoreEnrollments">
         INSERT IGNORE INTO edu_enrollment (course_id, class_id, user_id, enrolled_at)
         <foreach collection="userIds" item="uid" separator=" UNION ALL ">

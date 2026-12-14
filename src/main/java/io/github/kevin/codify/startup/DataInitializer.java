@@ -282,6 +282,9 @@ public class DataInitializer implements ApplicationRunner {
                 // V20 课程案例模板（教师维护课程首套默认代码）
                 "edu:course-template:list", "edu:course-template:add",
                 "edu:course-template:update", "edu:course-template:delete",
+                // V22 学生分组（课程内建组、成员与组长维护）
+                "edu:group:list", "edu:group:add", "edu:group:edit", "edu:group:remove",
+                "edu:group:member:add", "edu:group:member:remove",
                 // 教师班级视图统计
                 "stats:teacher:view"
         ));
@@ -1488,6 +1491,8 @@ public class DataInitializer implements ApplicationRunner {
                     teachingModuleId, 25, now);
             moveMenuNode("/chapters", teachingModuleId, 25, now);
 
+            ensureMenuNode("学生分组", "/student-groups", "codify/group/manage/index",
+                    activityModuleId, 5, now);
             ensureMenuNode("作业管理", "/assignments/manage", "codify/assignment/manage/index",
                     activityModuleId, 10, now);
             ensureMenuNode("课程案例模板", "/course-templates", "codify/course_template/index",
@@ -1507,6 +1512,7 @@ public class DataInitializer implements ApplicationRunner {
             ensureMenuNode("文件管理", "/exam/files", "codify/exam-files/index",
                     activityModuleId, 80, now);
 
+            moveMenuNode("/student-groups", activityModuleId, 5, now);
             moveMenuNode("/assignments/manage", activityModuleId, 10, now);
             moveMenuNode("/course-templates", activityModuleId, 15, now);
             moveMenuNode("/exam/questions", activityModuleId, 20, now);
@@ -1519,13 +1525,15 @@ public class DataInitializer implements ApplicationRunner {
 
             cleanupEmptyLegacyMenuModules();
 
-            for (String menuPath : List.of("/chapters", "/assignments/manage", "/course-templates",
+            for (String menuPath : List.of("/chapters", "/student-groups", "/assignments/manage",
+                    "/course-templates",
                     "/exam/questions",
                     "/exam/list", "/my-exam", "/exam/records", "/exam/statistics",
                     "/exam/manage", "/exam/files")) {
                 ensureMenuPermissionNow(menuPath, now);
             }
             grantMenuToRolesWithPermission("/chapters", "chapter:list");
+            grantMenuToRolesWithPermission("/student-groups", "edu:group:list");
             grantMenuToRolesWithPermission("/assignments/manage", "edu:assignment:list");
             grantMenuToRolesWithPermission("/course-templates", "edu:course-template:list");
             grantMenuToRolesWithPermission("/exam/questions", "exam:question:list");
@@ -1575,6 +1583,8 @@ public class DataInitializer implements ApplicationRunner {
                     "edu:submission:list", "edu:submission:grade", "edu:submission:download",
                     "edu:course-template:list", "edu:course-template:add",
                     "edu:course-template:update", "edu:course-template:delete",
+                    "edu:group:list", "edu:group:add", "edu:group:edit", "edu:group:remove",
+                    "edu:group:member:add", "edu:group:member:remove",
                     "stats:teacher:view")) {
                 grantPermissionToRole(teacher, code, now);
             }

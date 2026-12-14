@@ -72,6 +72,19 @@ public class WorkspaceService {
     }
 
     /**
+     * 课程下全部工作区投影（用于课程仓库同步，避免调用方直接访问 Mapper）。
+     */
+    @Transactional(readOnly = true)
+    public List<WorkspaceRef> listByCourse(Long courseId) {
+        return workspaceMapper.selectList(new QueryWrapper<Workspace>()
+                        .eq("course_id", courseId)
+                        .orderByAsc("user_id"))
+                .stream()
+                .map(ws -> new WorkspaceRef(ws.getId(), ws.getUserId(), ws.getCourseId(), ws.getNamespace()))
+                .toList();
+    }
+
+    /**
      * 创建或获取当前用户在某课程的工作区（幂等；首次填充课程模板，重复进入不覆盖）。
      *
      * @param userId 当前学生用户

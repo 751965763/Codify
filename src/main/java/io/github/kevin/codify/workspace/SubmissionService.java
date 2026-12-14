@@ -45,6 +45,7 @@ public class SubmissionService {
     private final CourseService courseService;
     private final CodeSubmissionMapper submissionMapper;
     private final SysMessageMapper messageMapper;
+    private final SubmissionAttachmentService attachmentService;
     private final ApplicationEventPublisher eventPublisher;
 
     record SubmissionPushEvent(Long submissionId, Path gitBase, Long courseId, Path workTree,
@@ -64,10 +65,12 @@ public class SubmissionService {
     /**
      * 学生提交作业（SRS：POST /api/v1/submissions）。
      *
-     * @param lateReason 迟交原因（已截止且允许迟交时必填，FR-05-04）
+     * @param lateReason    迟交原因（已截止且允许迟交时必填，FR-05-04）
+     * @param attachmentIds 随本次提交绑定的附件（V1.3，可选；须为本人已上传的临时附件）
      */
     @Transactional
-    public SubmitResult submit(Long userId, Long assignmentId, String lateReason)
+    public SubmitResult submit(Long userId, Long assignmentId, String lateReason,
+                               List<Long> attachmentIds)
             throws java.io.IOException, org.eclipse.jgit.api.errors.GitAPIException {
         EduAssignment assignment = assignmentService.get(assignmentId);
         Long courseId = assignment.getCourseId();
@@ -122,6 +125,9 @@ public class SubmissionService {
         submission.setLateReason(status.equals(CodeSubmission.STATUS_LATE) ? lateReason : null);
         submission.setSubmittedAt(LocalDateTime.now());
         submissionMapper.insert(submission);
+
+        // 6.1) 附件绑定（V1.3）：同一事务内校验归属并冻结，失败则整笔提交回滚
+        attachmentService.bindToSubmission(userId, assignmentId, submission.getId(), attachmentIds);
 
         // 7) 站内消息反馈（FR-05-07）
         notify(userId, "SUBMIT_SUCCESS", String.format(

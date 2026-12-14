@@ -44,7 +44,8 @@ class SubmissionAggregationTest {
     private final SubmissionService submissionService = new SubmissionService(
             assignmentService, workspaceService, snapshotService,
             mock(WorkspaceGitService.class), courseService, submissionMapper,
-            mock(SysMessageMapper.class), mock(ApplicationEventPublisher.class));
+            mock(SysMessageMapper.class), mock(SubmissionAttachmentService.class),
+            mock(ApplicationEventPublisher.class));
 
     @org.junit.jupiter.api.BeforeEach
     void setUpGitBase() {

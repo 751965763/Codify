@@ -20,6 +20,10 @@ public interface EduEnrollmentMapper extends BaseMapper<EduEnrollment> {
     /** 按组织集合查询用户ID（去重）。 */
     List<Long> selectUserIdsByOrgs(@Param("orgIds") List<Long> orgIds);
 
+    /** 给定用户中，已选该课程的用户ID（用于小组成员校验）。 */
+    List<Long> selectEnrolledUserIds(@Param("courseId") Long courseId,
+                                     @Param("userIds") List<Long> userIds);
+
     /** 批量把组织用户写入选课表（IGNORE 去重），返回实际新增行数。 */
     int insertIgnoreEnrollments(@Param("courseId") Long courseId,
                                 @Param("userIds") List<Long> userIds);

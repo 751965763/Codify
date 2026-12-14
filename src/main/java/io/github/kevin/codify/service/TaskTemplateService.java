@@ -6,6 +6,7 @@ import io.github.kevin.codify.web.dto.resp.TaskTemplateAvailableDTO;
 import io.github.kevin.codify.web.dto.resp.TaskTemplateDTO;
 import io.github.kevin.codify.web.dto.resp.TaskTemplateFileContentDTO;
 import io.github.kevin.codify.web.dto.resp.TaskTemplateFileDownloadDTO;
+import io.github.kevin.codify.web.dto.resp.TaskTemplateQuestionOptionDTO;
 import java.util.List;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -62,4 +63,7 @@ public interface TaskTemplateService {
 
     /** 课程下有启用模板的作业与上机题，供工作区活动下拉使用。 */
     List<TaskTemplateAvailableDTO> available(Long courseId);
+
+    /** 教师为「上机题」配置模板时的题目下拉选项（只含 id / 名称 / 要求摘要）。 */
+    List<TaskTemplateQuestionOptionDTO> questionOptions();
 }

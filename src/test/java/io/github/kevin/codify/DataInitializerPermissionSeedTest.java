@@ -143,10 +143,12 @@ class DataInitializerPermissionSeedTest {
                         || code.startsWith("edu:course:list") || code.startsWith("edu:assignment:list")
                         || code.startsWith("edu:course-template:")
                         || code.startsWith("edu:submission:list") || code.startsWith("exam:paper:")
-                        || code.startsWith("exam:question:")));
+                        || code.startsWith("exam:question:") || code.startsWith("edu:group:")));
         assertTrue(grantsByRole.get(teacher.getId()).containsAll(Set.of(
                 "edu:course-template:list", "edu:course-template:add",
-                "edu:course-template:update", "edu:course-template:delete")));
+                "edu:course-template:update", "edu:course-template:delete",
+                "edu:group:list", "edu:group:add", "edu:group:edit", "edu:group:remove",
+                "edu:group:member:add", "edu:group:member:remove")));
     }
 
     private static Role role(Long id, String code) {
