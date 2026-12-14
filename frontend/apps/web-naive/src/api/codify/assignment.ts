@@ -187,11 +187,12 @@ export const assignmentApi = {
     );
   },
 
-  /** 学生提交作业（FR-05-02：返回 commit 号与提交序号） */
-  submit(assignmentId: number, lateReason?: string) {
+  /** 学生提交作业（FR-05-02：返回 commit 号与提交序号；V1.3：可附带已上传的附件） */
+  submit(assignmentId: number, lateReason?: string, attachmentIds?: number[]) {
     return requestClient.post<AssignmentApi.SubmitResult>('/v1/submissions', {
       assignmentId,
       lateReason,
+      attachmentIds: attachmentIds?.length ? attachmentIds : undefined,
     });
   },
 
