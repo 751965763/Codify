@@ -348,18 +348,24 @@ public class CourseServiceImpl implements CourseService {
     @Override
     @Transactional(readOnly = true)
     public void assertCourseManageable(Long courseId) {
+        if (!isCourseManageable(courseId)) {
+            throw new BusinessException(ApiCode.FORBIDDEN, "无权管理该课程（仅任课教师或超级管理员）");
+        }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean isCourseManageable(Long courseId) {
         Long userId = StpUtil.getLoginIdAsLong();
         if (StpUtil.hasRole(ROLE_SUPER_ADMIN)) {
-            return;
+            return true;
         }
         if (StpUtil.hasRole(ROLE_TEACHER)) {
             Long taught = teacherCourseMapper.selectCount(new QueryWrapper<EduTeacherCourse>()
                     .eq("course_id", courseId).eq("user_id", userId));
-            if (taught > 0) {
-                return;
-            }
+            return taught != null && taught > 0;
         }
-        throw new BusinessException(ApiCode.FORBIDDEN, "无权管理该课程（仅任课教师或超级管理员）");
+        return false;
     }
 
     private CourseDTO toDto(CourseRow row) {

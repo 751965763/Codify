@@ -12,6 +12,8 @@ import io.github.kevin.codify.mapper.projection.AssignmentAttemptCount;
 import io.github.kevin.codify.service.CourseService;
 import io.github.kevin.codify.web.dto.resp.AssignmentDTO;
 import io.github.kevin.codify.web.dto.req.AssignmentRequest;
+import io.github.kevin.codify.web.dto.req.AssignmentTargetRequest;
+import io.github.kevin.codify.web.dto.resp.AssignmentTargetDTO;
 import io.github.kevin.codify.web.dto.resp.EduAssignmentDTO;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -34,8 +36,9 @@ public class AssignmentService {
     private final EduAssignmentMapper assignmentMapper;
     private final CodeSubmissionMapper submissionMapper;
     private final CourseService courseService;
+    private final AssignmentTargetService targetService;
 
-    /** 课程下作业列表：教师视角全部字段；附带当前用户提交次数（学生看进度）。 */
+    /** 课程下作业列表：教师视角全部字段；学生视角按发布范围过滤，并附带提交次数。 */
     @Transactional(readOnly = true)
     public List<AssignmentDTO> listByCourse(Long courseId) {
         courseService.assertCourseAccess(courseId);
@@ -49,9 +52,36 @@ public class AssignmentService {
                 .countAttemptsByCourseAndUser(courseId, userId).stream()
                 .collect(Collectors.toMap(AssignmentAttemptCount::assignmentId,
                         AssignmentAttemptCount::attemptCount));
-        return assignments.stream().map(a -> new AssignmentDTO(toDTO(a),
-                        attemptCounts.getOrDefault(a.getId(), 0L)))
+        AssignmentTargetService.CourseScopeIndex scopeIndex = targetService.indexCourse(courseId);
+        // 任课教师与超管看全部；学生只看发布范围命中自己的作业（G2）
+        boolean manageable = courseService.isCourseManageable(courseId);
+        AssignmentTargetService.StudentScope scope =
+                manageable ? null : targetService.studentScope(courseId, userId);
+        return assignments.stream()
+                .filter(a -> manageable || scopeIndex.isVisible(a.getId(), scope))
+                .map(a -> new AssignmentDTO(toDTO(a),
+                        attemptCounts.getOrDefault(a.getId(), 0L),
+                        scopeIndex.hasGroupTarget(a.getId()),
+                        scope == null ? null : scopeIndex.matchedGroupName(a.getId(), scope),
+                        scopeIndex.label(a.getId())))
                 .toList();
+    }
+
+    /** 作业发布范围（G2）：空列表表示全课程可见。 */
+    @Transactional(readOnly = true)
+    public List<AssignmentTargetDTO> listTargets(Long assignmentId) {
+        EduAssignment assignment = get(assignmentId);
+        courseService.assertCourseManageable(assignment.getCourseId());
+        return targetService.listTargets(assignmentId);
+    }
+
+    /** 覆盖式写入作业发布范围（G2）；三类目标全空即回到全课程可见。 */
+    @Transactional
+    public List<AssignmentTargetDTO> replaceTargets(Long assignmentId,
+                                                    AssignmentTargetRequest request) {
+        EduAssignment assignment = get(assignmentId);
+        courseService.assertCourseManageable(assignment.getCourseId());
+        return targetService.replaceTargets(assignmentId, assignment.getCourseId(), request);
     }
 
     /** Controller-facing create operation. */

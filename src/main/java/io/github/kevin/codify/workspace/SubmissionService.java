@@ -46,6 +46,7 @@ public class SubmissionService {
     private final CodeSubmissionMapper submissionMapper;
     private final SysMessageMapper messageMapper;
     private final SubmissionAttachmentService attachmentService;
+    private final AssignmentTargetService targetService;
     private final ApplicationEventPublisher eventPublisher;
 
     record SubmissionPushEvent(Long submissionId, Path gitBase, Long courseId, Path workTree,
@@ -75,9 +76,14 @@ public class SubmissionService {
         EduAssignment assignment = assignmentService.get(assignmentId);
         Long courseId = assignment.getCourseId();
 
-        // 1) 数据范围：学生须已选课（教师代交不做，超管放行）
-        if (!cn.dev33.satoken.stp.StpUtil.hasRole("super-admin")) {
+        // 1) 数据范围：学生须已选课（教师代交不做，超管放行）；G2 追加发布范围校验与小组快照
+        boolean superAdmin = cn.dev33.satoken.stp.StpUtil.hasRole("super-admin");
+        AssignmentTargetService.StudentScope scope = null;
+        if (!superAdmin) {
             workspaceService.assertCourseAccess(courseId, userId);
+            scope = targetService.studentScope(courseId, userId);
+            targetService.assertSubmissionAllowed(assignmentId,
+                    targetService.indexCourse(courseId), scope);
         }
 
         // 2) 截止与迟交控制（FR-05-04）
@@ -115,6 +121,7 @@ public class SubmissionService {
         submission.setAssignmentId(assignmentId);
         submission.setWorkspaceId(ws.getId());
         submission.setStudentId(userId);
+        submission.setGroupId(scope == null ? null : scope.groupId());
         submission.setSnapshotId(snapshot.id());
         submission.setAttemptNo((int) used + 1);
         submission.setGitCommit(snapshot.gitCommit());

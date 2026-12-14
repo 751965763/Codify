@@ -63,4 +63,7 @@ public interface CourseService {
 
     /** 校验当前用户可管理该课程（任课教师或 super-admin），否则抛业务异常。 */
     void assertCourseManageable(Long courseId);
+
+    /** 当前用户是否可管理该课程（任课教师或 super-admin）；用于按角色分流，不抛异常。 */
+    boolean isCourseManageable(Long courseId);
 }

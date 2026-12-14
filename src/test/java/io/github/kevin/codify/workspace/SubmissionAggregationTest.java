@@ -37,15 +37,16 @@ class SubmissionAggregationTest {
     private final EduAssignmentMapper assignmentMapper = mock(EduAssignmentMapper.class);
     private final CodeSubmissionMapper submissionMapper = mock(CodeSubmissionMapper.class);
     private final CourseService courseService = mock(CourseService.class);
+    private final AssignmentTargetService targetService = mock(AssignmentTargetService.class);
     private final WorkspaceService workspaceService = mock(WorkspaceService.class);
     private final SnapshotService snapshotService = mock(SnapshotService.class);
     private final AssignmentService assignmentService = new AssignmentService(
-            assignmentMapper, submissionMapper, courseService);
+            assignmentMapper, submissionMapper, courseService, targetService);
     private final SubmissionService submissionService = new SubmissionService(
             assignmentService, workspaceService, snapshotService,
             mock(WorkspaceGitService.class), courseService, submissionMapper,
             mock(SysMessageMapper.class), mock(SubmissionAttachmentService.class),
-            mock(ApplicationEventPublisher.class));
+            targetService, mock(ApplicationEventPublisher.class));
 
     @org.junit.jupiter.api.BeforeEach
     void setUpGitBase() {
@@ -112,6 +113,8 @@ class SubmissionAggregationTest {
     void assignmentCountsUseGroupedQuery() {
         when(assignmentMapper.selectList(any())).thenReturn(List.of(
                 assignment(4L, 9L), assignment(5L, 9L)));
+        when(targetService.indexCourse(9L)).thenReturn(
+                new AssignmentTargetService.CourseScopeIndex(java.util.Map.of()));
 
         try (MockedStatic<StpUtil> stp = mockStatic(StpUtil.class)) {
             stp.when(StpUtil::getLoginIdAsLong).thenReturn(8L);

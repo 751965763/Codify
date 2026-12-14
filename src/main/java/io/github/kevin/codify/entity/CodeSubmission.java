@@ -35,6 +35,10 @@ public class CodeSubmission {
     @TableField("student_id")
     private Long studentId;
 
+    /** 提交时所属小组（V22 扩列，G2 写入快照；小组评分以该快照为准，不随调组改变）。 */
+    @TableField("group_id")
+    private Long groupId;
+
     @TableField("snapshot_id")
     private Long snapshotId;
 

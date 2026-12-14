@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.github.kevin.codify.mapper.EduAssignmentTargetMapper">
+
+    <!-- 范围记录 + 目标显示名：单条与整门课程共用，保证两处口径一致 -->
+    <sql id="targetColumns">
+        SELECT t.assignment_id AS assignmentId, t.target_type AS targetType,
+               t.target_id AS targetId,
+               CASE t.target_type
+                   WHEN 'CLASS' THEN cl.name
+                   WHEN 'GROUP' THEN g.name
+                   WHEN 'STUDENT' THEN COALESCE(NULLIF(u.nickname, ''), u.username)
+               END AS targetName
+        FROM edu_assignment_target t
+        LEFT JOIN edu_class cl ON t.target_type = 'CLASS' AND cl.id = t.target_id
+        LEFT JOIN edu_group g ON t.target_type = 'GROUP' AND g.id = t.target_id
+        LEFT JOIN `user` u ON t.target_type = 'STUDENT' AND u.id = t.target_id
+    </sql>
+
+    <select id="selectTargets"
+            resultType="io.github.kevin.codify.mapper.projection.AssignmentTargetProjection$TargetRow">
+        <include refid="targetColumns"/>
+        WHERE t.assignment_id = #{assignmentId}
+        ORDER BY t.target_type, t.target_id
+    </select>
+
+    <select id="selectTargetsByCourse"
+            resultType="io.github.kevin.codify.mapper.projection.AssignmentTargetProjection$TargetRow">
+        <include refid="targetColumns"/>
+        JOIN edu_assignment a ON a.id = t.assignment_id
+        WHERE a.course_id = #{courseId}
+        ORDER BY t.assignment_id, t.target_type, t.target_id
+    </select>
+
+    <!-- 学生归属：LEFT JOIN 保证未选课/未入组时仍能返回一行（字段为空） -->
+    <select id="selectStudentScope"
+            resultType="io.github.kevin.codify.mapper.projection.AssignmentTargetProjection$StudentScopeRow">
+        SELECT e.user_id AS userId, e.class_id AS classId,
+               gm.group_id AS groupId, g.name AS groupName
+        FROM edu_enrollment e
+        LEFT JOIN edu_group_member gm ON gm.user_id = e.user_id AND gm.course_id = e.course_id
+        LEFT JOIN edu_group g ON g.id = gm.group_id
+        WHERE e.course_id = #{courseId} AND e.user_id = #{userId}
+        LIMIT 1
+    </select>
+</mapper>

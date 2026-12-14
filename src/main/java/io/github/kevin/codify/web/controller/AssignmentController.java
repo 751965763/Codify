@@ -7,6 +7,8 @@ import io.github.kevin.codify.common.annotation.OperationLog;
 import io.github.kevin.codify.common.enums.OperTypeEnum;
 import io.github.kevin.codify.web.dto.resp.AssignmentDTO;
 import io.github.kevin.codify.web.dto.req.AssignmentRequest;
+import io.github.kevin.codify.web.dto.req.AssignmentTargetRequest;
+import io.github.kevin.codify.web.dto.resp.AssignmentTargetDTO;
 import io.github.kevin.codify.web.dto.resp.EduAssignmentDTO;
 import io.github.kevin.codify.workspace.AssignmentService;
 import jakarta.validation.Valid;
@@ -60,5 +62,21 @@ public class AssignmentController {
     public R<Void> delete(@PathVariable Long id) {
         assignmentService.delete(id);
         return R.ok();
+    }
+
+    /** 作业发布范围（G2）：空列表表示全课程可见。 */
+    @SaCheckPermission("edu:assignment:list")
+    @GetMapping("/{id}/targets")
+    public R<List<AssignmentTargetDTO>> targets(@PathVariable Long id) {
+        return R.ok(assignmentService.listTargets(id));
+    }
+
+    /** 覆盖式写入作业发布范围（G2）：班级 / 小组 / 学生三类，全空即全课程。 */
+    @SaCheckPermission("edu:assignment:edit")
+    @OperationLog(type = OperTypeEnum.UPDATE, value = "设置作业发布范围", menuName = "作业管理")
+    @PutMapping("/{id}/targets")
+    public R<List<AssignmentTargetDTO>> saveTargets(
+            @PathVariable Long id, @Valid @RequestBody AssignmentTargetRequest request) {
+        return R.ok(assignmentService.replaceTargets(id, request));
     }
 }
