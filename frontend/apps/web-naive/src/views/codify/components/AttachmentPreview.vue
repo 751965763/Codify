@@ -75,8 +75,16 @@ async function renderDocx(blob: Blob) {
 async function load(item: AttachmentApi.Attachment) {
   resetContent();
   loading.value = true;
+  let blob: Blob;
+  // 取流失败（网络/权限/文件缺失）与渲染失败要分开提示，否则教师无法判断该下载还是重试
   try {
-    const blob = await attachmentApi.file(item.id);
+    blob = await attachmentApi.file(item.id);
+  } catch {
+    error.value = '附件下载失败，可能文件已丢失或无访问权限';
+    loading.value = false;
+    return;
+  }
+  try {
     switch (item.previewKind) {
       case 'DOCX': {
         await renderDocx(blob);
@@ -109,7 +117,7 @@ async function load(item: AttachmentApi.Attachment) {
       }
     }
   } catch {
-    error.value = '附件读取失败，可能文件已丢失或无访问权限';
+    error.value = `该 ${item.extension.toUpperCase()} 文件浏览器渲染失败，请点击右上角「下载原件」用本地软件查看`;
   } finally {
     loading.value = false;
   }
@@ -129,17 +137,30 @@ blockquote{margin:0;padding-left:12px;border-left:3px solid #ddd;color:#666}
 </style></head><body>${html}</body></html>`;
 }
 
+/**
+ * 打开弹窗时选中第一份；同一弹窗内切换到另一条提交时 items 会整体替换，
+ * 此时 activeId 仍是旧提交的附件 id，必须重置，否则右侧一片空白。
+ */
 watch(
-  () => props.show,
-  (visible) => {
-    if (!visible) {
+  () => (props.show ? props.items.map((item) => item.id).join(',') : ''),
+  (key) => {
+    if (!key) {
+      activeId.value = null;
       resetContent();
       return;
     }
-    activeId.value = props.items[0]?.id ?? null;
+    const first = props.items[0];
+    if (!first) return;
+    if (activeId.value === first.id) {
+      void load(first);
+    } else {
+      activeId.value = first.id;
+    }
   },
+  { immediate: true },
 );
 
+// 左侧列表点击
 watch(activeId, (id) => {
   const item = props.items.find((row) => row.id === id);
   if (item && props.show) void load(item);
