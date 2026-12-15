@@ -192,22 +192,39 @@ const memberLoading = ref(false);
 const activeGroup = ref<GroupApi.GroupDTO | null>(null);
 const members = ref<GroupApi.GroupMemberDTO[]>([]);
 const ungrouped = ref<GroupApi.UngroupedStudentDTO[]>([]);
-const selectedUserIds = ref<number[]>([]);
+/** 待加入小组的学生（表格勾选），比多选下拉在几十人的名单上更好操作 */
+const pickedUserIds = ref<number[]>([]);
 const adding = ref(false);
 
-const ungroupedOptions = computed(() =>
-  ungrouped.value.map((student) => ({
-    label: `${student.nickname || student.username}（${student.username}）${
-      student.className ? `· ${student.className}` : ''
-    }`,
-    value: student.userId,
-  })),
-);
+const ungroupedColumns = computed<
+  DataTableColumns<GroupApi.UngroupedStudentDTO>
+>(() => [
+  { type: 'selection' },
+  { key: 'username', title: '账号', width: 120 },
+  {
+    key: 'nickname',
+    render: (row) => row.nickname || '—',
+    title: '姓名',
+    width: 110,
+  },
+  {
+    key: 'className',
+    render: (row) => row.className ?? '—',
+    title: '班级',
+    width: 120,
+  },
+]);
+
+const ungroupedRowKey = (row: GroupApi.UngroupedStudentDTO) => row.userId;
+
+function onPickStudents(keys: Array<number | string>) {
+  pickedUserIds.value = keys.map((key) => Number(key));
+}
 
 async function openMembers(group: GroupApi.GroupDTO) {
   activeGroup.value = group;
   memberDrawer.value = true;
-  selectedUserIds.value = [];
+  pickedUserIds.value = [];
   await Promise.all([loadMembers(group.id), loadUngrouped()]);
 }
 
@@ -228,14 +245,14 @@ async function loadUngrouped() {
 }
 
 async function addSelected() {
-  if (!activeGroup.value || selectedUserIds.value.length === 0) {
+  if (!activeGroup.value || pickedUserIds.value.length === 0) {
     return;
   }
   adding.value = true;
   try {
     const result = await groupApi.addMembers(
       activeGroup.value.id,
-      selectedUserIds.value,
+      pickedUserIds.value,
     );
     const skipped = [
       result.notEnrolled.length > 0
@@ -250,7 +267,7 @@ async function addSelected() {
         ? `已加入 ${result.added} 人；${skipped.join('，')}未加入`
         : `已加入 ${result.added} 人`,
     );
-    selectedUserIds.value = [];
+    pickedUserIds.value = [];
     await Promise.all([loadMembers(activeGroup.value.id), loadUngrouped()]);
     await loadGroups();
   } finally {
@@ -406,8 +423,8 @@ onMounted(loadCourses);
           v-model:value="courseId"
           :loading="courseLoading"
           :options="courseOptions"
-          class="w-64"
           placeholder="选择课程"
+          style="width: 260px"
           @update:value="onCourseChange"
         />
         <n-button type="primary" @click="openCreate">新建小组</n-button>
@@ -464,37 +481,126 @@ onMounted(loadCourses);
       </template>
     </n-modal>
 
-    <n-drawer v-model:show="memberDrawer" :width="720">
-      <n-drawer-content :title="`小组成员 · ${activeGroup?.name ?? ''}`">
-        <n-space align="center" class="mb-3">
-          <n-select
-            v-model:value="selectedUserIds"
-            :options="ungroupedOptions"
-            class="w-96"
-            filterable
-            multiple
-            placeholder="选择未分组学生"
-          />
-          <n-button
-            :disabled="selectedUserIds.length === 0"
-            :loading="adding"
-            type="primary"
-            @click="addSelected"
-          >
-            加入小组
-          </n-button>
-        </n-space>
-        <n-spin :show="memberLoading">
+    <n-drawer v-model:show="memberDrawer" width="min(880px, 94vw)">
+      <n-drawer-content closable>
+        <template #header>
+          <div class="group-drawer-title">
+            <span>小组成员 · {{ activeGroup?.name ?? '' }}</span>
+            <span class="group-drawer-sub">共 {{ members.length }} 人</span>
+          </div>
+        </template>
+
+        <section class="group-panel">
+          <div class="group-panel__head">
+            <span class="group-panel__title">可加入的学生</span>
+            <span class="group-panel__hint">
+              勾选后点「加入小组」；一名学生在同一课程内只能属于一个小组
+            </span>
+          </div>
           <n-data-table
-            v-if="members.length > 0"
-            :columns="memberColumns"
-            :data="members"
-            :row-key="memberRowKey"
+            v-if="ungrouped.length > 0"
+            :checked-row-keys="pickedUserIds"
+            :columns="ungroupedColumns"
+            :data="ungrouped"
+            :max-height="220"
+            :row-key="ungroupedRowKey"
+            size="small"
+            @update:checked-row-keys="onPickStudents"
+          />
+          <n-empty
+            v-else
+            description="暂无可加入的学生（都已分组或未选本课程）"
             size="small"
           />
-          <n-empty v-else description="该小组还没有成员" />
-        </n-spin>
+          <div class="group-panel__foot">
+            <n-button
+              :disabled="pickedUserIds.length === 0"
+              :loading="adding"
+              type="primary"
+              @click="addSelected"
+            >
+              加入小组{{
+                pickedUserIds.length > 0 ? `（${pickedUserIds.length}）` : ''
+              }}
+            </n-button>
+            <n-button
+              v-if="pickedUserIds.length > 0"
+              quaternary
+              @click="pickedUserIds = []"
+            >
+              清空勾选
+            </n-button>
+          </div>
+        </section>
+
+        <section class="group-panel">
+          <div class="group-panel__head">
+            <span class="group-panel__title">当前成员</span>
+            <span class="group-panel__hint">组长用于作业与评分时的标识，不共享工作区</span>
+          </div>
+          <n-spin :show="memberLoading">
+            <n-data-table
+              v-if="members.length > 0"
+              :columns="memberColumns"
+              :data="members"
+              :row-key="memberRowKey"
+              size="small"
+            />
+            <n-empty v-else description="该小组还没有成员" />
+          </n-spin>
+        </section>
       </n-drawer-content>
     </n-drawer>
   </div>
 </template>
+
+<style scoped>
+.group-drawer-title {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.group-drawer-sub {
+  color: var(--codify-muted, #64748b);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.group-panel + .group-panel {
+  margin-top: 18px;
+}
+
+.group-panel__head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.group-panel__title {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.group-panel__hint {
+  color: var(--codify-muted, #64748b);
+  font-size: 12px;
+}
+
+.group-panel__foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+@media (max-width: 640px) {
+  .group-panel__head {
+    flex-direction: column;
+    gap: 2px;
+  }
+}
+</style>
