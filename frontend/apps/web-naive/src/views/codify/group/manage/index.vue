@@ -35,6 +35,7 @@ import { groupApi, type GroupApi } from '#/api/codify/group';
 import { useCourseStore } from '#/store';
 
 import IconButton from '../../components/IconButton.vue';
+import PageHeader from '../../components/PageHeader.vue';
 import {
   ArchiveIcon,
   CheckCircleIcon,
@@ -417,10 +418,14 @@ onMounted(async () => {
 
 <template>
   <div class="p-4">
-    <div class="mb-4 flex items-center justify-between">
-      <div class="text-base font-semibold">学生分组</div>
-      <n-button type="primary" @click="openCreate">新建小组</n-button>
-    </div>
+    <PageHeader
+      title="学生分组"
+      description="按班级维护小组与成员，小组用于作业发布与小组评分"
+    >
+      <template #extra>
+        <n-button type="primary" @click="openCreate">新建小组</n-button>
+      </template>
+    </PageHeader>
 
     <n-card :bordered="false">
       <n-spin :show="groupLoading">

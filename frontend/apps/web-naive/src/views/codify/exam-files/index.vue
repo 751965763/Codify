@@ -1,9 +1,19 @@
 <script setup lang="ts">
 defineOptions({ name: 'ExamFiles' });
+import type { Component, VNode } from 'vue';
 import { computed, h, ref, resolveDirective, withDirectives } from 'vue';
-import type { VNode } from 'vue';
 import type { DataTableColumns } from 'naive-ui';
-import { NButton, NSpace, NTag, useDialog, useMessage } from 'naive-ui';
+import {
+  NButton,
+  NEmpty,
+  NIcon,
+  NSpace,
+  NSwitch,
+  NTag,
+  NTooltip,
+  useDialog,
+  useMessage,
+} from 'naive-ui';
 
 import {
   deleteDeployEntry,
@@ -15,10 +25,29 @@ import {
   type FileEntry,
 } from '#/api/codify/deploy-files';
 
+import PageHeader from '../components/PageHeader.vue';
+import {
+  AddIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  ChevronUpIcon,
+  DeleteIcon,
+  DownloadIcon,
+  EditIcon,
+  FileIcon,
+  FolderIcon,
+  RefreshIcon,
+  UploadIcon,
+} from '../icons';
+
 const message = useMessage();
 const dialog = useDialog();
 // resolveDirective 必须在 setup 顶层调用，供列 render 内绑定权限
-const accessDirective = resolveDirective('access');
+const resolvedAccessDirective = resolveDirective('access');
+if (!resolvedAccessDirective) {
+  throw new Error('access 指令未注册');
+}
+const accessDirective = resolvedAccessDirective;
 
 // ===================== 列表状态 =====================
 const currentPath = ref('/');
@@ -30,14 +59,22 @@ const loading = ref(false);
 const uploading = ref(false);
 const sortBy = ref('name');
 const sortOrder = ref<'asc' | 'desc'>('asc');
+const showHidden = ref(false);
 const fileInputRef = ref<HTMLInputElement | null>(null);
 
 const sortOptions = [
-  { label: '名称', value: 'name' },
-  { label: '类型', value: 'type' },
-  { label: '大小', value: 'size' },
-  { label: '修改时间', value: 'lastModified' },
+  { label: '按名称', value: 'name' },
+  { label: '按类型', value: 'type' },
+  { label: '按大小', value: 'size' },
+  { label: '按修改时间', value: 'lastModified' },
 ];
+
+/** 默认隐藏 .env、.git 等点开头的运维文件，避免误删且减少干扰 */
+const visibleRows = computed(() =>
+  showHidden.value ? rows.value : rows.value.filter((row) => !row.name?.startsWith('.')),
+);
+
+const hiddenCount = computed(() => rows.value.length - visibleRows.value.length);
 
 const pagination = computed(() => ({
   page: current.value,
@@ -224,8 +261,8 @@ async function handleDownload(row: FileEntry) {
   if (row.type === 'DIR') return;
   try {
     await downloadDeployFile(row.path, row.name);
-  } catch (error: any) {
-    message.error(error?.message ?? '下载失败');
+  } catch (error) {
+    message.error(error instanceof Error ? error.message : '下载失败');
   }
 }
 
@@ -249,15 +286,53 @@ function typeTag(t: string): 'default' | 'info' | 'warning' {
   return t === 'DIR' ? 'warning' : t === 'LINK' ? 'info' : 'default';
 }
 
+/** 图标操作按钮 + 悬浮提示，权限通过指令绑定，与其它页面保持一致 */
+function renderAction(options: {
+  icon: Component;
+  onClick: () => void;
+  permission: string;
+  tip: string;
+  type?: 'default' | 'error' | 'primary';
+}): VNode {
+  return h(
+    NTooltip,
+    { trigger: 'hover' },
+    {
+      trigger: () =>
+        withDirectives(
+          h(
+            NButton,
+            {
+              circle: true,
+              quaternary: true,
+              size: 'small',
+              type: options.type ?? 'default',
+              onClick: options.onClick,
+            },
+            () => h(NIcon, { size: 15 }, () => h(options.icon)),
+          ),
+          [[accessDirective, options.permission]],
+        ),
+      default: () => options.tip,
+    },
+  );
+}
+
 // ===================== 表格列 =====================
 const columns: DataTableColumns<FileEntry> = [
   {
     title: '名称',
     key: 'name',
-    minWidth: 220,
+    minWidth: 240,
     ellipsis: { tooltip: true },
-    render: (row) =>
-      row.type === 'DIR'
+    render: (row) => {
+      const isDir = row.type === 'DIR';
+      const icon = h(
+        NIcon,
+        { size: 16, class: isDir ? 'text-amber-500' : 'text-gray-400' },
+        () => h(isDir ? FolderIcon : FileIcon),
+      );
+      const name: VNode = isDir
         ? h(
             NButton,
             {
@@ -268,7 +343,9 @@ const columns: DataTableColumns<FileEntry> = [
             },
             () => row.name,
           )
-        : (row.name ?? '—'),
+        : h('span', null, row.name ?? '—');
+      return h('div', { class: 'flex min-w-0 items-center gap-2' }, [icon, name]);
+    },
   },
   {
     title: '类型',
@@ -283,71 +360,55 @@ const columns: DataTableColumns<FileEntry> = [
   {
     title: '大小',
     key: 'size',
-    width: 110,
+    width: 100,
     align: 'right',
     render: (row) => formatSize(row),
   },
   {
     title: '修改时间',
     key: 'lastModified',
-    width: 180,
+    width: 170,
     render: (row) => row.lastModified ?? '—',
   },
   {
     title: '权限',
     key: 'permissions',
-    width: 130,
+    width: 110,
     render: (row) => row.permissions ?? '—',
   },
   {
     title: '操作',
     key: 'action',
-    width: 200,
+    width: 150,
     fixed: 'right',
     align: 'center',
     render: (row) => {
       const buttons: VNode[] = [];
       if (row.type !== 'DIR') {
         buttons.push(
-          withDirectives(
-            h(
-              NButton,
-              {
-                text: true,
-                type: 'primary',
-                size: 'small',
-                onClick: () => handleDownload(row),
-              },
-              () => '下载',
-            ),
-            [[accessDirective!, 'exam:file:download']],
-          ),
+          renderAction({
+            icon: DownloadIcon,
+            tip: '下载',
+            type: 'primary',
+            permission: 'exam:file:download',
+            onClick: () => handleDownload(row),
+          }),
         );
       }
       buttons.push(
-        withDirectives(
-          h(
-            NButton,
-            { text: true, size: 'small', onClick: () => openRename(row) },
-            () => '重命名',
-          ),
-          [[accessDirective!, 'exam:file:rename']],
-        ),
-      );
-      buttons.push(
-        withDirectives(
-          h(
-            NButton,
-            {
-              text: true,
-              type: 'error',
-              size: 'small',
-              onClick: () => handleDelete(row),
-            },
-            () => '删除',
-          ),
-          [[accessDirective!, 'exam:file:delete']],
-        ),
+        renderAction({
+          icon: EditIcon,
+          tip: '重命名',
+          permission: 'exam:file:rename',
+          onClick: () => openRename(row),
+        }),
+        renderAction({
+          icon: DeleteIcon,
+          tip: '删除',
+          type: 'error',
+          permission: 'exam:file:delete',
+          onClick: () => handleDelete(row),
+        }),
       );
       return h(NSpace, { size: 4, wrap: false }, () => buttons);
     },
@@ -360,79 +421,144 @@ void loadFiles();
 
 <template>
   <div class="p-4">
-    <!-- 顶部工具卡：主机 / 路径 / 排序 / 操作 -->
-    <div class="mb-4 rounded-md border border-gray-200 p-3 dark:border-gray-700">
-      <!-- 面包屑 + 返回上一级 -->
-      <div class="flex flex-wrap items-center gap-2">
-        <n-button
-          size="small"
-          quaternary
-          :disabled="currentPath === '/'"
-          @click="goUp"
-        >
-          返回上一级
-        </n-button>
-        <div class="flex flex-wrap items-center gap-1">
-          <n-button size="tiny" quaternary @click="goToPath('/')">/</n-button>
-          <template v-for="(seg, i) in pathSegments" :key="seg.path">
-            <span class="text-gray-400">/</span>
-            <n-button
-              size="tiny"
-              quaternary
-              :type="i === pathSegments.length - 1 ? 'primary' : 'default'"
-              @click="goToPath(seg.path)"
-            >
-              {{ seg.name }}
-            </n-button>
-          </template>
-        </div>
-        <span class="ml-auto text-xs text-gray-500">当前路径：{{ currentPath }}</span>
-      </div>
-
-      <!-- 排序 + 写操作按钮 -->
-      <div class="mt-3 flex flex-wrap items-center gap-2">
-        <n-select
-          v-model:value="sortBy"
-          :options="sortOptions"
-          style="width: 130px"
-          @update:value="changeSort"
-        />
-        <n-button size="small" @click="toggleOrder">
-          {{ sortOrder === 'asc' ? '升序 ↑' : '降序 ↓' }}
-        </n-button>
-        <n-button size="small" :loading="loading" @click="loadFiles">刷新</n-button>
+    <PageHeader
+      title="文件管理"
+      description="管理课程部署目录中的文件与子目录，点目录名可进入下一级"
+    >
+      <template #extra>
         <n-button
           v-access="'exam:file:upload'"
           type="primary"
-          size="small"
           :loading="uploading"
           @click="triggerUpload"
         >
+          <template #icon><n-icon><UploadIcon /></n-icon></template>
           上传文件
         </n-button>
-        <n-button v-access="'exam:file:mkdir'" size="small" @click="openMkdir">
+        <n-button v-access="'exam:file:mkdir'" @click="openMkdir">
+          <template #icon><n-icon><AddIcon /></n-icon></template>
           新建文件夹
         </n-button>
-        <input
-          ref="fileInputRef"
-          type="file"
-          style="display: none"
-          @change="onFileChange"
-        />
+      </template>
+    </PageHeader>
+
+    <!-- 路径 + 排序 + 刷新 -->
+    <div
+      class="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-700"
+    >
+      <n-tooltip trigger="hover">
+        <template #trigger>
+          <n-button
+            circle
+            quaternary
+            size="small"
+            :disabled="currentPath === '/'"
+            aria-label="返回上一级"
+            @click="goUp"
+          >
+            <template #icon><n-icon><ChevronUpIcon /></n-icon></template>
+          </n-button>
+        </template>
+        返回上一级
+      </n-tooltip>
+
+      <div class="flex min-w-0 flex-wrap items-center gap-1">
+        <n-button
+          size="tiny"
+          quaternary
+          :type="pathSegments.length === 0 ? 'primary' : 'default'"
+          @click="goToPath('/')"
+        >
+          根目录
+        </n-button>
+        <template v-for="(seg, i) in pathSegments" :key="seg.path">
+          <n-icon size="14" class="text-gray-400">
+            <ChevronRightIcon />
+          </n-icon>
+          <n-button
+            size="tiny"
+            quaternary
+            :type="i === pathSegments.length - 1 ? 'primary' : 'default'"
+            @click="goToPath(seg.path)"
+          >
+            {{ seg.name }}
+          </n-button>
+        </template>
       </div>
+
+      <div class="ml-auto flex flex-wrap items-center gap-2">
+        <div class="flex items-center gap-1.5">
+          <n-switch v-model:value="showHidden" size="small" />
+          <span class="text-xs text-gray-500">显示隐藏文件</span>
+        </div>
+        <n-select
+          v-model:value="sortBy"
+          :options="sortOptions"
+          size="small"
+          style="width: 118px"
+          @update:value="changeSort"
+        />
+        <n-tooltip trigger="hover">
+          <template #trigger>
+            <n-button circle quaternary size="small" @click="toggleOrder">
+              <template #icon>
+                <n-icon>
+                  <ChevronUpIcon v-if="sortOrder === 'asc'" />
+                  <ChevronDownIcon v-else />
+                </n-icon>
+              </template>
+            </n-button>
+          </template>
+          {{ sortOrder === 'asc' ? '当前升序，点击切换为降序' : '当前降序，点击切换为升序' }}
+        </n-tooltip>
+        <n-tooltip trigger="hover">
+          <template #trigger>
+            <n-button
+              circle
+              quaternary
+              size="small"
+              :loading="loading"
+              aria-label="刷新"
+              @click="loadFiles"
+            >
+              <template #icon><n-icon><RefreshIcon /></n-icon></template>
+            </n-button>
+          </template>
+          刷新
+        </n-tooltip>
+      </div>
+      <input
+        ref="fileInputRef"
+        type="file"
+        style="display: none"
+        @change="onFileChange"
+      />
     </div>
+
+    <p v-if="hiddenCount > 0" class="mb-2 text-xs text-gray-500">
+      已隐藏 {{ hiddenCount }} 个隐藏条目，打开「显示隐藏文件」可查看。
+    </p>
 
     <n-data-table
       :columns="columns"
-      :data="rows"
+      :data="visibleRows"
       :loading="loading"
       :row-key="(row: FileEntry) => row.path"
-      :scroll-x="1000"
+      :scroll-x="820"
       remote
       :pagination="pagination"
       @update:page="(p: number) => handlePageChange(p, pageSize)"
       @update:page-size="handlePageSizeChange"
-    />
+    >
+      <template #empty>
+        <n-empty
+          :description="
+            hiddenCount > 0 ? '该目录只有隐藏文件，可打开「显示隐藏文件」' : '当前目录为空'
+          "
+          class="py-10"
+        />
+      </template>
+    </n-data-table>
 
     <!-- 新建文件夹 / 重命名 输入弹窗（用普通 div 规避 n-form-item 多子节点并排） -->
     <n-modal

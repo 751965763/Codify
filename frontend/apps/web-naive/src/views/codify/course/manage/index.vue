@@ -39,6 +39,7 @@ import {
 
 import CourseFormDialog from '../components/CourseFormDialog.vue';
 import IconButton from '../../components/IconButton.vue';
+import PageHeader from '../../components/PageHeader.vue';
 import {
   DeleteIcon,
   EditIcon,
@@ -527,15 +528,14 @@ onMounted(loadCourses);
 
 <template>
   <div class="p-4">
-    <div class="mb-4 flex items-center justify-between">
-      <div>
-        <div class="text-base font-semibold">课程管理</div>
-        <div class="mt-0.5 text-xs text-gray-400">
-          共 {{ courses.length }} 门课程，点击卡片进入课程管理
-        </div>
-      </div>
-      <NButton type="primary" @click="openCreate">新增课程</NButton>
-    </div>
+    <PageHeader
+      title="课程管理"
+      :description="`共 ${courses.length} 门课程，点击卡片进入课程管理`"
+    >
+      <template #extra>
+        <NButton type="primary" @click="openCreate">新增课程</NButton>
+      </template>
+    </PageHeader>
 
     <div v-if="loading" class="py-16 text-center text-sm text-gray-400">
       加载中…

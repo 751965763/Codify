@@ -29,6 +29,7 @@ import {
   SearchIcon,
 } from '../icons';
 import PracticeCodeViewer from './components/PracticeCodeViewer.vue';
+import PageHeader from '../components/PageHeader.vue';
 import ReviewModal from './review-modal.vue';
 
 const accessDirective = resolveDirective('access');
@@ -375,10 +376,9 @@ const columns = [
   {
     title: '题目要求',
     key: 'questionTitle',
-    ellipsis: true,
-    minWidth: 200,
+    ellipsis: { tooltip: true },
+    minWidth: 220,
   },
-  { title: '主机', key: 'hostName', width: 120, ellipsis: true },
   { title: '用户', key: 'username', width: 100, ellipsis: true },
   {
     title: '组织',
@@ -458,7 +458,7 @@ const columns = [
   {
     title: '操作',
     key: 'action',
-    width: 320,
+    width: 220,
     fixed: 'right' as const,
     render: (row: ExamRecordDTO) =>
       h('div', { class: 'flex items-center gap-1' }, [
@@ -636,18 +636,17 @@ loadData();
 
 <template>
   <div class="p-4">
-    <div class="mb-4 flex items-center justify-between">
-      <h2 class="text-lg font-medium">练习记录</h2>
-      <n-tooltip>
-        <template #trigger>
-          <n-button v-access="'exam:record:list'" @click="loadData">
-            <template #icon><n-icon><RefreshIcon /></n-icon></template>
-            刷新
-          </n-button>
-        </template>
-        刷新
-      </n-tooltip>
-    </div>
+    <PageHeader
+      title="练习记录"
+      :description="`共 ${total} 条练习记录，可查看提交代码、调整分数并完成批阅`"
+    >
+      <template #extra>
+        <n-button v-access="'exam:record:list'" :loading="loading" @click="loadData">
+          <template #icon><n-icon><RefreshIcon /></n-icon></template>
+          刷新
+        </n-button>
+      </template>
+    </PageHeader>
 
     <!-- 教师多维筛选（EXR-01/02，仅拥有改分权限的教师可见） -->
     <div
@@ -705,9 +704,6 @@ loadData();
           <n-descriptions :column="1" bordered size="small" class="mb-4">
             <n-descriptions-item label="题目">
               {{ detailRecord.questionTitle || '—' }}
-            </n-descriptions-item>
-            <n-descriptions-item label="主机">
-              {{ detailRecord.hostName || detailRecord.hostIp || '—' }}
             </n-descriptions-item>
             <n-descriptions-item label="用户">
               {{ detailRecord.username || '—' }}

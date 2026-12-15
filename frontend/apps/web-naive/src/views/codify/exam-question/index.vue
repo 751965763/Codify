@@ -18,10 +18,11 @@ import {
   StopIcon,
 } from '../icons';
 import { exportTable } from '#/utils/export';
+import PageHeader from '../components/PageHeader.vue';
 import { requestClient } from '#/api/request';
 import { IMAGE_UPLOAD_TYPE_HINT, SUPPORTED_IMAGE_ACCEPT, isSupportedImageFile } from '#/utils/image-upload';
 import { removeImageSegment, splitMarkdownSegments } from '#/utils/markdown-segments';
-import { marked } from 'marked';
+import { renderMarkdown } from '#/utils/markdown';
 import dayjs from 'dayjs';
 import {
   examQuestionApi,
@@ -116,6 +117,15 @@ async function loadData() {
 }
 
 function handleSearch() {
+  current.value = 1;
+  loadData();
+}
+
+function resetFilters() {
+  keyword.value = '';
+  filterDifficulty.value = undefined;
+  filterIsOnline.value = undefined;
+  filterQuestionType.value = undefined;
   current.value = 1;
   loadData();
 }
@@ -340,7 +350,7 @@ const titleSegments = computed(() => splitMarkdownSegments(formState.title));
 
 /** 渲染文本段（纯文本 → HTML；图片段不经过这里） */
 function renderTitleTextSegment(raw: string): string {
-  return marked.parse(raw) as string;
+  return renderMarkdown(raw);
 }
 
 /** 删除预览中的某张图片：从题目要求中移除对应 Markdown 片段 */
@@ -566,6 +576,19 @@ function difficultyType(d?: string): 'success' | 'warning' | 'error' {
   return d === 'EASY' ? 'success' : d === 'MEDIUM' ? 'warning' : 'error';
 }
 
+/** 卡片里展示的题干摘要：去掉图片、分页标记与 Markdown 符号，保留前 110 字 */
+function summarize(text?: string): string {
+  if (!text) return '暂无题目要求';
+  const plain = text
+    .replaceAll(/!\[[^\]]*\]\([^)]*\)/g, '')
+    .replaceAll(/<!--[\s\S]*?-->/g, ' ')
+    .replaceAll(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replaceAll(/[#>*`_~]/g, ' ')
+    .replaceAll(/\s+/g, ' ')
+    .trim();
+  return plain.length > 110 ? `${plain.slice(0, 110)}…` : plain;
+}
+
 // ===================== 查看（卡片视图） =====================
 function handleView(record: ExamQuestionDTO) {
   dialog.info({
@@ -752,13 +775,31 @@ loadData();
 
 <template>
   <div class="p-4">
-    <!-- 搜索栏 + 视图切换 -->
-    <div class="mb-4 flex flex-wrap items-center gap-3">
+    <PageHeader
+      title="上机题目管理"
+      :description="`共 ${total} 道题目 · 支持卡片与列表两种浏览方式`"
+    >
+      <template #extra>
+        <n-button v-access="'exam:question:list'" @click="handleExport">
+          <template #icon><n-icon><ExportIcon /></n-icon></template>
+          导出
+        </n-button>
+        <n-button v-access="'exam:question:add'" type="primary" @click="openCreate">
+          <template #icon><n-icon><AddIcon /></n-icon></template>
+          新增题目
+        </n-button>
+      </template>
+    </PageHeader>
+
+    <!-- 搜索 + 筛选 + 视图切换（同一行，窄屏自动换行） -->
+    <div
+      class="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-700"
+    >
       <n-input
         v-model:value="keyword"
         placeholder="按题目关键字搜索"
         clearable
-        style="width: 260px"
+        style="width: 280px"
         @keydown.enter="handleSearch"
       >
         <template #prefix><n-icon><SearchIcon /></n-icon></template>
@@ -766,53 +807,59 @@ loadData();
       <n-select
         v-model:value="filterDifficulty"
         :options="difficultyOptions"
-        placeholder="难度筛选"
+        placeholder="难度"
         clearable
-        style="width: 130px"
+        style="width: 100px"
+      />
+      <n-select
+        v-model:value="filterQuestionType"
+        :options="questionTypeOptions"
+        placeholder="题型"
+        clearable
+        style="width: 120px"
       />
       <n-select
         v-model:value="filterIsOnline"
         :options="onlineOptions"
         placeholder="上线状态"
         clearable
-        style="width: 130px"
+        style="width: 110px"
       />
-      <n-select
-        v-model:value="filterQuestionType"
-        :options="questionTypeOptions"
-        placeholder="题目类型"
-        clearable
-        style="width: 130px"
-      />
-      <n-button @click="handleSearch">搜索</n-button>
-      <n-button v-access="'exam:question:add'" type="primary" @click="openCreate">
-        <template #icon><n-icon><AddIcon /></n-icon></template>
-        新增题目
+      <n-button @click="handleSearch">
+        <template #icon><n-icon><SearchIcon /></n-icon></template>
+        搜索
       </n-button>
-      <n-button v-access="'exam:question:list'" @click="handleExport">
-        <template #icon><n-icon><ExportIcon /></n-icon></template>
-        导出
-      </n-button>
+      <n-button quaternary @click="resetFilters">重置</n-button>
 
-      <div class="ml-auto">
-        <n-button-group>
-          <n-button
-            :type="viewMode === 'card' ? 'primary' : 'default'"
-            size="small"
-            @click="setViewMode('card')"
-          >
-            <template #icon><n-icon><GridIcon /></n-icon></template>
-            卡片
-          </n-button>
-          <n-button
-            :type="viewMode === 'list' ? 'primary' : 'default'"
-            size="small"
-            @click="setViewMode('list')"
-          >
-            <template #icon><n-icon><ListIcon /></n-icon></template>
-            列表
-          </n-button>
-        </n-button-group>
+      <div class="ml-auto flex items-center gap-1">
+        <n-tooltip trigger="hover">
+          <template #trigger>
+            <n-button
+              circle
+              quaternary
+              :type="viewMode === 'card' ? 'primary' : 'default'"
+              aria-label="卡片视图"
+              @click="setViewMode('card')"
+            >
+              <template #icon><n-icon><GridIcon /></n-icon></template>
+            </n-button>
+          </template>
+          卡片视图
+        </n-tooltip>
+        <n-tooltip trigger="hover">
+          <template #trigger>
+            <n-button
+              circle
+              quaternary
+              :type="viewMode === 'list' ? 'primary' : 'default'"
+              aria-label="列表视图"
+              @click="setViewMode('list')"
+            >
+              <template #icon><n-icon><ListIcon /></n-icon></template>
+            </n-button>
+          </template>
+          列表视图
+        </n-tooltip>
       </div>
     </div>
 
@@ -832,99 +879,155 @@ loadData();
 
     <!-- 卡片视图 -->
     <n-spin v-else :show="loading">
-      <div v-if="dataSource.length" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+      <div
+        v-if="dataSource.length"
+        class="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4"
+      >
         <n-card
           v-for="record in dataSource"
           :key="record.id"
           hoverable
           size="small"
+          class="flex h-full flex-col"
         >
           <template #header>
-            <span class="truncate" :title="record.name">{{ record.name }}</span>
+            <div class="min-w-0">
+              <div class="truncate font-medium" :title="record.name">
+                {{ record.name || '未命名题目' }}
+              </div>
+              <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-gray-500">
+                <n-tag
+                  size="tiny"
+                  :bordered="false"
+                  :type="record.questionType === 'OBJECTIVE' ? 'info' : 'default'"
+                >
+                  {{ record.questionType === 'OBJECTIVE' ? '客观题' : '上机题' }}
+                </n-tag>
+                <span>分值 {{ record.score }}</span>
+                <span v-if="record.suggestedDuration">
+                  · {{ record.suggestedDuration }} 分钟
+                </span>
+                <span v-if="record.chapterName">· {{ record.chapterName }}</span>
+              </div>
+            </div>
           </template>
           <template #header-extra>
-            <n-tag :type="difficultyType(record.difficulty)" size="small">
+            <n-tag
+              :type="difficultyType(record.difficulty)"
+              size="small"
+              :bordered="false"
+            >
               {{ difficultyLabel(record.difficulty) }}
             </n-tag>
           </template>
 
-          <n-descriptions :column="1" size="small" class="mb-3">
-            <n-descriptions-item label="分值">
-              {{ record.score }}
-            </n-descriptions-item>
-            <n-descriptions-item label="建议时长">
-              {{ record.suggestedDuration ? `${record.suggestedDuration} 分钟` : '—' }}
-            </n-descriptions-item>
-            <n-descriptions-item label="状态">
-              <n-tag :type="record.isOnline ? 'success' : 'default'" size="small">
-                {{ record.isOnline ? '已上线' : '未上线' }}
-              </n-tag>
-            </n-descriptions-item>
-          </n-descriptions>
+          <p class="m-0 min-h-[60px] text-sm leading-6 text-gray-500 dark:text-gray-400">
+            {{ summarize(record.title) }}
+          </p>
 
-          <div class="flex justify-end gap-1">
-            <n-tooltip trigger="hover">
-              <template #trigger>
-                <n-button
-                  v-access="'exam:question:list'"
-                  text
-                  type="primary"
-                  size="small"
-                  @click="handleView(record)"
-                >
-                  <template #icon><n-icon><EyeIcon /></n-icon></template>
-                </n-button>
-              </template>
-              查看
-            </n-tooltip>
-            <n-tooltip trigger="hover">
-              <template #trigger>
-                <n-button
-                  v-access="'exam:question:update'"
-                  text
-                  type="primary"
-                  size="small"
-                  @click="openEdit(record)"
-                >
-                  <template #icon><n-icon><EditIcon /></n-icon></template>
-                </n-button>
-              </template>
-              编辑
-            </n-tooltip>
-            <n-tooltip trigger="hover">
-              <template #trigger>
-                <n-button
-                  v-access="record.isOnline ? 'exam:question:offline' : 'exam:question:online'"
-                  text
-                  :type="record.isOnline ? 'error' : 'success'"
-                  size="small"
-                  @click="handleToggleOnline(record)"
-                >
-                  <template #icon>
-                    <n-icon><StopIcon v-if="record.isOnline" /><CheckCircleIcon v-else /></n-icon>
+          <template #footer>
+            <div class="flex items-center justify-between gap-2">
+              <n-tooltip trigger="hover">
+                <template #trigger>
+                  <div class="flex items-center gap-2">
+                    <n-switch
+                      :value="record.isOnline"
+                      size="small"
+                      @update:value="() => handleToggleOnline(record)"
+                    />
+                    <span
+                      class="text-xs"
+                      :class="record.isOnline ? 'text-green-600' : 'text-gray-400'"
+                    >
+                      {{ record.isOnline ? '已上线' : '未上线' }}
+                    </span>
+                  </div>
+                </template>
+                {{ record.isOnline ? '点击下线' : '点击上线' }}
+              </n-tooltip>
+
+              <div class="flex gap-1">
+                <n-tooltip trigger="hover">
+                  <template #trigger>
+                    <n-button
+                      v-access="'exam:question:list'"
+                      text
+                      type="primary"
+                      size="small"
+                      aria-label="查看"
+                      @click="handleView(record)"
+                    >
+                      <template #icon><n-icon><EyeIcon /></n-icon></template>
+                    </n-button>
                   </template>
-                </n-button>
-              </template>
-              {{ record.isOnline ? '下线' : '上线' }}
-            </n-tooltip>
-            <n-tooltip trigger="hover">
-              <template #trigger>
-                <n-button
-                  v-access="'exam:question:delete'"
-                  text
-                  size="small"
-                  type="error"
-                  @click="handleDelete(record)"
-                >
-                  <template #icon><n-icon><DeleteIcon /></n-icon></template>
-                </n-button>
-              </template>
-              删除
-            </n-tooltip>
-          </div>
+                  查看
+                </n-tooltip>
+                <n-tooltip trigger="hover">
+                  <template #trigger>
+                    <n-button
+                      v-access="'exam:question:update'"
+                      text
+                      type="primary"
+                      size="small"
+                      aria-label="编辑"
+                      @click="openEdit(record)"
+                    >
+                      <template #icon><n-icon><EditIcon /></n-icon></template>
+                    </n-button>
+                  </template>
+                  编辑
+                </n-tooltip>
+                <n-tooltip trigger="hover">
+                  <template #trigger>
+                    <n-button
+                      v-access="record.isOnline ? 'exam:question:offline' : 'exam:question:online'"
+                      text
+                      :type="record.isOnline ? 'error' : 'success'"
+                      size="small"
+                      :aria-label="record.isOnline ? '下线' : '上线'"
+                      @click="handleToggleOnline(record)"
+                    >
+                      <template #icon>
+                        <n-icon>
+                          <StopIcon v-if="record.isOnline" />
+                          <CheckCircleIcon v-else />
+                        </n-icon>
+                      </template>
+                    </n-button>
+                  </template>
+                  {{ record.isOnline ? '下线' : '上线' }}
+                </n-tooltip>
+                <n-tooltip trigger="hover">
+                  <template #trigger>
+                    <n-button
+                      v-access="'exam:question:delete'"
+                      text
+                      size="small"
+                      type="error"
+                      aria-label="删除"
+                      @click="handleDelete(record)"
+                    >
+                      <template #icon><n-icon><DeleteIcon /></n-icon></template>
+                    </n-button>
+                  </template>
+                  删除
+                </n-tooltip>
+              </div>
+            </div>
+          </template>
         </n-card>
       </div>
-      <n-empty v-else description="暂无题目" />
+      <n-empty v-else description="暂无题目">
+        <template #extra>
+          <n-button
+            v-access="'exam:question:add'"
+            size="small"
+            @click="openCreate"
+          >
+            新增题目
+          </n-button>
+        </template>
+      </n-empty>
 
       <!-- 分页 -->
       <div class="mt-4 flex justify-end">

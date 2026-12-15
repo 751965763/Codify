@@ -4,7 +4,6 @@ import { CircleCheckBig, RotateCw } from '@vben/icons';
 import {
   NButton,
   NEmpty,
-  NPageHeader,
   NPagination,
   NSpin,
   NTag,
@@ -12,6 +11,8 @@ import {
 
 import { MessageApi, type MessageDTO } from '#/api/codify/message';
 import { useMessageStore } from '#/store/message';
+
+import PageHeader from '../components/PageHeader.vue';
 
 defineOptions({ name: 'MessageCenter' });
 
@@ -71,14 +72,14 @@ onMounted(load);
 
 <template>
   <div class="p-4 md:p-6">
-    <NPageHeader title="消息中心" subtitle="作业提交、成绩与求助处理通知">
+    <PageHeader title="消息中心" description="作业提交、成绩与求助处理通知">
       <template #extra>
         <NButton :disabled="store.unreadCount === 0" @click="markAllRead">
           <template #icon><CircleCheckBig /></template>
           全部已读
         </NButton>
       </template>
-    </NPageHeader>
+    </PageHeader>
 
     <div class="mt-4 flex items-center justify-between rounded-lg border border-border bg-card px-4 py-3">
       <div class="flex items-center gap-3">

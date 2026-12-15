@@ -20,6 +20,8 @@ import {
 import { helpApi, type HelpApi } from '#/api/codify/help';
 import { useCourseStore } from '#/store';
 
+import PageHeader from '../../components/PageHeader.vue';
+
 const router = useRouter();
 const message = useMessage();
 const loading = ref(false);
@@ -119,19 +121,27 @@ onMounted(async () => {
 
 <template>
   <div class="p-4">
+    <PageHeader
+      title="求助工单"
+      description="学生一键求助的记录与处理状态，课程由页面顶部的全局课程选择器决定"
+    >
+      <template #extra>
+        <NButton size="small" :loading="loading" @click="load">刷新</NButton>
+      </template>
+    </PageHeader>
+
     <!-- 状态筛选条（课程由框架顶栏的全局选择器提供） -->
     <div
       class="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-gray-200 bg-gray-50/60 px-3 py-2 dark:border-gray-700 dark:bg-gray-800/40"
     >
-      <span class="whitespace-nowrap text-sm text-gray-500">状态</span>
+      <span class="whitespace-nowrap text-sm text-gray-500">状态筛选</span>
       <NSelect
         v-model:value="filterStatus"
         size="small"
-        class="!w-32"
+        class="!w-36"
         :options="statusOptions"
-        placeholder="状态"
+        placeholder="全部状态"
       />
-      <NButton size="small" @click="load">刷新</NButton>
     </div>
 
     <!-- 高频错误类型 TOP 10（FR-07-04） -->
