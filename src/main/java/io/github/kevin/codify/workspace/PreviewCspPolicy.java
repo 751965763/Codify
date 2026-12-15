@@ -85,7 +85,11 @@ public final class PreviewCspPolicy {
     public static String contentSecurityPolicy(String allowlist) {
         Set<String> origins = allowedOrigins(allowlist);
         String sources = origins.stream().collect(Collectors.joining(" "));
-        return ("default-src 'self'; script-src 'self' 'unsafe-eval' " + sources
+        // script-src 必须带 'unsafe-inline'：课程模板与学生页面普遍使用内联 <script>，
+        // 缺少该关键字时浏览器会直接拦截，页面自带的 loading 遮罩永远不会被移除
+        // （表现为发布站/预览页"一直转圈"）。脚本仍受 sandbox + connect-src 'none' 约束，
+        // 无法调用主站接口。
+        return ("default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' " + sources
                 + "; style-src 'self' 'unsafe-inline' " + sources
                 + "; img-src 'self' data: blob: " + sources
                 + "; font-src 'self' data: " + sources
