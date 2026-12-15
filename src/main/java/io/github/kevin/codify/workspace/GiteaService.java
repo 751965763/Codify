@@ -85,15 +85,19 @@ public class GiteaService {
         // 建组织：Gitea 的创建接口是 POST /orgs（组织名放 body）。
         // 旧实现打 POST /orgs/{org}，而该路径只支持 GET/PATCH/DELETE，Gitea 直接回 405，
         // 导致"课程仓库从未真正建出来"。组织已存在时 Gitea 回 422，视为成功。
+        // 组织可见性必须是 public：Gitea 对 private/limited 组织的仓库，
+        // 未登录浏览器一律回 404（"不存在或您尚未被授权"），
+        // 导致课程页「在 Gitea 查看课程版本库」按钮永远是 404。
         sendIgnoringExists(HttpRequest.newBuilder(endpoint("/orgs"))
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(OBJECT_MAPPER.writeValueAsString(
-                        java.util.Map.of("username", organization, "visibility", "private")))).build());
-        // 组织下建私有仓库；已存在时 Gitea 回 409/422，同样视为成功（幂等）
+                        java.util.Map.of("username", organization, "visibility", "public")))).build());
+        // 组织下建公开仓库（内网教学场景，无需 Gitea 账号即可只读查看分支）；
+        // 已存在时 Gitea 回 409/422，同样视为成功（幂等）
         sendIgnoringExists(HttpRequest.newBuilder(endpoint("/orgs/" + organization + "/repos"))
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(OBJECT_MAPPER.writeValueAsString(java.util.Map.of(
-                        "name", repository.repository(), "private", true,
+                        "name", repository.repository(), "private", false,
                         "default_branch", "master", "description", "Codify 课程代码版本库")))).build());
         return repository;
     }
