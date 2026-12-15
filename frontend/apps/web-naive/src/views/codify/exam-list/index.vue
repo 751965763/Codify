@@ -231,25 +231,26 @@ loadData().then(() => initExpandedNames());
 
 <template>
   <div class="p-4">
-    <!-- 标题 + 练习课程（代码练习的工作区按 用户+课程 唯一） -->
-    <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
-      <div>
-        <h2 class="text-lg font-medium">上机练习</h2>
-        <p class="text-sm text-gray-500">
-          按章节渐进式解锁：完成前一章节所有题目后自动解锁下一章节
-        </p>
-      </div>
-      <div class="flex items-center gap-2">
-        <span class="text-sm text-gray-500">练习课程</span>
-        <n-select
-          :value="courseId"
-          :options="courseOptions"
-          placeholder="请选择课程"
-          filterable
-          style="width: 260px"
-          @update:value="onCourseChange"
-        />
-      </div>
+    <!-- 课程选择条：练习工作区按 用户+课程 唯一，课程固定在页面最顶端 -->
+    <div
+      class="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-gray-200 bg-gray-50/60 px-3 py-2 dark:border-gray-700 dark:bg-gray-800/40"
+    >
+      <span class="whitespace-nowrap text-sm text-gray-500">练习课程</span>
+      <n-select
+        :value="courseId"
+        :options="courseOptions"
+        placeholder="请选择课程"
+        filterable
+        style="width: 260px"
+        @update:value="onCourseChange"
+      />
+    </div>
+
+    <div class="mb-4">
+      <h2 class="text-lg font-medium">上机练习</h2>
+      <p class="text-sm text-gray-500">
+        按章节渐进式解锁：完成前一章节所有题目后自动解锁下一章节
+      </p>
     </div>
 
     <!-- 顶部统计 Banner -->

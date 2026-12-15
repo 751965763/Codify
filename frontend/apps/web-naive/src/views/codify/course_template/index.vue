@@ -890,17 +890,34 @@ onMounted(loadCourses);
 
 <template>
   <div class="p-4">
-    <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-      <div>
-        <h2 class="text-lg font-medium">案例模板管理</h2>
-        <p class="mt-0.5 text-xs text-gray-500">
-          课程 / 作业 / 练习题目分别维护一套模板；启用后学生首次进入工作区按此模板播种。
-        </p>
-      </div>
+    <!-- 课程选择条：模板挂在课程下，课程固定在页面最顶端 -->
+    <div
+      class="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-gray-200 bg-gray-50/60 px-3 py-2 dark:border-gray-700 dark:bg-gray-800/40"
+    >
+      <span class="whitespace-nowrap text-xs text-gray-500">课程</span>
+      <n-select
+        v-if="ownerType !== 'QUESTION'"
+        v-model:value="selectedCourseId"
+        :options="courseOptions"
+        :loading="coursesLoading"
+        size="small"
+        placeholder="请选择课程"
+        style="width: 260px"
+      />
+      <span v-else class="text-xs text-gray-400">
+        练习题目模板按题库维护，不随课程切换
+      </span>
       <n-button size="small" :loading="detailLoading" @click="loadDetail()">
         <template #icon><n-icon><RefreshIcon /></n-icon></template>
         刷新
       </n-button>
+    </div>
+
+    <div class="mb-3">
+      <h2 class="text-lg font-medium">案例模板管理</h2>
+      <p class="mt-0.5 text-xs text-gray-500">
+        课程 / 作业 / 练习题目分别维护一套模板；启用后学生首次进入工作区按此模板播种。
+      </p>
     </div>
 
     <!-- 模板对象：一行内联，不再占用整块卡片 -->
@@ -913,15 +930,6 @@ onMounted(loadCourses);
         :options="ownerTypeOptions"
         size="small"
         style="width: 120px"
-      />
-      <n-select
-        v-if="ownerType !== 'QUESTION'"
-        v-model:value="selectedCourseId"
-        :options="courseOptions"
-        :loading="coursesLoading"
-        size="small"
-        placeholder="请选择课程"
-        style="width: 260px"
       />
       <n-select
         v-if="ownerType === 'ASSIGNMENT'"

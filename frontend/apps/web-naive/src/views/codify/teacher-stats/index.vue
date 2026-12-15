@@ -228,6 +228,22 @@ onMounted(loadCourses);
 <template>
   <div class="h-full bg-[hsl(var(--codify-page))] p-6 text-[hsl(var(--codify-foreground))]">
     <div class="mx-auto max-w-[1400px]">
+      <!-- 课程选择条：统计口径以课程为根，课程固定在页面最顶端 -->
+      <section
+        class="mb-4 rounded-2xl border border-[hsl(var(--codify-border))] bg-[hsl(var(--codify-surface))] px-5 py-3"
+      >
+        <div class="flex flex-wrap items-center gap-3">
+          <span class="text-sm text-[hsl(var(--codify-muted))]">课程</span>
+          <NSelect
+            :value="courseId"
+            :options="courseOptions"
+            placeholder="选择课程"
+            class="w-[260px]"
+            @update:value="handleCourseChange"
+          />
+        </div>
+      </section>
+
       <!-- 顶部：标题 + 筛选器（同一张卡片内对齐，避免右栏堆叠错位） -->
       <section
         class="mb-5 rounded-2xl border border-[hsl(var(--codify-border))] bg-[hsl(var(--codify-surface))] p-5"
@@ -240,16 +256,6 @@ onMounted(loadCourses);
             </p>
           </div>
           <div class="flex flex-wrap items-end gap-4">
-            <div class="flex flex-col gap-1">
-              <span class="text-xs text-[hsl(var(--codify-muted))]">课程</span>
-              <NSelect
-                :value="courseId"
-                :options="courseOptions"
-                placeholder="选择课程"
-                class="w-[220px]"
-                @update:value="handleCourseChange"
-              />
-            </div>
             <div class="flex flex-col gap-1">
               <span class="text-xs text-[hsl(var(--codify-muted))]">班级</span>
               <NSelect

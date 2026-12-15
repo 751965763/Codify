@@ -125,12 +125,15 @@ onMounted(load);
 
 <template>
   <div class="p-4">
-    <div class="mb-3 flex flex-wrap items-center gap-2">
-      <div class="text-base font-semibold">求助工单</div>
+    <!-- 课程选择条：工单按课程过滤，课程固定在页面最顶端 -->
+    <div
+      class="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-gray-200 bg-gray-50/60 px-3 py-2 dark:border-gray-700 dark:bg-gray-800/40"
+    >
+      <span class="whitespace-nowrap text-sm text-gray-500">课程</span>
       <NSelect
         v-model:value="filterCourse"
         size="small"
-        class="!w-40"
+        class="!w-56"
         :options="courseOptions"
         placeholder="课程"
       />
@@ -143,6 +146,8 @@ onMounted(load);
       />
       <NButton size="small" @click="load">刷新</NButton>
     </div>
+
+    <div class="mb-3 text-base font-semibold">求助工单</div>
 
     <!-- 高频错误类型 TOP 10（FR-07-04） -->
     <div v-if="topErrorTags.length > 0" class="mb-4 rounded-lg border border-gray-200 bg-white p-3 dark:border-gray-700 dark:bg-gray-800">

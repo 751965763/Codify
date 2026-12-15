@@ -41,27 +41,29 @@ onMounted(loadCourses);
 
 <template>
   <div class="p-4">
-    <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-      <div>
-        <h1 class="text-lg font-medium">作业管理</h1>
-        <p class="mt-1 text-sm text-gray-500">
-          按课程发布作业，查看学生提交、登记成绩并对比多次提交版本。
-        </p>
-      </div>
-      <div class="flex shrink-0 items-center gap-2">
-        <span class="whitespace-nowrap text-sm text-gray-500">课程</span>
-        <NSelect
-          :value="selectedCourseId"
-          :options="courseOptions"
-          :loading="loading"
-          :disabled="loading || courseOptions.length === 0"
-          placeholder="请选择课程"
-          filterable
-          class="w-64"
-          @update:value="selectedCourseId = $event"
-        />
-        <NButton :loading="loading" @click="loadCourses">刷新</NButton>
-      </div>
+    <!-- 课程选择条：课程是本页全部数据的入口，固定在页面最顶端 -->
+    <div
+      class="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-gray-200 bg-gray-50/60 px-3 py-2 dark:border-gray-700 dark:bg-gray-800/40"
+    >
+      <span class="whitespace-nowrap text-sm text-gray-500">课程</span>
+      <NSelect
+        :value="selectedCourseId"
+        :options="courseOptions"
+        :loading="loading"
+        :disabled="loading || courseOptions.length === 0"
+        placeholder="请选择课程"
+        filterable
+        class="w-64"
+        @update:value="selectedCourseId = $event"
+      />
+      <NButton :loading="loading" @click="loadCourses">刷新</NButton>
+    </div>
+
+    <div class="mb-4">
+      <h1 class="text-lg font-medium">作业管理</h1>
+      <p class="mt-1 text-sm text-gray-500">
+        按课程发布作业，查看学生提交、登记成绩并对比多次提交版本。
+      </p>
     </div>
 
     <div

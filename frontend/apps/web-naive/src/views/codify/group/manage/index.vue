@@ -411,24 +411,27 @@ onMounted(loadCourses);
 
 <template>
   <div class="p-4">
-    <div class="mb-4 flex items-center justify-between">
-      <div>
-        <div class="text-base font-semibold">学生分组</div>
-        <div class="mt-1 text-xs text-gray-500">
-          同一课程内一名学生只能属于一个小组；小组不共享工作区，仅用于作业发布与评分。
-        </div>
+    <!-- 课程选择条：小组按课程隔离，课程固定在页面最顶端 -->
+    <div
+      class="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-gray-200 bg-gray-50/60 px-3 py-2 dark:border-gray-700 dark:bg-gray-800/40"
+    >
+      <span class="whitespace-nowrap text-sm text-gray-500">课程</span>
+      <n-select
+        v-model:value="courseId"
+        :loading="courseLoading"
+        :options="courseOptions"
+        placeholder="选择课程"
+        style="width: 260px"
+        @update:value="onCourseChange"
+      />
+      <n-button type="primary" @click="openCreate">新建小组</n-button>
+    </div>
+
+    <div class="mb-4">
+      <div class="text-base font-semibold">学生分组</div>
+      <div class="mt-1 text-xs text-gray-500">
+        同一课程内一名学生只能属于一个小组；小组不共享工作区，仅用于作业发布与评分。
       </div>
-      <n-space>
-        <n-select
-          v-model:value="courseId"
-          :loading="courseLoading"
-          :options="courseOptions"
-          placeholder="选择课程"
-          style="width: 260px"
-          @update:value="onCourseChange"
-        />
-        <n-button type="primary" @click="openCreate">新建小组</n-button>
-      </n-space>
     </div>
 
     <n-card :bordered="false">
