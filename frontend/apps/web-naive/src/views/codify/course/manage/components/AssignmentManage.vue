@@ -11,8 +11,6 @@ import {
   NDatePicker,
   NDrawer,
   NDrawerContent,
-  NForm,
-  NFormItem,
   NInput,
   NInputNumber,
   NModal,
@@ -39,7 +37,10 @@ import {
 import { courseApi } from '#/api/codify/course';
 import { groupApi, type GroupApi } from '#/api/codify/group';
 import type { SnapshotApi } from '#/api/codify/snapshot';
+import { markdownExcerpt } from '#/utils/markdown';
 import AttachmentPreview from '#/views/codify/components/AttachmentPreview.vue';
+import MarkdownEditor from '#/views/codify/components/MarkdownEditor.vue';
+import MarkdownView from '#/views/codify/components/MarkdownView.vue';
 import GiteaBranchBrowser from '#/views/codify/course/manage/components/GiteaBranchBrowser.vue';
 import SnapshotDiffModal from '#/views/codify/workspace/components/SnapshotDiffModal.vue';
 
@@ -76,6 +77,15 @@ const form = ref({
   maxAttempts: 3,
   title: '',
 });
+
+/** 作业说明全文预览（卡片上只显示纯文本摘要） */
+const descModal = ref(false);
+const descTarget = ref<AssignmentApi.AssignmentDTO | null>(null);
+
+function openDescription(a: AssignmentApi.AssignmentDTO) {
+  descTarget.value = a;
+  descModal.value = true;
+}
 
 // ===================== 发布范围（G2） =====================
 const scopeMode = ref<string>('ALL');
@@ -574,9 +584,19 @@ onMounted(load);
               </NTag>
               <NTag v-if="a.allowLate === 1" size="small" :bordered="false">允许迟交</NTag>
             </div>
-            <p class="mb-2 line-clamp-2 text-xs text-gray-500">
-              {{ a.description || '（无作业说明）' }}
+            <p class="mb-1 line-clamp-2 text-xs text-gray-500">
+              {{ markdownExcerpt(a.description) || '（无作业说明）' }}
             </p>
+            <NButton
+              v-if="a.description"
+              size="tiny"
+              text
+              type="primary"
+              class="mb-2"
+              @click="openDescription(a)"
+            >
+              查看说明
+            </NButton>
             <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-500">
               <span>
                 截止：{{ a.deadline ? dayjs(a.deadline).format('YYYY-MM-DD HH:mm') : '不限' }}
@@ -621,82 +641,135 @@ onMounted(load);
     </div>
 
     <!-- 作业创建/编辑 -->
-    <NModal v-model:show="modal" preset="card" :title="editing ? '编辑作业' : '新增作业'" style="width: 620px">
-      <NForm label-placement="left" label-width="90">
-        <NFormItem label="作业标题">
-          <NInput v-model:value="form.title" placeholder="如 实验一：Vue 计数器" />
-        </NFormItem>
-        <NFormItem label="作业说明">
-          <NInput v-model:value="form.description" type="textarea" :rows="3" />
-        </NFormItem>
-        <NFormItem label="截止时间">
-          <NDatePicker
-            v-model:value="form.deadlineTs"
-            type="datetime"
-            clearable
-            class="w-full"
-          />
-        </NFormItem>
-        <NFormItem label="允许迟交">
-          <NSwitch v-model:value="form.allowLate" />
-        </NFormItem>
-        <NFormItem label="提交次数">
-          <NInputNumber v-model:value="form.maxAttempts" :min="1" :max="20" class="w-full" />
-        </NFormItem>
-        <NFormItem label="发布范围">
-          <div class="w-full">
-            <NRadioGroup :value="scopeMode" class="mb-2" @update:value="setScopeMode">
-              <NRadioButton value="ALL">全部课程</NRadioButton>
-              <NRadioButton value="CUSTOM">指定范围</NRadioButton>
-            </NRadioGroup>
-            <div v-if="scopeMode === 'CUSTOM'" class="space-y-2">
-              <NSelect
-                :value="scopeForm.classIds"
-                :options="classOptions"
-                :loading="scopeOptionsLoading"
-                multiple
-                filterable
+    <NModal
+      v-model:show="modal"
+      preset="card"
+      :title="editing ? '编辑作业' : '新增作业'"
+      style="width: min(1040px, 94vw)"
+    >
+      <div class="asm-form">
+        <section class="asm-block">
+          <div class="asm-block-title">基本信息</div>
+          <div class="asm-field">
+            <label class="asm-label">
+              作业标题
+              <span class="asm-required">*</span>
+            </label>
+            <NInput
+              v-model:value="form.title"
+              placeholder="如 实验一：Vue 计数器"
+              maxlength="120"
+              show-count
+            />
+          </div>
+          <div class="asm-grid">
+            <div class="asm-field">
+              <label class="asm-label">截止时间</label>
+              <NDatePicker
+                v-model:value="form.deadlineTs"
+                type="datetime"
                 clearable
-                placeholder="按班级发布（可多选）"
-                @update:value="(v) => pickIds('classIds', v)"
+                class="w-full"
               />
-              <NSelect
-                :value="scopeForm.groupIds"
-                :options="groupOptions"
-                :loading="scopeOptionsLoading"
-                multiple
-                filterable
-                clearable
-                placeholder="按小组发布（可多选，组内成员可见）"
-                @update:value="(v) => pickIds('groupIds', v)"
+            </div>
+            <div class="asm-field">
+              <label class="asm-label">提交次数</label>
+              <NInputNumber
+                v-model:value="form.maxAttempts"
+                :min="1"
+                :max="20"
+                class="w-full"
               />
-              <NSelect
-                :value="scopeForm.studentIds"
-                :options="studentOptions"
-                :loading="scopeOptionsLoading"
-                multiple
-                filterable
-                clearable
-                placeholder="指定学生（可多选）"
-                @update:value="(v) => pickIds('studentIds', v)"
-              />
-              <div class="text-xs text-gray-400">
-                三类范围命中任一即可见；范围外的学生在作业列表看不到该作业，也无法提交。
-                小组只用于发布与评分，不共享工作区。
+            </div>
+            <div class="asm-field">
+              <label class="asm-label">允许迟交</label>
+              <div class="asm-switch">
+                <NSwitch v-model:value="form.allowLate" />
+                <span class="asm-hint">
+                  {{ form.allowLate ? '截止后仍可提交' : '截止后不可提交' }}
+                </span>
               </div>
             </div>
-            <div v-else class="text-xs text-gray-400">
-              课程内全部学生可见（存量作业默认口径）。
+          </div>
+        </section>
+
+        <section class="asm-block">
+          <div class="asm-block-title">
+            作业说明
+            <span class="asm-block-sub">支持 Markdown 与图片，左侧编辑、右侧实时预览</span>
+          </div>
+          <MarkdownEditor v-model="form.description" :rows="12" />
+        </section>
+
+        <section class="asm-block">
+          <div class="asm-block-title">发布范围</div>
+          <NRadioGroup :value="scopeMode" class="mb-2" @update:value="setScopeMode">
+            <NRadioButton value="ALL">全部课程</NRadioButton>
+            <NRadioButton value="CUSTOM">指定范围</NRadioButton>
+          </NRadioGroup>
+          <div v-if="scopeMode === 'CUSTOM'" class="space-y-2">
+            <NSelect
+              :value="scopeForm.classIds"
+              :options="classOptions"
+              :loading="scopeOptionsLoading"
+              multiple
+              filterable
+              clearable
+              placeholder="按班级发布（可多选）"
+              @update:value="(v) => pickIds('classIds', v)"
+            />
+            <NSelect
+              :value="scopeForm.groupIds"
+              :options="groupOptions"
+              :loading="scopeOptionsLoading"
+              multiple
+              filterable
+              clearable
+              placeholder="按小组发布（可多选，组内成员可见）"
+              @update:value="(v) => pickIds('groupIds', v)"
+            />
+            <NSelect
+              :value="scopeForm.studentIds"
+              :options="studentOptions"
+              :loading="scopeOptionsLoading"
+              multiple
+              filterable
+              clearable
+              placeholder="指定学生（可多选）"
+              @update:value="(v) => pickIds('studentIds', v)"
+            />
+            <div class="text-xs text-gray-400">
+              三类范围命中任一即可见；范围外的学生在作业列表看不到该作业，也无法提交。
+              小组只用于发布与评分，不共享工作区。
             </div>
           </div>
-        </NFormItem>
-      </NForm>
+          <div v-else class="text-xs text-gray-400">
+            课程内全部学生可见（存量作业默认口径）。
+          </div>
+        </section>
+      </div>
+
       <template #footer>
-        <div class="flex justify-end gap-2">
-          <NButton @click="modal = false">取消</NButton>
-          <NButton type="primary" @click="submit">保存</NButton>
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs text-gray-400">
+            {{ editing ? '保存后学生端说明同步更新' : '新建后默认已发布，可随时下线' }}
+          </span>
+          <div class="flex gap-2">
+            <NButton @click="modal = false">取消</NButton>
+            <NButton type="primary" @click="submit">保存</NButton>
+          </div>
         </div>
       </template>
+    </NModal>
+
+    <!-- 作业说明全文预览 -->
+    <NModal
+      v-model:show="descModal"
+      preset="card"
+      :title="descTarget?.title ? `作业说明 · ${descTarget.title}` : '作业说明'"
+      style="width: min(760px, 92vw)"
+    >
+      <MarkdownView :content="descTarget?.description" empty-text="（无作业说明）" />
     </NModal>
 
     <!-- 提交列表与批改（FR-05-05） -->
@@ -974,3 +1047,93 @@ onMounted(load);
     />
   </div>
 </template>
+
+<style scoped>
+/* 新增/编辑作业弹窗：分块 + 三列栅格，替代原先单列左标签表单 */
+.asm-form {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.asm-block {
+  padding: 14px 16px;
+  border: 1px solid hsl(var(--codify-border));
+  border-radius: 12px;
+  background: hsl(var(--codify-surface-muted) / 0.5);
+}
+
+.asm-block-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 12px;
+  color: hsl(var(--codify-foreground));
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.asm-block-title::before {
+  width: 3px;
+  height: 13px;
+  border-radius: 2px;
+  background: hsl(var(--codify-primary));
+  content: '';
+  transform: translateY(1px);
+}
+
+.asm-block-sub {
+  color: hsl(var(--codify-muted));
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.asm-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.asm-field + .asm-field {
+  margin-top: 0;
+}
+
+.asm-label {
+  color: hsl(var(--codify-muted));
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.asm-required {
+  margin-left: 2px;
+  color: hsl(var(--codify-warning));
+}
+
+.asm-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 14px;
+  margin-top: 14px;
+}
+
+@media (max-width: 760px) {
+  .asm-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.asm-switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+}
+
+.asm-hint {
+  color: hsl(var(--codify-muted));
+  font-size: 12px;
+}
+</style>
+

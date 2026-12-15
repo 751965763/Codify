@@ -31,6 +31,7 @@ import {
   formatAttachmentSize,
 } from '#/api/codify/attachment';
 import AttachmentPreview from '#/views/codify/components/AttachmentPreview.vue';
+import MarkdownView from '#/views/codify/components/MarkdownView.vue';
 
 const props = defineProps<{ courseId: number; show: boolean }>();
 const emit = defineEmits<{ (e: 'update:show', v: boolean): void }>();
@@ -269,8 +270,8 @@ watch(
             截止时间：{{ selected.deadline ? dayjs(selected.deadline).format('YYYY-MM-DD HH:mm') : '不限' }}
             · 剩余提交次数：{{ attemptsLeft }}/{{ selected.maxAttempts }}
           </div>
-          <div v-if="selected.description" class="mt-2 text-xs text-gray-500">
-            {{ selected.description }}
+          <div v-if="selected.description" class="mt-2">
+            <MarkdownView :content="selected.description" />
           </div>
         </div>
 
