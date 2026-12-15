@@ -259,8 +259,8 @@ public class SubmissionAttachmentService {
     private String store(String extension, byte[] bytes) {
         String month = LocalDate.now().format(MONTH);
         String fileName = UUID.randomUUID().toString().replace("-", "") + "." + extension;
+        Path root = Path.of(properties.getDir()).toAbsolutePath().normalize();
         try {
-            Path root = Path.of(properties.getDir()).toAbsolutePath().normalize();
             Files.createDirectories(root);
             Path monthDir = WorkspacePathUtils.ensureInside(root, root.resolve(month));
             Files.createDirectories(monthDir);
@@ -268,8 +268,10 @@ public class SubmissionAttachmentService {
             Files.write(target, bytes, StandardOpenOption.CREATE_NEW);
             return month + "/" + fileName;
         } catch (IOException e) {
-            log.error("附件落盘失败", e);
-            throw new BusinessException(ApiCode.INTERNAL, "附件保存失败");
+            // 带上绝对路径：容器只读根文件系统 + 漏挂附件卷时，这是唯一能自解释的线索
+            log.error("附件落盘失败 dir={}", root, e);
+            throw new BusinessException(ApiCode.INTERNAL,
+                    "附件保存失败：存储目录不可写（" + root + "），请联系管理员检查附件挂载卷");
         }
     }
 

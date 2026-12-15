@@ -108,6 +108,9 @@ services:
       CODIFY_PUBLISH_DIR: /srv/published
       CODIFY_PUBLISH_URL_TEMPLATE: "http://${CODIFY_SITE_HOST:-192.168.189.131}:8090/publish/{userId}/"
       CODIFY_ARCHIVE_DIR: /srv/archives
+      # V1.3.9：作业附件独立存储根。app 以只读根文件系统运行，不挂卷就无法落盘，
+      # 学生上传附件会报「附件保存失败」，故必须与下方 codify-attachments 卷成对出现。
+      CODIFY_ATTACHMENT_DIR: /srv/attachments
       CODIFY_PREVIEW_SNAPSHOT_URL_TEMPLATE: "http://${CODIFY_SITE_HOST:-192.168.189.131}:8090/api/v1/preview/snapshot/{snapshotId}/{token}/"
       CODIFY_PREVIEW_HELP_URL_TEMPLATE: "http://${CODIFY_SITE_HOST:-192.168.189.131}:8090/api/v1/preview/help/{helpId}/{token}/"
       CODIFY_SHARE_URL_TEMPLATE: "http://${CODIFY_SITE_HOST:-192.168.189.131}:8090/#/s/{code}"
@@ -127,6 +130,7 @@ services:
       - codify-published:/srv/published
       - codify-git:/srv/git
       - codify-archives:/srv/archives
+      - codify-attachments:/srv/attachments
     read_only: true
     cap_drop: [ALL]
     tmpfs:
@@ -235,6 +239,7 @@ volumes:
   codify-git:
   codify-gitea-data:
   codify-archives:
+  codify-attachments:
   codify-ide-data:
   codify-minio-data:
   codify-prometheus-data:

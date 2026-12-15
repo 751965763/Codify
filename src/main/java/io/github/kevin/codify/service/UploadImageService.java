@@ -67,9 +67,9 @@ public class UploadImageService {
         String extension = resolveExtension(file.getOriginalFilename(), imageType);
         String filename = UUID.randomUUID().toString().replace("-", "") + extension;
         String month = LocalDate.now().format(MONTH);
+        Path root = Path.of(properties.getDir()).toAbsolutePath().normalize();
 
         try {
-            Path root = Path.of(properties.getDir()).toAbsolutePath().normalize();
             Files.createDirectories(root);
             Path monthDir = WorkspacePathUtils.ensureInside(root, root.resolve(month));
             Files.createDirectories(monthDir);
@@ -80,8 +80,10 @@ public class UploadImageService {
             String originalName = file.getOriginalFilename();
             return new UploadResult(url, originalName == null || originalName.isBlank() ? filename : originalName);
         } catch (IOException e) {
-            log.error("文件上传失败", e);
-            throw new BusinessException(ApiCode.INTERNAL, "文件上传失败");
+            // 只读根文件系统 + 漏挂图片卷时，路径是唯一可自解释的线索
+            log.error("文件上传失败 dir={}", root, e);
+            throw new BusinessException(ApiCode.INTERNAL,
+                    "文件上传失败：存储目录不可写（" + root + "），请联系管理员检查上传挂载卷");
         }
     }
 
