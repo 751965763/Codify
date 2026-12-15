@@ -46,12 +46,14 @@
     "dayjs": "^1.11.13",
     "docx-preview": "^0.4.1",
     "emmet-monaco-es": "^5.7.0",
+    "jszip": "3.10.1",
     "marked": "^15.0.12",
     "monaco-editor": "^0.52.2",
     "naive-ui": "catalog:",
     "pinia": "catalog:",
     "vue": "catalog:",
-    "vue-router": "catalog:"
+    "vue-router": "catalog:",
+    "xlsx": "0.18.5"
   },
   "devDependencies": {
     "@iconify/json": "catalog:",
