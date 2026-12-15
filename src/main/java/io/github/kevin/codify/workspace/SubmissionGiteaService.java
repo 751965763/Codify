@@ -2,6 +2,8 @@ package io.github.kevin.codify.workspace;
 
 import io.github.kevin.codify.common.ApiCode;
 import io.github.kevin.codify.common.BusinessException;
+import io.github.kevin.codify.entity.User;
+import io.github.kevin.codify.mapper.UserMapper;
 import io.github.kevin.codify.web.dto.resp.GiteaBranchesDTO;
 import io.github.kevin.codify.web.dto.resp.GiteaCommitsDTO;
 import io.github.kevin.codify.web.dto.resp.GiteaFileDTO;
@@ -12,7 +14,10 @@ import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -27,6 +32,7 @@ public class SubmissionGiteaService {
 
     private final SubmissionService submissionService;
     private final GiteaService giteaService;
+    private final UserMapper userMapper;
 
     public GiteaBranchesDTO branches(Long assignmentId) {
         SubmissionService.AssignmentSubmissionScope scope =
@@ -36,8 +42,10 @@ public class SubmissionGiteaService {
             return new GiteaBranchesDTO(false, repository.webUrl(), java.util.List.of());
         }
         try {
+            Map<Long, String> studentNames = loadStudentNames(scope.studentIds());
             var branches = giteaService.listBranches(scope.courseId()).stream()
-                    .map(branch -> toBranch(assignmentId, branch, scope.studentIds(), repository.webUrl()))
+                    .map(branch -> toBranch(assignmentId, branch, scope.studentIds(),
+                            repository.webUrl(), studentNames))
                     .filter(java.util.Objects::nonNull)
                     .sorted(Comparator.comparing(GiteaBranchesDTO.Branch::studentId))
                     .toList();
@@ -48,6 +56,37 @@ public class SubmissionGiteaService {
             Thread.currentThread().interrupt();
             throw failure(assignmentId, null, e);
         }
+    }
+
+    /**
+     * 一次性取回本作业全部提交学生的展示名。
+     *
+     * <p>分支名里只有学生 ID（a{作业}-u{学生}），教师在列表里看到的是「学生 46」这类
+     * 无意义标签。这里批量查用户表补上昵称，避免 N+1 查询。</p>
+     */
+    private Map<Long, String> loadStudentNames(List<Long> studentIds) {
+        if (studentIds == null || studentIds.isEmpty()) {
+            return Map.of();
+        }
+        List<User> users = userMapper.selectBatchIds(studentIds);
+        if (users == null || users.isEmpty()) {
+            return Map.of();
+        }
+        return users.stream().collect(Collectors.toMap(
+                User::getId, SubmissionGiteaService::displayName, (first, second) -> first));
+    }
+
+    /** 昵称优先，缺失时回退用户名，再回退 ID，保证前端总有可显示的文本。 */
+    private static String displayName(User user) {
+        String nickname = user.getNickname();
+        if (nickname != null && !nickname.isBlank()) {
+            return nickname.trim();
+        }
+        String username = user.getUsername();
+        if (username != null && !username.isBlank()) {
+            return username.trim();
+        }
+        return String.valueOf(user.getId());
     }
 
     public GiteaCommitsDTO commits(Long assignmentId, String branch) {
@@ -136,7 +175,8 @@ public class SubmissionGiteaService {
 
     private GiteaBranchesDTO.Branch toBranch(
             Long assignmentId, GiteaService.BranchInfo branch,
-            java.util.List<Long> studentIds, String repositoryUrl) {
+            java.util.List<Long> studentIds, String repositoryUrl,
+            Map<Long, String> studentNames) {
         var matcher = SUBMISSION_BRANCH.matcher(branch.name());
         if (!matcher.matches()) {
             return null;
@@ -147,8 +187,9 @@ public class SubmissionGiteaService {
             if (!assignmentId.equals(branchAssignmentId) || !studentIds.contains(studentId)) {
                 return null;
             }
-            return new GiteaBranchesDTO.Branch(studentId, String.valueOf(studentId), branch.name(),
-                    branch.commitId(), branch.message(), branch.committedAt(),
+            String studentName = studentNames.getOrDefault(studentId, String.valueOf(studentId));
+            return new GiteaBranchesDTO.Branch(studentId, studentName, String.valueOf(studentId),
+                    branch.name(), branch.commitId(), branch.message(), branch.committedAt(),
                     repositoryUrl + "/src/branch/" + branch.name());
         } catch (NumberFormatException e) {
             return null;

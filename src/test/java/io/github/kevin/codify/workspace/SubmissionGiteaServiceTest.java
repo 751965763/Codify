@@ -12,6 +12,8 @@ import static org.mockito.Mockito.when;
 
 import io.github.kevin.codify.common.ApiCode;
 import io.github.kevin.codify.common.BusinessException;
+import io.github.kevin.codify.entity.User;
+import io.github.kevin.codify.mapper.UserMapper;
 import io.github.kevin.codify.web.dto.resp.GiteaBranchesDTO;
 import io.github.kevin.codify.web.dto.resp.GiteaFileDTO;
 import io.github.kevin.codify.web.dto.resp.GiteaTreeDTO;
@@ -27,7 +29,9 @@ class SubmissionGiteaServiceTest {
     private static final String SHA = "b".repeat(40);
     private final SubmissionService submissionService = mock(SubmissionService.class);
     private final GiteaService giteaService = mock(GiteaService.class);
-    private final SubmissionGiteaService service = new SubmissionGiteaService(submissionService, giteaService);
+    private final UserMapper userMapper = mock(UserMapper.class);
+    private final SubmissionGiteaService service =
+            new SubmissionGiteaService(submissionService, giteaService, userMapper);
 
     @Test
     @DisplayName("仅返回本作业已提交学生分支并以学生 ID 作为 Gitea 用户名")
@@ -39,6 +43,8 @@ class SubmissionGiteaServiceTest {
         when(giteaService.listBranches(9L)).thenReturn(List.of(
                 branch("a4-u8"), branch("a4-u10"), branch("a5-u8"),
                 branch("a4-u999"), branch("master")));
+        when(userMapper.selectBatchIds(any())).thenReturn(List.of(
+                user(8L, "250901Z0147", "王磊"), user(10L, "250901Z0149", null)));
 
         GiteaBranchesDTO result = service.branches(4L);
 
@@ -47,8 +53,26 @@ class SubmissionGiteaServiceTest {
                 .containsExactly(8L, 10L);
         assertThat(result.branches()).extracting(GiteaBranchesDTO.Branch::giteaUsername)
                 .containsExactly("8", "10");
+        assertThat(result.branches()).extracting(GiteaBranchesDTO.Branch::studentName)
+                .containsExactly("王磊", "250901Z0149");
         assertThat(result.branches().getFirst().webUrl())
                 .isEqualTo("http://gitea.test/codify-c9/course-9/src/branch/a4-u8");
+    }
+
+    @Test
+    @DisplayName("查不到用户时学生名回退到学生 ID，不影响分支列表")
+    void fallsBackToStudentIdWhenUserMissing() throws Exception {
+        when(submissionService.assignmentSubmissionScope(4L))
+                .thenReturn(new SubmissionService.AssignmentSubmissionScope(9L, List.of(8L)));
+        when(giteaService.repository(9L)).thenReturn(repository());
+        when(giteaService.isEnabled()).thenReturn(true);
+        when(giteaService.listBranches(9L)).thenReturn(List.of(branch("a4-u8")));
+        when(userMapper.selectBatchIds(any())).thenReturn(List.of());
+
+        GiteaBranchesDTO result = service.branches(4L);
+
+        assertThat(result.branches()).extracting(GiteaBranchesDTO.Branch::studentName)
+                .containsExactly("8");
     }
 
     @Test
@@ -154,6 +178,14 @@ class SubmissionGiteaServiceTest {
 
     private GiteaService.BranchInfo branch(String name) {
         return new GiteaService.BranchInfo(name, COMMIT, "提交", "2026-11-29T10:00:00Z");
+    }
+
+    private User user(Long id, String username, String nickname) {
+        User user = new User();
+        user.setId(id);
+        user.setUsername(username);
+        user.setNickname(nickname);
+        return user;
     }
 
     private GiteaService.RepositoryInfo repository() {

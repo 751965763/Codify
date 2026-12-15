@@ -77,6 +77,8 @@ export namespace AssignmentApi {
 
   export interface GiteaBranch {
     studentId: number;
+    /** 学生展示名（昵称优先，缺失时回退用户名或 ID） */
+    studentName?: string;
     giteaUsername: string;
     name: string;
     commitId: string;

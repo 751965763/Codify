@@ -158,6 +158,17 @@ function formatSize(size: number) {
   return size < 1024 ? `${size} B` : `${(size / 1024).toFixed(1)} KB`;
 }
 
+/**
+ * 分支主标题优先显示学生姓名。
+ *
+ * 后端已补 studentName（昵称优先）；旧镜像或查不到用户时回退到「学生 {id}」，
+ * 保证列表不会出现空白。
+ */
+function branchLabel(branch: AssignmentApi.GiteaBranch) {
+  const name = (branch.studentName ?? '').trim();
+  return name ? `${name}（学号 ${branch.giteaUsername}）` : `学生 ${branch.studentId}`;
+}
+
 watch(
   () => props.show,
   async (show) => {
@@ -187,7 +198,7 @@ onBeforeUnmount(() => {
   >
     <NDrawerContent :title="`Gitea 分支 · ${title}`" closable>
       <div class="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-gray-500">
-        <span>学生 ID 即 Gitea 用户名；选择历史提交可查看该版本的全部文件。</span>
+        <span>分支按学生姓名展示，标签为 Gitea 用户名；选择历史提交可查看该版本的全部文件。</span>
         <NButton
           v-if="currentBranch"
           size="tiny"
@@ -224,7 +235,9 @@ onBeforeUnmount(() => {
             @click="selectBranch(branch.name)"
           >
             <div class="flex items-center gap-2 text-sm font-medium">
-              <span>学生 {{ branch.studentId }}</span>
+              <span class="truncate" :title="branchLabel(branch)">
+                {{ branchLabel(branch) }}
+              </span>
               <NTag size="tiny" :bordered="false">Gitea {{ branch.giteaUsername }}</NTag>
             </div>
             <div class="mt-1 truncate font-mono text-xs text-gray-400" :title="branch.name">
