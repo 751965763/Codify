@@ -2,20 +2,25 @@ package io.github.kevin.codify.service.impl;
 
 import cn.dev33.satoken.stp.StpUtil;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import io.github.kevin.codify.common.ApiCode;
 import io.github.kevin.codify.common.BusinessException;
 import io.github.kevin.codify.entity.CourseOrg;
 import io.github.kevin.codify.entity.EduAssignment;
+import io.github.kevin.codify.entity.EduAssignmentTarget;
 import io.github.kevin.codify.entity.EduClass;
 import io.github.kevin.codify.entity.EduCourse;
 import io.github.kevin.codify.entity.EduEnrollment;
+import io.github.kevin.codify.entity.EduGroup;
 import io.github.kevin.codify.entity.EduTeacherCourse;
 import io.github.kevin.codify.entity.Workspace;
 import io.github.kevin.codify.mapper.CourseOrgMapper;
 import io.github.kevin.codify.mapper.EduAssignmentMapper;
+import io.github.kevin.codify.mapper.EduAssignmentTargetMapper;
 import io.github.kevin.codify.mapper.EduClassMapper;
 import io.github.kevin.codify.mapper.EduCourseMapper;
 import io.github.kevin.codify.mapper.EduEnrollmentMapper;
+import io.github.kevin.codify.mapper.EduGroupMapper;
 import io.github.kevin.codify.mapper.EduTeacherCourseMapper;
 import io.github.kevin.codify.mapper.WorkspaceMapper;
 import io.github.kevin.codify.mapper.projection.CourseProjection.ClassRow;
@@ -26,6 +31,7 @@ import io.github.kevin.codify.mapper.projection.CourseProjection.OrgRow;
 import io.github.kevin.codify.service.CourseService;
 import io.github.kevin.codify.workspace.PreviewCspPolicy;
 import io.github.kevin.codify.web.dto.req.ClassCreateRequest;
+import io.github.kevin.codify.web.dto.req.ClassUpdateRequest;
 import io.github.kevin.codify.web.dto.resp.ClassDTO;
 import io.github.kevin.codify.web.dto.req.CourseCreateRequest;
 import io.github.kevin.codify.web.dto.resp.CourseDTO;
@@ -67,6 +73,8 @@ public class CourseServiceImpl implements CourseService {
     private final CourseOrgMapper courseOrgMapper;
     private final EduAssignmentMapper assignmentMapper;
     private final WorkspaceMapper workspaceMapper;
+    private final EduGroupMapper groupMapper;
+    private final EduAssignmentTargetMapper assignmentTargetMapper;
 
     @Override
     @Transactional(readOnly = true)
@@ -197,6 +205,67 @@ public class CourseServiceImpl implements CourseService {
     }
 
     @Override
+    @Transactional
+    public ClassDTO updateClass(Long courseId, Long classId, ClassUpdateRequest request) {
+        assertCourseManageable(courseId);
+        EduClass existing = requireClassInCourse(courseId, classId);
+        String name = request.getName() == null ? "" : request.getName().trim();
+        if (name.isEmpty()) {
+            throw new BusinessException(ApiCode.VALIDATION_ERROR, "班级名称不能为空");
+        }
+        if (classMapper.selectCount(new QueryWrapper<EduClass>()
+                .eq("course_id", courseId).eq("name", name).ne("id", classId)) > 0) {
+            throw new BusinessException(ApiCode.VALIDATION_ERROR, "该课程下已存在同名班级");
+        }
+        existing.setName(name);
+        existing.setTerm(request.getTerm());
+        classMapper.updateById(existing);
+        return classMapper.selectClassSummaries(courseId).stream()
+                .filter(row -> classId.equals(row.getId()))
+                .findFirst()
+                .map(this::toDto)
+                .orElseGet(() -> {
+                    ClassDTO dto = new ClassDTO();
+                    dto.setId(existing.getId());
+                    dto.setCourseId(courseId);
+                    dto.setName(existing.getName());
+                    dto.setTerm(existing.getTerm());
+                    dto.setStudentCount(0L);
+                    dto.setCreatedAt(existing.getCreatedAt());
+                    return dto;
+                });
+    }
+
+    @Override
+    @Transactional
+    public void deleteClass(Long courseId, Long classId) {
+        assertCourseManageable(courseId);
+        requireClassInCourse(courseId, classId);
+        Long referenced = assignmentTargetMapper.selectCount(new QueryWrapper<EduAssignmentTarget>()
+                .eq("target_type", EduAssignmentTarget.TYPE_CLASS).eq("target_id", classId));
+        if (referenced != null && referenced > 0) {
+            throw new BusinessException(ApiCode.VALIDATION_ERROR,
+                    "该班级已被作业发布范围引用，请先调整相关作业的发布范围后再删除");
+        }
+        // 保留选课关系与小组，只解除班级归属，避免学生因此失去课程访问权
+        enrollmentMapper.update(null, new UpdateWrapper<EduEnrollment>()
+                .eq("course_id", courseId).eq("class_id", classId).setSql("class_id = NULL"));
+        groupMapper.update(null, new UpdateWrapper<EduGroup>()
+                .eq("course_id", courseId).eq("class_id", classId).setSql("class_id = NULL"));
+        classMapper.deleteById(classId);
+    }
+
+    /** 校验班级存在且属于该课程，返回实体。 */
+    private EduClass requireClassInCourse(Long courseId, Long classId) {
+        EduClass existing = classMapper.selectOne(new QueryWrapper<EduClass>()
+                .eq("id", classId).eq("course_id", courseId));
+        if (existing == null) {
+            throw new BusinessException(ApiCode.NOT_FOUND, "班级不存在或不属于该课程");
+        }
+        return existing;
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public List<EnrollmentDTO> listEnrollments(Long courseId) {
         assertCourseManageable(courseId);
@@ -293,6 +362,11 @@ public class CourseServiceImpl implements CourseService {
     @Transactional
     public int setCourseOrgs(Long courseId, CourseOrgsRequest request) {
         assertCourseManageable(courseId);
+        Long classId = request.getClassId();
+        if (classId != null && classMapper.selectCount(new QueryWrapper<EduClass>()
+                .eq("id", classId).eq("course_id", courseId)) == 0) {
+            throw new BusinessException(ApiCode.VALIDATION_ERROR, "班级不属于该课程");
+        }
         // 去重、去空
         Set<Long> desired = new LinkedHashSet<>();
         if (request.getOrgIds() != null) {
@@ -324,14 +398,21 @@ public class CourseServiceImpl implements CourseService {
         }
 
         // 把全部关联组织的启用用户写入选课表（INSERT IGNORE 依赖唯一键去重，重复关联不产生新记录）
-        if (desired.isEmpty()) {
-            return 0;
+        int added = 0;
+        if (!desired.isEmpty()) {
+            List<Long> userIds = enrollmentMapper.selectUserIdsByOrgs(List.copyOf(desired));
+            if (userIds != null && !userIds.isEmpty()) {
+                added = enrollmentMapper.insertIgnoreEnrollments(courseId, classId, userIds);
+            }
         }
-        List<Long> userIds = enrollmentMapper.selectUserIdsByOrgs(List.copyOf(desired));
-        if (userIds == null || userIds.isEmpty()) {
-            return 0;
+        // 指定班级时回填历史未编班学生：组织关联早期写入的选课记录 class_id 为空，
+        // 不回填会导致班级人数恒为 0。已有班级的学生不被覆盖。
+        if (classId != null) {
+            int assigned = enrollmentMapper.assignUnassignedToClass(courseId, classId);
+            log.info("课程组织关联编班 courseId={} classId={} 新增学生={} 回填未编班={}",
+                    courseId, classId, added, assigned);
         }
-        return enrollmentMapper.insertIgnoreEnrollments(courseId, userIds);
+        return added;
     }
 
     @Override

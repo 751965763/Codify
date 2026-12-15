@@ -14,4 +14,7 @@ public class CourseOrgsRequest {
     @NotNull(message = "组织ID列表不能为空")
     @Schema(description = "组织ID集合，空集合表示解除全部组织关联")
     private List<Long> orgIds;
+
+    @Schema(description = "把课程内尚未编班（class_id 为空）的学生编入该班级；为空表示不编班")
+    private Long classId;
 }

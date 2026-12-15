@@ -1,6 +1,7 @@
 package io.github.kevin.codify.service;
 
 import io.github.kevin.codify.web.dto.req.ClassCreateRequest;
+import io.github.kevin.codify.web.dto.req.ClassUpdateRequest;
 import io.github.kevin.codify.web.dto.resp.ClassDTO;
 import io.github.kevin.codify.web.dto.req.CourseCreateRequest;
 import io.github.kevin.codify.web.dto.resp.CourseDTO;
@@ -38,6 +39,17 @@ public interface CourseService {
     /** 新增班级。 */
     ClassDTO addClass(Long courseId, ClassCreateRequest request);
 
+    /** 修改班级名称与学期（仅任课教师或 super-admin）。 */
+    ClassDTO updateClass(Long courseId, Long classId, ClassUpdateRequest request);
+
+    /**
+     * 删除班级（仅任课教师或 super-admin）。
+     *
+     * <p>班内学生的选课关系保留，仅解除班级归属（class_id 置空）；同班小组转为课程内跨班分组。
+     * 已被作业发布范围引用的班级拒绝删除，避免学生静默失去作业可见性。
+     */
+    void deleteClass(Long courseId, Long classId);
+
     /** 课程选课名单。 */
     List<EnrollmentDTO> listEnrollments(Long courseId);
 
@@ -53,6 +65,9 @@ public interface CourseService {
     /**
      * 全量设置课程关联组织。新增组织的用户自动写入选课表成为学生；
      * 移除组织不会删除已产生的选课记录（避免误伤已编班/手工导入学生）。
+     *
+     * <p>请求带 classId 时，同步把课程内尚未编班的学生编入该班级，
+     * 用于修复「组织关联后班级人数为 0」的历史数据。
      *
      * @return 本次新增成为学生的用户数
      */

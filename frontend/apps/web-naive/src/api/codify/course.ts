@@ -56,6 +56,11 @@ export namespace CourseApi {
     term?: string;
   }
 
+  export interface ClassUpdateRequest {
+    name: string;
+    term?: string;
+  }
+
   export interface EnrollmentDTO {
     classId: null | number;
     className: null | string;
@@ -144,6 +149,23 @@ export const courseApi = {
     );
   },
 
+  updateClass(
+    courseId: number,
+    classId: number,
+    data: CourseApi.ClassUpdateRequest,
+  ) {
+    return requestClient.put<CourseApi.ClassDTO>(
+      `/v1/courses/${courseId}/classes/${classId}`,
+      data,
+    );
+  },
+
+  removeClass(courseId: number, classId: number) {
+    return requestClient.delete<void>(
+      `/v1/courses/${courseId}/classes/${classId}`,
+    );
+  },
+
   listEnrollments(courseId: number) {
     return requestClient.get<CourseApi.EnrollmentDTO[]>(
       `/v1/courses/${courseId}/enrollments`,
@@ -170,9 +192,15 @@ export const courseApi = {
     );
   },
 
-  /** 设置课程关联组织，返回新增学生数 */
-  setCourseOrgs(courseId: number, orgIds: number[]) {
-    return requestClient.put<number>(`/v1/courses/${courseId}/orgs`, { orgIds });
+  /**
+   * 设置课程关联组织，返回新增学生数。
+   * classId 非空时，同步把课程内尚未编班的学生编入该班级（修复组织关联后班级人数为 0）。
+   */
+  setCourseOrgs(courseId: number, orgIds: number[], classId?: null | number) {
+    return requestClient.put<number>(`/v1/courses/${courseId}/orgs`, {
+      classId: classId ?? null,
+      orgIds,
+    });
   },
 
   // ===================== 课程版本库（Gitea） =====================

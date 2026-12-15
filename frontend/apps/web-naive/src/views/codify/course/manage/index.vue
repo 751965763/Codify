@@ -170,6 +170,9 @@ const classModal = ref(false);
 const classCourseId = ref<number | null>(null);
 const className = ref('');
 const classTerm = ref('');
+/** 编辑中的班级；为空表示新增。 */
+const editingClass = ref<CourseApi.ClassDTO | null>(null);
+const classSubmitting = ref(false);
 
 /** 打开课程卡片详情抽屉，并按需加载班级与选课名单。 */
 async function openDetail(course: CourseApi.CourseDTO) {
@@ -190,8 +193,17 @@ async function loadCourseDetail(courseId: number) {
 
 function openAddClass(course: CourseApi.CourseDTO) {
   classCourseId.value = course.id;
+  editingClass.value = null;
   className.value = '';
   classTerm.value = course.term ?? '';
+  classModal.value = true;
+}
+
+function openEditClass(course: CourseApi.CourseDTO, cls: CourseApi.ClassDTO) {
+  classCourseId.value = course.id;
+  editingClass.value = cls;
+  className.value = cls.name;
+  classTerm.value = cls.term ?? '';
   classModal.value = true;
 }
 
@@ -200,17 +212,48 @@ async function submitClass() {
     message.error('请填写班级名称');
     return;
   }
+  classSubmitting.value = true;
   try {
-    await courseApi.addClass(classCourseId.value, {
-      name: className.value.trim(),
-      term: classTerm.value,
-    });
-    message.success('班级已创建');
+    if (editingClass.value) {
+      await courseApi.updateClass(classCourseId.value, editingClass.value.id, {
+        name: className.value.trim(),
+        term: classTerm.value,
+      });
+      message.success('班级已更新');
+    } else {
+      await courseApi.addClass(classCourseId.value, {
+        name: className.value.trim(),
+        term: classTerm.value,
+      });
+      message.success('班级已创建');
+    }
     classModal.value = false;
     await loadCourseDetail(classCourseId.value);
+    await loadCourses();
   } catch {
     // 拦截器统一处理
+  } finally {
+    classSubmitting.value = false;
   }
+}
+
+function removeClass(course: CourseApi.CourseDTO, cls: CourseApi.ClassDTO) {
+  dialog.warning({
+    title: '删除班级',
+    content: `确认删除班级「${cls.name}」？班内 ${cls.studentCount} 名学生的选课关系会保留，只是解除班级归属；同班小组将转为课程内跨班分组。`,
+    positiveText: '删除',
+    negativeText: '取消',
+    async onPositiveClick() {
+      try {
+        await courseApi.removeClass(course.id, cls.id);
+        message.success('班级已删除');
+        await loadCourseDetail(course.id);
+        await loadCourses();
+      } catch {
+        // 拦截器统一处理
+      }
+    },
+  });
 }
 
 function openImport(course: CourseApi.CourseDTO) {
@@ -291,6 +334,24 @@ const allOrgs = ref<OrganizationDTO[]>([]);
 const selectedOrgIds = ref<number[]>([]);
 const linkedOrgs = ref<Record<number, CourseApi.CourseOrgDTO[]>>({});
 const orgSaving = ref(false);
+/** 关联组织时同步把未编班学生编入的班级；为空表示不编班。 */
+const orgClassId = ref<null | number>(null);
+
+const orgClassOptions = computed(() =>
+  (classMap.value[orgCourse.value?.id ?? -1] ?? []).map((c) => ({
+    label: `${c.name}（现有 ${c.studentCount} 人）`,
+    value: c.id,
+  })),
+);
+
+/** 课程内尚未编班的学生数，用于提示「关联后人数仍为 0」的原因。 */
+function unassignedOf(courseId: number) {
+  return (enrollmentMap.value[courseId] ?? []).filter(
+    (row) => row.classId === null || row.classId === undefined,
+  ).length;
+}
+
+const unassignedCount = computed(() => unassignedOf(orgCourse.value?.id ?? -1));
 
 const orgOptions = computed(() =>
   allOrgs.value.map((o) => ({
@@ -320,9 +381,11 @@ async function ensureOrgs() {
 async function openOrgLink(course: CourseApi.CourseDTO) {
   orgCourse.value = course;
   selectedOrgIds.value = [];
+  orgClassId.value = null;
   orgModal.value = true;
   await Promise.all([
     ensureOrgs(),
+    loadCourseDetail(course.id),
     (async () => {
       try {
         const orgs = (await courseApi.listCourseOrgs(course.id)) ?? [];
@@ -342,9 +405,12 @@ async function submitOrgLink() {
     const added = await courseApi.setCourseOrgs(
       orgCourse.value.id,
       selectedOrgIds.value,
+      orgClassId.value,
     );
     message.success(
-      `组织关联已保存，新增 ${added} 名学生（组织成员已可访问本课程）`,
+      orgClassId.value === null
+        ? `组织关联已保存，新增 ${added} 名学生（组织成员已可访问本课程）`
+        : `组织关联已保存，新增 ${added} 名学生，未编班学生已编入所选班级`,
     );
     orgModal.value = false;
     await Promise.all([
@@ -533,13 +599,22 @@ onMounted(loadCourses);
 
           <!-- 班级表格 -->
           <div class="mb-4">
-            <div class="mb-2 text-sm font-medium">班级</div>
+            <div class="mb-2 flex items-center justify-between">
+              <span class="text-sm font-medium">班级</span>
+              <span
+                v-if="unassignedOf(detailCourse.id) > 0"
+                class="text-xs text-amber-600 dark:text-amber-400"
+              >
+                另有 {{ unassignedOf(detailCourse.id) }} 名学生未编班，班级人数不计入
+              </span>
+            </div>
             <table class="w-full border border-gray-200 text-sm dark:border-gray-700">
               <thead class="bg-gray-50 text-left dark:bg-gray-800">
                 <tr>
                   <th class="border-b border-gray-200 px-3 py-2 dark:border-gray-700">班级名称</th>
                   <th class="border-b border-gray-200 px-3 py-2 dark:border-gray-700">学期</th>
                   <th class="border-b border-gray-200 px-3 py-2 dark:border-gray-700">人数</th>
+                  <th class="border-b border-gray-200 px-3 py-2 dark:border-gray-700">操作</th>
                 </tr>
               </thead>
               <tbody>
@@ -551,9 +626,29 @@ onMounted(loadCourses);
                   <td class="px-3 py-2">{{ cls.name }}</td>
                   <td class="px-3 py-2">{{ cls.term || '-' }}</td>
                   <td class="px-3 py-2">{{ cls.studentCount }}</td>
+                  <td class="px-3 py-2">
+                    <div class="flex items-center gap-1">
+                      <NButton
+                        size="tiny"
+                        quaternary
+                        type="primary"
+                        @click="openEditClass(detailCourse, cls)"
+                      >
+                        编辑
+                      </NButton>
+                      <NButton
+                        size="tiny"
+                        quaternary
+                        type="error"
+                        @click="removeClass(detailCourse, cls)"
+                      >
+                        删除
+                      </NButton>
+                    </div>
+                  </td>
                 </tr>
                 <tr v-if="(classMap[detailCourse.id] ?? []).length === 0">
-                  <td colspan="3" class="px-3 py-4 text-center text-gray-400">
+                  <td colspan="4" class="px-3 py-4 text-center text-gray-400">
                     暂无班级，请先「新增班级」再导入选课名单
                   </td>
                 </tr>
@@ -653,16 +748,16 @@ onMounted(loadCourses);
       </template>
     </NModal>
 
-    <!-- 新增班级 -->
+    <!-- 新增/编辑班级 -->
     <NModal
       v-model:show="classModal"
       preset="card"
-      title="新增班级"
+      :title="editingClass ? '编辑班级' : '新增班级'"
       style="width: 420px"
     >
       <NForm label-placement="left" label-width="80">
         <NFormItem label="班级名称">
-          <NInput v-model:value="className" placeholder="如 班级A" />
+          <NInput v-model:value="className" placeholder="如 25软件技术1班" />
         </NFormItem>
         <NFormItem label="学期">
           <NInput v-model:value="classTerm" placeholder="如 2026春" />
@@ -671,7 +766,9 @@ onMounted(loadCourses);
       <template #footer>
         <NSpace justify="end">
           <NButton @click="classModal = false">取消</NButton>
-          <NButton type="primary" @click="submitClass">保存</NButton>
+          <NButton type="primary" :loading="classSubmitting" @click="submitClass">
+            保存
+          </NButton>
         </NSpace>
       </template>
     </NModal>
@@ -746,6 +843,24 @@ onMounted(loadCourses);
         <span class="font-medium text-gray-700 dark:text-gray-300">已选 {{ selectedOrgIds.length }} 个组织</span>
         <span>·</span>
         <span>覆盖约 {{ selectedMemberCount }} 名成员</span>
+      </div>
+
+      <div class="mb-1 mt-4 text-xs text-gray-500">编入班级（可选）</div>
+      <NSelect
+        v-model:value="orgClassId"
+        clearable
+        placeholder="不选表示暂不编班"
+        :options="orgClassOptions"
+      />
+      <div class="mt-1 text-xs text-gray-400">
+        <template v-if="orgClassOptions.length === 0">
+          该课程还没有班级，请先在「班级与名单」里新增班级。
+        </template>
+        <template v-else-if="unassignedCount > 0">
+          当前有 {{ unassignedCount }} 名学生未编班（组织关联写入的选课记录默认不带班级），
+          选中班级后保存即可把他们编入，已编班的学生不会被改动。
+        </template>
+        <template v-else>课程内学生都已编班，选中班级不会改动现有归属。</template>
       </div>
       <template #footer>
         <NSpace justify="end">

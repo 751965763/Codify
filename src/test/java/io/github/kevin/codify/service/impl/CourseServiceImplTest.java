@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -14,9 +15,12 @@ import static org.mockito.Mockito.when;
 import cn.dev33.satoken.exception.NotLoginException;
 import cn.dev33.satoken.stp.StpUtil;
 import io.github.kevin.codify.common.BusinessException;
+import io.github.kevin.codify.entity.EduClass;
 import io.github.kevin.codify.entity.EduEnrollment;
 import io.github.kevin.codify.mapper.CourseOrgMapper;
 import io.github.kevin.codify.mapper.EduAssignmentMapper;
+import io.github.kevin.codify.mapper.EduAssignmentTargetMapper;
+import io.github.kevin.codify.mapper.EduGroupMapper;
 import io.github.kevin.codify.mapper.WorkspaceMapper;
 import io.github.kevin.codify.mapper.EduClassMapper;
 import io.github.kevin.codify.mapper.EduCourseMapper;
@@ -27,6 +31,8 @@ import io.github.kevin.codify.mapper.projection.CourseProjection.CourseRow;
 import io.github.kevin.codify.mapper.projection.CourseProjection.EnrollmentRow;
 import io.github.kevin.codify.mapper.projection.CourseProjection.ImportUserRow;
 import io.github.kevin.codify.mapper.projection.CourseProjection.OrgRow;
+import io.github.kevin.codify.web.dto.req.ClassUpdateRequest;
+import io.github.kevin.codify.web.dto.req.CourseOrgsRequest;
 import io.github.kevin.codify.web.dto.req.EnrollImportRequest;
 import io.github.kevin.codify.web.dto.resp.CourseDTO;
 import io.github.kevin.codify.web.dto.resp.EnrollmentDTO;
@@ -47,9 +53,11 @@ class CourseServiceImplTest {
     private final CourseOrgMapper courseOrgMapper = mock(CourseOrgMapper.class);
     private final EduAssignmentMapper assignmentMapper = mock(EduAssignmentMapper.class);
     private final WorkspaceMapper workspaceMapper = mock(WorkspaceMapper.class);
+    private final EduGroupMapper groupMapper = mock(EduGroupMapper.class);
+    private final EduAssignmentTargetMapper assignmentTargetMapper = mock(EduAssignmentTargetMapper.class);
     private final CourseServiceImpl service = new CourseServiceImpl(
             courseMapper, classMapper, enrollmentMapper, teacherCourseMapper, courseOrgMapper,
-            assignmentMapper, workspaceMapper);
+            assignmentMapper, workspaceMapper, groupMapper, assignmentTargetMapper);
 
     @Test
     @DisplayName("可见课程一次查询返回 SQL 排序、聚合计数和角色并集标记")
@@ -290,6 +298,126 @@ class CourseServiceImplTest {
 
             when(workspaceMapper.selectCount(any())).thenReturn(2L);
             assertThatThrownBy(() -> service.delete(9L)).hasMessageContaining("工作区");
+        }
+    }
+
+    @Test
+    @DisplayName("修改班级校验归属与重名，并回填聚合人数")
+    void updateClassRenamesAndReturnsAggregatedCount() {
+        EduClass existing = new EduClass();
+        existing.setId(4L);
+        existing.setCourseId(9L);
+        existing.setName("1");
+        existing.setTerm("2026春");
+        when(classMapper.selectOne(any())).thenReturn(existing);
+        when(classMapper.selectCount(any())).thenReturn(0L);
+        ClassRow row = new ClassRow();
+        row.setId(4L);
+        row.setCourseId(9L);
+        row.setName("25软件技术1班");
+        row.setTerm("2026春");
+        row.setStudentCount(49L);
+        when(classMapper.selectClassSummaries(9L)).thenReturn(List.of(row));
+
+        ClassUpdateRequest request = new ClassUpdateRequest();
+        request.setName(" 25软件技术1班 ");
+        request.setTerm("2026春");
+
+        try (MockedStatic<StpUtil> stp = mockStatic(StpUtil.class)) {
+            stp.when(StpUtil::getLoginIdAsLong).thenReturn(1L);
+            stp.when(() -> StpUtil.hasRole("super-admin")).thenReturn(true);
+
+            var dto = service.updateClass(9L, 4L, request);
+
+            assertThat(dto.getName()).isEqualTo("25软件技术1班");
+            assertThat(dto.getStudentCount()).isEqualTo(49L);
+            ArgumentCaptor<EduClass> updated = ArgumentCaptor.forClass(EduClass.class);
+            verify(classMapper).updateById(updated.capture());
+            assertThat(updated.getValue().getName()).isEqualTo("25软件技术1班");
+        }
+    }
+
+    @Test
+    @DisplayName("修改不存在的班级直接拒绝，不写库")
+    void updateClassRejectsForeignClass() {
+        when(classMapper.selectOne(any())).thenReturn(null);
+
+        ClassUpdateRequest request = new ClassUpdateRequest();
+        request.setName("改名");
+
+        try (MockedStatic<StpUtil> stp = mockStatic(StpUtil.class)) {
+            stp.when(StpUtil::getLoginIdAsLong).thenReturn(1L);
+            stp.when(() -> StpUtil.hasRole("super-admin")).thenReturn(true);
+
+            assertThatThrownBy(() -> service.updateClass(9L, 99L, request))
+                    .isInstanceOf(BusinessException.class)
+                    .hasMessageContaining("班级不存在");
+            verify(classMapper, never()).updateById(any(EduClass.class));
+        }
+    }
+
+    @Test
+    @DisplayName("删除班级解除学生与小组归属但保留选课，被作业范围引用时拒绝")
+    void deleteClassKeepsEnrollmentsAndGuardsAssignmentTargets() {
+        EduClass existing = new EduClass();
+        existing.setId(4L);
+        existing.setCourseId(9L);
+        existing.setName("1");
+        when(classMapper.selectOne(any())).thenReturn(existing);
+        when(assignmentTargetMapper.selectCount(any())).thenReturn(1L);
+
+        try (MockedStatic<StpUtil> stp = mockStatic(StpUtil.class)) {
+            stp.when(StpUtil::getLoginIdAsLong).thenReturn(1L);
+            stp.when(() -> StpUtil.hasRole("super-admin")).thenReturn(true);
+
+            assertThatThrownBy(() -> service.deleteClass(9L, 4L))
+                    .isInstanceOf(BusinessException.class)
+                    .hasMessageContaining("发布范围");
+            verify(classMapper, never()).deleteById(anyLong());
+            verifyNoInteractions(enrollmentMapper, groupMapper);
+
+            when(assignmentTargetMapper.selectCount(any())).thenReturn(0L);
+            service.deleteClass(9L, 4L);
+
+            verify(enrollmentMapper).update(any(), any());
+            verify(groupMapper).update(any(), any());
+            verify(classMapper).deleteById(4L);
+        }
+    }
+
+    @Test
+    @DisplayName("组织关联指定班级时回填未编班学生，班级不属于课程则拒绝")
+    void setCourseOrgsAssignsUnassignedStudentsToClass() {
+        CourseOrgsRequest request = new CourseOrgsRequest();
+        request.setOrgIds(List.of(3L));
+        request.setClassId(8L);
+        when(classMapper.selectCount(any())).thenReturn(1L);
+        when(courseOrgMapper.selectOrgIdsByCourse(9L)).thenReturn(List.of(3L));
+        when(enrollmentMapper.selectUserIdsByOrgs(List.of(3L))).thenReturn(List.of(5L, 6L));
+        when(enrollmentMapper.insertIgnoreEnrollments(9L, 8L, List.of(5L, 6L))).thenReturn(2);
+        when(enrollmentMapper.assignUnassignedToClass(9L, 8L)).thenReturn(49);
+
+        try (MockedStatic<StpUtil> stp = mockStatic(StpUtil.class)) {
+            stp.when(StpUtil::getLoginIdAsLong).thenReturn(1L);
+            stp.when(() -> StpUtil.hasRole("super-admin")).thenReturn(true);
+
+            int added = service.setCourseOrgs(9L, request);
+
+            assertThat(added).isEqualTo(2);
+            verify(enrollmentMapper).insertIgnoreEnrollments(9L, 8L, List.of(5L, 6L));
+            verify(enrollmentMapper).assignUnassignedToClass(9L, 8L);
+        }
+
+        when(classMapper.selectCount(any())).thenReturn(0L);
+        try (MockedStatic<StpUtil> stp = mockStatic(StpUtil.class)) {
+            stp.when(StpUtil::getLoginIdAsLong).thenReturn(1L);
+            stp.when(() -> StpUtil.hasRole("super-admin")).thenReturn(true);
+
+            assertThatThrownBy(() -> service.setCourseOrgs(9L, request))
+                    .isInstanceOf(BusinessException.class)
+                    .hasMessageContaining("班级不属于该课程");
+            // 校验失败时不得再触发第二次编班回填
+            verify(enrollmentMapper, times(1)).assignUnassignedToClass(anyLong(), anyLong());
         }
     }
 

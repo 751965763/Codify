@@ -272,7 +272,8 @@ public class DataInitializer implements ApplicationRunner {
                 "exam:file:mkdir", "exam:file:rename", "exam:file:delete",
                 // Sprint 1 教学组织模型（课程/班级/选课/工作区）
                 "edu:course:list", "edu:course:add", "edu:course:edit", "edu:course:remove",
-                "edu:class:add", "edu:enroll:import", "edu:enroll:remove",
+                "edu:class:add", "edu:class:edit", "edu:class:remove",
+                "edu:enroll:import", "edu:enroll:remove",
                 "edu:course:mine", "edu:workspace:open",
                 // Sprint 3/4 作业与提交（FR-04 / FR-05）
                 "edu:assignment:list", "edu:assignment:view",
@@ -1578,7 +1579,8 @@ public class DataInitializer implements ApplicationRunner {
             Role teacher = ensureRole("teacher", "教师", "任课教师：管理课程班级与选课名单", now);
             Role student = ensureRole("student", "学生", "选课学生：在线编辑、提交作业、发起求助", now);
             for (String code : List.of("edu:course:list", "edu:course:add", "edu:course:edit",
-                    "edu:course:remove", "edu:class:add", "edu:enroll:import", "edu:enroll:remove",
+                    "edu:course:remove", "edu:class:add", "edu:class:edit", "edu:class:remove",
+                    "edu:enroll:import", "edu:enroll:remove",
                     "edu:course:mine", "edu:workspace:open",
                     "edu:assignment:list", "edu:assignment:add", "edu:assignment:edit",
                     "edu:assignment:remove",

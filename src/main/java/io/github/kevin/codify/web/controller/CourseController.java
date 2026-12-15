@@ -6,6 +6,7 @@ import io.github.kevin.codify.common.annotation.OperationLog;
 import io.github.kevin.codify.common.enums.OperTypeEnum;
 import io.github.kevin.codify.service.CourseService;
 import io.github.kevin.codify.web.dto.req.ClassCreateRequest;
+import io.github.kevin.codify.web.dto.req.ClassUpdateRequest;
 import io.github.kevin.codify.web.dto.resp.ClassDTO;
 import io.github.kevin.codify.web.dto.req.CourseCreateRequest;
 import io.github.kevin.codify.web.dto.resp.CourseDTO;
@@ -83,6 +84,23 @@ public class CourseController {
     public R<ClassDTO> addClass(
             @PathVariable Long id, @Valid @RequestBody ClassCreateRequest request) {
         return R.ok(courseService.addClass(id, request));
+    }
+
+    @SaCheckPermission("edu:class:edit")
+    @OperationLog(type = OperTypeEnum.UPDATE, value = "修改课程班级", menuName = "课程管理")
+    @PutMapping("/{id}/classes/{classId}")
+    public R<ClassDTO> updateClass(
+            @PathVariable Long id, @PathVariable Long classId,
+            @Valid @RequestBody ClassUpdateRequest request) {
+        return R.ok(courseService.updateClass(id, classId, request));
+    }
+
+    @SaCheckPermission("edu:class:remove")
+    @OperationLog(type = OperTypeEnum.DELETE, value = "删除课程班级", menuName = "课程管理")
+    @DeleteMapping("/{id}/classes/{classId}")
+    public R<Void> deleteClass(@PathVariable Long id, @PathVariable Long classId) {
+        courseService.deleteClass(id, classId);
+        return R.ok();
     }
 
     @SaCheckPermission("edu:course:list")

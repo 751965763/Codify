@@ -58,9 +58,16 @@
     <insert id="insertIgnoreEnrollments">
         INSERT IGNORE INTO edu_enrollment (course_id, class_id, user_id, enrolled_at)
         <foreach collection="userIds" item="uid" separator=" UNION ALL ">
-            SELECT #{courseId}, NULL, #{uid}, NOW()
+            SELECT #{courseId}, #{classId}, #{uid}, NOW()
         </foreach>
     </insert>
+
+    <update id="assignUnassignedToClass">
+        UPDATE edu_enrollment
+        SET class_id = #{classId}
+        WHERE course_id = #{courseId}
+          AND class_id IS NULL
+    </update>
 
     <delete id="deleteEnrollmentsByCourseAndUsers">
         DELETE FROM edu_enrollment
