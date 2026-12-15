@@ -10,6 +10,7 @@ import {
   UserDropdown,
 } from '@vben/layouts';
 import { preferences } from '@vben/preferences';
+import GlobalCourseSelect from '#/components/GlobalCourseSelect.vue';
 import MessageBell from '#/components/MessageBell.vue';
 import { getWatermarkConfig } from '#/api/system/watermark';
 import { useAccessStore, useUserStore } from '@vben/stores';
@@ -108,6 +109,9 @@ onBeforeUnmount(() => {
     @clear-preferences-and-logout="handleLogout"
     @logout="handleLogout"
   >
+    <template #header-left-1>
+      <GlobalCourseSelect />
+    </template>
     <template #notification>
       <MessageBell />
     </template>

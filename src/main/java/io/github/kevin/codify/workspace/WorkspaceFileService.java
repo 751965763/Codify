@@ -116,6 +116,23 @@ public class WorkspaceFileService {
         }
     }
 
+    // ===================== 教师回看（练习未提交时兜底读当前工作区） =====================
+
+    /**
+     * 按工作区 ID 读当前文件树（只读，不做归属校验）。
+     *
+     * <p>供练习记录回看在「尚未提交快照」时兜底展示当前代码；访问权限由调用方
+     * （练习记录的数据范围校验）负责，本方法不做归属校验。
+     */
+    public TreeNode treeOfWorkspace(Long workspaceId) {
+        return tree(workspaceService.getWorkspaceById(workspaceId));
+    }
+
+    /** 按工作区 ID 读单个文件内容（只读，权限同上）。 */
+    public FileContent readOfWorkspace(Long workspaceId, String rawPath) {
+        return read(workspaceService.getWorkspaceById(workspaceId), rawPath);
+    }
+
     // ===================== 写（编辑器自动保存/新建） =====================
 
     WriteResult write(Workspace ws, String rawPath, String content, boolean overwrite,

@@ -17,6 +17,9 @@ public class CourseDTO {
 
     private String description;
 
+    /** 课程封面图片地址；为空时前端按课程名/ID 回退预设封面。 */
+    private String cover;
+
     private String term;
 
     private String templateType;

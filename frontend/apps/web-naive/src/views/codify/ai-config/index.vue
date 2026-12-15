@@ -132,10 +132,6 @@ function getProviderLabel(value: string): string {
 
 <template>
   <div class="p-4">
-    <div class="mb-4 flex items-center justify-between">
-      <h2 class="text-lg font-medium">AI 配置</h2>
-    </div>
-
     <n-spin :show="loading">
       <n-card title="大模型 API 配置" class="max-w-[640px]">
         <n-form :model="form" label-placement="top" class="max-w-[480px]">

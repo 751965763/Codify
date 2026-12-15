@@ -196,13 +196,6 @@ loadStats();
 
 <template>
   <div class="p-4">
-    <div class="mb-4">
-      <h2 class="text-lg font-medium">上机统计</h2>
-      <p class="mt-1 text-sm text-muted-foreground">
-        按组织 / 章节 / 状态统计上机会话数量，点击数字查看明细
-      </p>
-    </div>
-
     <n-spin :show="statsLoading">
       <n-alert v-if="statsError" type="error" class="mb-4" :bordered="false">
         <template #header>

@@ -26,6 +26,7 @@ import io.github.kevin.codify.service.internal.HostServiceInternal;
 import io.github.kevin.codify.web.dto.query.ExamRecordQuery;
 import io.github.kevin.codify.web.dto.resp.ExamRecordDTO;
 import io.github.kevin.codify.workspace.SnapshotService;
+import io.github.kevin.codify.workspace.WorkspaceFileService;
 import io.github.kevin.codify.workspace.WorkspaceService;
 import java.util.ArrayList;
 import java.util.List;
@@ -42,7 +43,8 @@ class ExamRecordListBatchQueryTest {
     private final ExamRecordServiceImpl service = new ExamRecordServiceImpl(recordMapper,
             questionMapper, userMapper, hostMapper, mock(PracticeService.class), convertMapper,
             mock(ScoreAdjustLogMapper.class), mock(ExamGradeServiceInternal.class), organizationMapper,
-            mock(WorkspaceService.class), mock(SnapshotService.class), mock(HostServiceInternal.class));
+            mock(WorkspaceService.class), mock(SnapshotService.class), mock(WorkspaceFileService.class),
+            mock(HostServiceInternal.class));
 
     @Test
     void studentAndTeacherListsBatchSharedAssociationsRegardlessOfRowCount() {

@@ -3,6 +3,7 @@ package io.github.kevin.codify.workspace;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -40,6 +41,26 @@ class SubmissionSyncServiceTest {
         verify(gitService).pushToCourseRepo(Path.of("worktree"), Path.of("course.git"),
                 "a4-u8", "abc123");
         verify(statusService).markFailed(eq(11L), eq("abc123"), any());
+        verify(giteaService, never()).pushSubmission(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("权限类根因（Permission denied 包在 TransportException 内）给出可操作提示")
+    void permissionDeniedRootCauseReportsStorageHint() throws Exception {
+        Path gitBase = Path.of("git");
+        when(gitService.courseRepoPath(gitBase, 9L)).thenReturn(Path.of("course.git"));
+        // 模拟 JGit 推送链路：外层 TransportException 语义，根因是解包写 objects 被拒
+        RuntimeException failure = new RuntimeException("TransportException",
+                new IOException("Exception while parsing pack stream",
+                        new IOException("Permission denied")));
+        doThrow(failure).when(gitService)
+                .pushToCourseRepo(Path.of("worktree"), Path.of("course.git"), "a4-u8", "abc123");
+
+        service.syncAfterCommit(event());
+
+        verify(statusService).markFailed(eq(11L), eq("abc123"),
+                argThat(reason -> reason != null && reason.contains("目录不可写")
+                        && reason.contains("/srv/git")));
         verify(giteaService, never()).pushSubmission(any(), any(), any(), any());
     }
 

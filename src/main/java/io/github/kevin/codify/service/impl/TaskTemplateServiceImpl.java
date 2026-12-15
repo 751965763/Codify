@@ -568,15 +568,13 @@ public class TaskTemplateServiceImpl implements TaskTemplateService {
                     "压缩包超过 " + mb(properties.getMaxTotalBytes()) + " 上限");
         }
         Map<String, byte[]> entries = new LinkedHashMap<>();
-        long total = 0L;
-        try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(archive), StandardCharsets.UTF_8)) {
-            ZipEntry entry;
-            while ((entry = zip.getNextEntry()) != null) {
-                if (entry.isDirectory()) {
-                    continue;
-                }
+        long[] total = {0L};
+        try {
+            // ZipArchives 负责签名校验与条目名编码探测（UTF-8 → GBK → GB18030）：
+            // 中文 Windows 压缩的中文文件名包此前会抛 invalid LOC header (bad entry name)。
+            io.github.kevin.codify.common.ZipArchives.forEachEntry(archive, (rawName, bytes) -> {
                 // Windows 资源管理器打包常用反斜杠分隔，先归一化再判忽略与越界
-                String name = entry.getName().replace('\\', '/');
+                String name = rawName.replace('\\', '/');
                 // 越界段必须先于隐藏文件规则判定，否则 ../ 会被静默忽略而丢失明确报错
                 for (String segment : name.split("/")) {
                     if ("..".equals(segment)) {
@@ -584,9 +582,8 @@ public class TaskTemplateServiceImpl implements TaskTemplateService {
                     }
                 }
                 if (isIgnoredEntry(name)) {
-                    continue;
+                    return;
                 }
-                byte[] bytes = zip.readAllBytes();
                 if (bytes.length > properties.getMaxFileBytes()) {
                     throw new BusinessException(ApiCode.VALIDATION_ERROR,
                             name + " 超过单文件上限 " + mb(properties.getMaxFileBytes()));
@@ -594,8 +591,8 @@ public class TaskTemplateServiceImpl implements TaskTemplateService {
                 if (entries.putIfAbsent(name, bytes) != null) {
                     throw new BusinessException(ApiCode.VALIDATION_ERROR, "压缩包内存在同名文件：" + name);
                 }
-                total += bytes.length;
-                if (total > properties.getMaxTotalBytes()) {
+                total[0] += bytes.length;
+                if (total[0] > properties.getMaxTotalBytes()) {
                     throw new BusinessException(ApiCode.VALIDATION_ERROR,
                             "解压后总大小超过上限 " + mb(properties.getMaxTotalBytes()));
                 }
@@ -603,7 +600,7 @@ public class TaskTemplateServiceImpl implements TaskTemplateService {
                     throw new BusinessException(ApiCode.VALIDATION_ERROR,
                             "文件数超过上限 " + properties.getMaxFiles() + " 个");
                 }
-            }
+            });
         } catch (IOException e) {
             throw new BusinessException(ApiCode.VALIDATION_ERROR, "压缩包解析失败：" + e.getMessage());
         }

@@ -22,6 +22,10 @@ public class CourseCreateRequest {
     @Size(max = 512)
     private String description;
 
+    /** 课程封面图片地址（预设图或上传图片 URL）；留空由前端按课程名/ID 回退预设封面。 */
+    @Size(max = 512)
+    private String cover;
+
     @Size(max = 32)
     private String term;
 

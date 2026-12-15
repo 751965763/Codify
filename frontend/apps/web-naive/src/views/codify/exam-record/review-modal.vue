@@ -5,9 +5,9 @@ import { useMessage } from 'naive-ui';
 import {
   adjustExamRecordScore,
   getExamRecordDetail,
-  getExamRecordTranscript,
   type ExamRecordDTO,
 } from '#/api/codify/exam-record';
+import PracticeCodeViewer from './components/PracticeCodeViewer.vue';
 
 const props = defineProps<{
   visible: boolean;
@@ -24,7 +24,6 @@ const message = useMessage();
 // ===================== 数据加载 =====================
 const loading = ref(false);
 const detail = ref<ExamRecordDTO | null>(null);
-const transcript = ref('');
 
 watch(
   () => props.visible,
@@ -40,14 +39,9 @@ async function fetchData() {
   if (!props.record) return;
   loading.value = true;
   detail.value = null;
-  transcript.value = '';
   try {
-    const [d, t] = await Promise.all([
-      getExamRecordDetail(props.record.id),
-      getExamRecordTranscript(props.record.id),
-    ]);
-    detail.value = d ?? null;
-    transcript.value = t?.transcript ?? '';
+    // 仅取详情（截图等），终端会话/运行结果两个标签页已下线，不再请求转录
+    detail.value = (await getExamRecordDetail(props.record.id)) ?? null;
   } catch {
     // 拦截器统一提示，内容区显示空态
   } finally {
@@ -60,25 +54,28 @@ const screenshots = computed(() =>
   (detail.value?.submitScreenshot ?? '').split(',').filter(Boolean),
 );
 
-const STATUS_TYPE_MAP: Record<string, 'success' | 'info' | 'warning' | 'default'> = {
-  GRADED: 'success',
-  SUBMITTED: 'info',
-  IN_PROGRESS: 'warning',
-};
-
-const STATUS_LABEL_MAP: Record<string, string> = {
-  GRADED: '已评分',
-  SUBMITTED: '已提交',
-  IN_PROGRESS: '进行中',
-};
-
-function statusType(status?: string) {
-  return STATUS_TYPE_MAP[status ?? ''] ?? 'default';
-}
-
-function statusLabel(status?: string) {
-  return STATUS_LABEL_MAP[status ?? ''] ?? status ?? '—';
-}
+/**
+ * 底部紧凑元信息：仅保留批阅需要的字段（主机、状态已移除），
+ * 单行/两行折排，尽量少占纵向空间。
+ */
+const metaItems = computed(() => [
+  {
+    label: '题目',
+    value:
+      props.record?.questionName || props.record?.questionTitle || '—',
+  },
+  {
+    label: '学生',
+    value: props.record?.userRealName || props.record?.username || '—',
+  },
+  { label: '组织', value: props.record?.orgName || '—' },
+  { label: '自动评分原始分', value: props.record?.score ?? '—' },
+  { label: 'AI 建议分', value: props.record?.aiScore ?? '—' },
+  {
+    label: '当前最终分',
+    value: props.record?.manualScore ?? props.record?.score ?? '—',
+  },
+]);
 
 // ===================== 批阅提交 =====================
 const reviewScore = ref<number | null>(null);
@@ -117,7 +114,7 @@ async function handleSubmit() {
     :show="visible"
     preset="card"
     title="批阅练习"
-    :style="{ width: '880px' }"
+    :style="{ width: 'min(1320px, 96vw)' }"
     :mask-closable="false"
     @update:show="(v: boolean) => emit('update:visible', v)"
   >
@@ -128,93 +125,94 @@ async function handleSubmit() {
         class="my-8"
       />
       <template v-else>
-        <!-- 1. 基本信息 -->
-        <n-descriptions :column="2" bordered size="small">
-          <n-descriptions-item label="题目">
-            {{ record?.questionName || record?.questionTitle || '—' }}
-          </n-descriptions-item>
-          <n-descriptions-item label="学生">
-            {{ record?.userRealName || record?.username || '—' }}
-          </n-descriptions-item>
-          <n-descriptions-item label="组织">
-            {{ record?.orgName || '—' }}
-          </n-descriptions-item>
-          <n-descriptions-item label="主机">
-            {{ record?.hostName || record?.hostIp || '—' }}
-          </n-descriptions-item>
-          <n-descriptions-item label="自动评分原始分">
-            {{ record?.score ?? '—' }}
-          </n-descriptions-item>
-          <n-descriptions-item label="AI 建议分">
-            {{ record?.aiScore ?? '—' }}
-          </n-descriptions-item>
-          <n-descriptions-item label="当前最终分">
-            {{ record?.manualScore ?? record?.score ?? '—' }}
-          </n-descriptions-item>
-          <n-descriptions-item label="状态">
-            <n-tag :type="statusType(record?.status)" size="small">
-              {{ statusLabel(record?.status) }}
-            </n-tag>
-          </n-descriptions-item>
-        </n-descriptions>
+        <div class="flex max-h-[74vh] flex-col gap-4 overflow-auto pr-1">
+          <!-- 1. 提交代码与预览：唯一的内容区（终端会话 / 运行结果标签页已移除） -->
+          <section>
+            <div class="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+              <h4 class="text-sm font-medium">提交代码与预览</h4>
+              <span class="text-xs text-muted-foreground">
+                左侧切换文件，分栏模式可对照代码与页面效果
+              </span>
+            </div>
+            <n-alert
+              v-if="record && !record.snapshotId"
+              type="warning"
+              :show-icon="false"
+              class="mb-2"
+            >
+              该练习尚未提交，下方展示的是练习工作区的当前代码；学生提交后这里显示提交快照。
+            </n-alert>
+            <PracticeCodeViewer
+              v-if="record?.id"
+              :record-id="record.id"
+              height="min(560px, 46vh)"
+              empty-description="该练习工作区暂无代码文件"
+            />
+          </section>
 
-        <!-- 2. 学生提交截图 -->
-        <h4 class="mb-2 mt-4 text-sm font-medium">学生提交截图</h4>
-        <div v-if="screenshots.length > 0" class="flex flex-wrap gap-3">
-          <n-image
-            v-for="(img, i) in screenshots"
-            :key="i"
-            :src="img"
-            width="140"
-            height="90"
-            object-fit="cover"
-            preview
-            class="rounded-md"
-          />
+          <!-- 2. 截图与批阅并排，压缩纵向占用 -->
+          <section class="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
+            <div>
+              <h4 class="mb-2 text-sm font-medium">学生提交截图</h4>
+              <div v-if="screenshots.length > 0" class="flex flex-wrap gap-3">
+                <n-image
+                  v-for="(img, i) in screenshots"
+                  :key="i"
+                  :src="img"
+                  width="140"
+                  height="90"
+                  object-fit="cover"
+                  preview
+                  class="rounded-md"
+                />
+              </div>
+              <div v-else class="text-xs text-muted-foreground">未提交截图</div>
+            </div>
+
+            <div>
+              <h4 class="mb-2 text-sm font-medium">批阅</h4>
+              <n-form label-placement="top" :show-feedback="false">
+                <n-form-item label="最终得分" required>
+                  <n-input-number
+                    v-model:value="reviewScore"
+                    :min="0"
+                    :max="100"
+                    placeholder="请输入"
+                    class="w-full"
+                  />
+                </n-form-item>
+                <n-form-item label="评语/评价" class="mt-3">
+                  <n-input
+                    v-model:value="reviewComment"
+                    type="textarea"
+                    :autosize="{ minRows: 3, maxRows: 5 }"
+                    placeholder="填写评语，学生可在批阅结果中看到"
+                  />
+                </n-form-item>
+              </n-form>
+            </div>
+          </section>
+
+          <!-- 3. 底部紧凑元信息（主机、状态已删除） -->
+          <div
+            class="rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-700"
+          >
+            <dl
+              class="flex flex-wrap items-baseline gap-x-6 gap-y-1 text-xs leading-5"
+            >
+              <div
+                v-for="item in metaItems"
+                :key="item.label"
+                class="flex items-baseline gap-1"
+              >
+                <dt class="text-muted-foreground">{{ item.label }}</dt>
+                <dd class="truncate font-medium" :title="String(item.value)">
+                  {{ item.value }}
+                </dd>
+              </div>
+            </dl>
+          </div>
         </div>
-        <div v-else class="text-xs text-muted-foreground">未提交截图</div>
-
-        <!-- 3. 终端输入输出回放 -->
-        <h4 class="mb-2 mt-4 text-sm font-medium">终端输入输出回放</h4>
-        <n-tabs type="line" size="small" animated>
-          <n-tab-pane name="transcript" tab="终端会话（自动采集）">
-            <pre
-              v-if="transcript"
-              class="max-h-72 overflow-auto rounded-md p-3 font-mono text-xs leading-5 whitespace-pre-wrap"
-              style="background: #0d1117; color: #c9d1d9"
-            >{{ transcript }}</pre>
-            <n-empty v-else description="未采集到终端记录" class="my-4" />
-          </n-tab-pane>
-          <n-tab-pane name="output" tab="提交的运行结果">
-            <pre
-              v-if="detail?.submitOutput"
-              class="max-h-72 overflow-auto rounded-md p-3 font-mono text-xs leading-5 whitespace-pre-wrap"
-              style="background: #0d1117; color: #c9d1d9"
-            >{{ detail?.submitOutput }}</pre>
-            <n-empty v-else description="未提交运行结果" class="my-4" />
-          </n-tab-pane>
-        </n-tabs>
-
-        <!-- 4. 批阅表单 -->
-        <h4 class="mb-2 mt-4 text-sm font-medium">批阅</h4>
-        <n-form label-placement="top">
-          <n-form-item label="最终得分" required>
-            <n-input-number
-              v-model:value="reviewScore"
-              :min="0"
-              :max="100"
-              style="width: 200px"
-            />
-          </n-form-item>
-          <n-form-item label="评语/评价">
-            <n-input
-              v-model:value="reviewComment"
-              type="textarea"
-              :autosize="{ minRows: 3, maxRows: 6 }"
-              placeholder="填写评语，学生可在批阅结果中看到"
-            />
-          </n-form-item>
-        </n-form>
       </template>
     </n-spin>
 

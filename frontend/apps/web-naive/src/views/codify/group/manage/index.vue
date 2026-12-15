@@ -7,7 +7,7 @@
  */
 defineOptions({ name: 'StudentGroupPage' });
 
-import { computed, h, onMounted, reactive, ref } from 'vue';
+import { computed, h, onMounted, reactive, ref, watch } from 'vue';
 
 import {
   NButton,
@@ -32,24 +32,30 @@ import type { DataTableColumns } from 'naive-ui';
 
 import { courseApi, type CourseApi } from '#/api/codify/course';
 import { groupApi, type GroupApi } from '#/api/codify/group';
+import { useCourseStore } from '#/store';
+
+import IconButton from '../../components/IconButton.vue';
+import {
+  ArchiveIcon,
+  CheckCircleIcon,
+  CrownIcon,
+  DeleteIcon,
+  EditIcon,
+  UserMinusIcon,
+  UsersIcon,
+} from '../../icons';
 
 const message = useMessage();
 const dialog = useDialog();
 
 // ===================== 课程与小组列表 =====================
-const courseLoading = ref(false);
-const courses = ref<CourseApi.CourseDTO[]>([]);
-const courseId = ref<null | number>(null);
+// 课程由框架顶栏的全局选择器提供，本页只读取当前课程
+const courseStore = useCourseStore();
+const courses = computed(() => courseStore.courses);
+const courseId = computed(() => courseStore.currentCourseId);
 
 const groupLoading = ref(false);
 const groups = ref<GroupApi.GroupDTO[]>([]);
-
-const courseOptions = computed(() =>
-  courses.value.map((course) => ({
-    label: `${course.name}（${course.code}）`,
-    value: course.id,
-  })),
-);
 
 const classByCourse = ref<Record<number, CourseApi.ClassDTO[]>>({});
 
@@ -60,19 +66,6 @@ const classOptions = computed(() => {
     value: item.id,
   }));
 });
-
-async function loadCourses() {
-  courseLoading.value = true;
-  try {
-    courses.value = (await courseApi.listVisibleCourses()) ?? [];
-    if (courses.value.length > 0 && courseId.value === null) {
-      courseId.value = courses.value[0]!.id;
-      await loadGroups();
-    }
-  } finally {
-    courseLoading.value = false;
-  }
-}
 
 async function loadGroups() {
   if (courseId.value === null) {
@@ -90,11 +83,11 @@ async function loadGroups() {
   }
 }
 
-function onCourseChange(value: null | number) {
-  courseId.value = value;
+// 顶栏切换课程后重新拉取分组
+watch(courseId, () => {
   groups.value = [];
   void loadGroups();
-}
+});
 
 // ===================== 新增 / 编辑小组 =====================
 const formModal = ref(false);
@@ -108,7 +101,7 @@ const form = reactive({
 
 function openCreate() {
   if (courseId.value === null) {
-    message.warning('请先选择课程');
+    message.warning('请先在顶部选择课程');
     return;
   }
   editing.value = null;
@@ -323,15 +316,13 @@ const memberColumns = computed<DataTableColumns<GroupApi.GroupMemberDTO>>(() => 
     render: (row) =>
       h(NSpace, { size: 4 }, {
         default: () => [
-          h(
-            NButton,
-            {
-              disabled: row.memberRole === 'LEADER',
-              onClick: () => makeLeader(row.userId),
-              size: 'tiny',
-            },
-            { default: () => '设为组长' },
-          ),
+          h(IconButton, {
+            icon: CrownIcon,
+            tooltip: '设为组长',
+            size: 'tiny',
+            disabled: row.memberRole === 'LEADER',
+            onClick: () => makeLeader(row.userId),
+          }),
           h(
             NPopconfirm,
             {
@@ -340,12 +331,18 @@ const memberColumns = computed<DataTableColumns<GroupApi.GroupMemberDTO>>(() => 
             {
               default: () => '确认移除该成员？',
               trigger: () =>
-                h(NButton, { size: 'tiny', type: 'error' }, { default: () => '移除' }),
+                h(IconButton, {
+                  icon: UserMinusIcon,
+                  tooltip: '移除成员',
+                  size: 'tiny',
+                  type: 'error',
+                }),
             },
           ),
         ],
       }),
     title: '操作',
+    width: 110,
   },
 ]);
 
@@ -379,59 +376,50 @@ const columns = computed<DataTableColumns<GroupApi.GroupDTO>>(() => [
     render: (row) =>
       h(NSpace, { size: 4 }, {
         default: () => [
-          h(
-            NButton,
-            { onClick: () => openMembers(row), size: 'tiny', type: 'primary' },
-            { default: () => '成员' },
-          ),
-          h(
-            NButton,
-            { onClick: () => openEdit(row), size: 'tiny' },
-            { default: () => '编辑' },
-          ),
-          h(
-            NButton,
-            { onClick: () => archiveGroup(row), size: 'tiny' },
-            { default: () => (row.status === 1 ? '归档' : '启用') },
-          ),
-          h(
-            NButton,
-            { onClick: () => removeGroup(row), size: 'tiny', type: 'error' },
-            { default: () => '删除' },
-          ),
+          h(IconButton, {
+            icon: UsersIcon,
+            tooltip: '成员管理',
+            size: 'tiny',
+            type: 'primary',
+            onClick: () => openMembers(row),
+          }),
+          h(IconButton, {
+            icon: EditIcon,
+            tooltip: '编辑小组',
+            size: 'tiny',
+            onClick: () => openEdit(row),
+          }),
+          h(IconButton, {
+            icon: row.status === 1 ? ArchiveIcon : CheckCircleIcon,
+            tooltip: row.status === 1 ? '归档' : '启用',
+            size: 'tiny',
+            onClick: () => archiveGroup(row),
+          }),
+          h(IconButton, {
+            icon: DeleteIcon,
+            tooltip: '删除小组',
+            size: 'tiny',
+            type: 'error',
+            onClick: () => removeGroup(row),
+          }),
         ],
       }),
     title: '操作',
-    width: 260,
+    width: 180,
   },
 ]);
 
-onMounted(loadCourses);
+onMounted(async () => {
+  await courseStore.loadCourses();
+  await loadGroups();
+});
 </script>
 
 <template>
   <div class="p-4">
-    <!-- 课程选择条：小组按课程隔离，课程固定在页面最顶端 -->
-    <div
-      class="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-gray-200 bg-gray-50/60 px-3 py-2 dark:border-gray-700 dark:bg-gray-800/40"
-    >
-      <span class="whitespace-nowrap text-sm text-gray-500">课程</span>
-      <n-select
-        v-model:value="courseId"
-        :loading="courseLoading"
-        :options="courseOptions"
-        placeholder="选择课程"
-        style="width: 260px"
-        @update:value="onCourseChange"
-      />
-      <n-button type="primary" @click="openCreate">新建小组</n-button>
-    </div>
-
-    <div class="mb-4">
+    <div class="mb-4 flex items-center justify-between">
       <div class="text-base font-semibold">学生分组</div>
-      <div class="mt-1 text-xs text-gray-500">
-        同一课程内一名学生只能属于一个小组；小组不共享工作区，仅用于作业发布与评分。
-      </div>
+      <n-button type="primary" @click="openCreate">新建小组</n-button>
     </div>
 
     <n-card :bordered="false">

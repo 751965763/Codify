@@ -20,10 +20,15 @@ export const overridesPreferences = defineOverridesPreferences({
     // 登录后落地页：「我的课程」对所有角色可见（学生选课 / 教师任课 / 超管全部），
     // 避免落进学生无权限的 Dashboard 子页面导致 404。
     defaultHomePath: '/courses',
+    // 教学系统面向国内师生，固定中文界面（历史缓存中的语言由 main.ts 统一回落）
+    locale: 'zh-CN',
   },
   widget: {
     notification: true,
     notificationButtonPosition: 'header',
+    // 中文单语：不显示语言切换入口（登录页工具栏、顶栏、用户下拉均隐藏）
+    languageToggle: false,
+    languageToggleButtonPosition: 'header',
   },
   logo: {
     enable: true,

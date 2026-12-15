@@ -575,9 +575,6 @@ onMounted(async () => {
     <!-- 标题 -->
     <div class="mb-4">
       <h2 class="text-lg font-medium">学习卡片</h2>
-      <p class="text-sm text-gray-500">
-        新增 / 管理学习卡片并查看学习状态；按章节渐进式解锁的学习流程仅在「学习」页生效
-      </p>
     </div>
 
     <!-- 顶部统计 Banner -->

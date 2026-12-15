@@ -1,23 +1,22 @@
 <script setup lang="ts">
 defineOptions({ name: 'MyCourses' });
 
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 
 import { useUserStore } from '@vben/stores';
 import {
   NButton,
   NEmpty,
-  NForm,
-  NFormItem,
   NInput,
-  NModal,
   NSpin,
   NTag,
   useMessage,
 } from 'naive-ui';
 
 import { courseApi, type CourseApi } from '#/api/codify/course';
+
+import CourseFormDialog from '../components/CourseFormDialog.vue';
 
 type CourseTab = 'learning' | 'teaching';
 
@@ -31,13 +30,6 @@ const showCreate = ref(false);
 const keyword = ref('');
 const courses = ref<CourseApi.CourseDTO[]>([]);
 const activeTab = ref<CourseTab>('teaching');
-
-const createForm = reactive({
-  code: '',
-  description: '',
-  name: '',
-  term: '',
-});
 
 const roles = computed(() => userStore.userInfo?.roles ?? []);
 const isAdmin = computed(() => roles.value.includes('super-admin'));
@@ -85,6 +77,9 @@ const covers = [
 ];
 
 function coverFor(course: CourseApi.CourseDTO) {
+  if (course.cover) {
+    return course.cover;
+  }
   const name = course.name.toLocaleLowerCase();
   if (/linux|云计算|服务器|操作系统/.test(name)) {
     return covers[0];
@@ -124,28 +119,20 @@ function enterWorkspace(course: CourseApi.CourseDTO) {
 }
 
 function openCreate() {
-  Object.assign(createForm, {
-    code: '',
-    description: '',
-    name: '',
-    term: '',
-  });
   showCreate.value = true;
 }
 
-async function createCourse() {
-  if (!createForm.name.trim() || !createForm.code.trim()) {
-    message.warning('请填写课程名称和课程编号');
-    return;
-  }
+async function submitCreate(payload: CourseApi.CourseFormPayload) {
   creating.value = true;
   try {
     await courseApi.create({
-      code: createForm.code.trim(),
-      description: createForm.description.trim() || undefined,
-      name: createForm.name.trim(),
-      term: createForm.term.trim() || undefined,
-      templateType: 'VUE',
+      code: payload.code,
+      cover: payload.cover || undefined,
+      description: payload.description || undefined,
+      ideMode: payload.ideMode,
+      name: payload.name,
+      term: payload.term || undefined,
+      templateType: payload.templateType,
     });
     showCreate.value = false;
     activeTab.value = 'teaching';
@@ -303,40 +290,11 @@ onMounted(async () => {
       </NSpin>
     </div>
 
-    <NModal
+    <!-- 新建课程：与「课程管理」共用同一弹窗组件 -->
+    <CourseFormDialog
       v-model:show="showCreate"
-      preset="card"
-      title="新建课程"
-      class="w-[520px] max-w-[calc(100vw-32px)]"
-      :auto-focus="false"
-    >
-      <NForm label-placement="top">
-        <NFormItem label="课程名称" required>
-          <NInput v-model:value="createForm.name" placeholder="例如：Linux 核心配置与云计算应用" />
-        </NFormItem>
-        <NFormItem label="课程编号" required>
-          <NInput v-model:value="createForm.code" placeholder="例如：C-LINUX-01" />
-        </NFormItem>
-        <NFormItem label="学期">
-          <NInput v-model:value="createForm.term" placeholder="例如：2026-2027 学年第一学期" />
-        </NFormItem>
-        <NFormItem label="课程简介">
-          <NInput
-            v-model:value="createForm.description"
-            type="textarea"
-            :autosize="{ minRows: 3, maxRows: 5 }"
-            placeholder="介绍课程目标、适用对象或实训方向"
-          />
-        </NFormItem>
-      </NForm>
-      <template #footer>
-        <div class="flex justify-end gap-2">
-          <NButton @click="showCreate = false">取消</NButton>
-          <NButton type="primary" :loading="creating" @click="createCourse">
-            创建课程
-          </NButton>
-        </div>
-      </template>
-    </NModal>
+      :submitting="creating"
+      @submit="submitCreate"
+    />
   </div>
 </template>

@@ -133,3 +133,16 @@ export const ExternalLinkIcon = createIconifyIcon('lucide:external-link');
 export const LayoutIcon = createIconifyIcon('lucide:layout');
 export const WifiIcon = createIconifyIcon('lucide:wifi');
 export const VideoCameraIcon = createIconifyIcon('lucide:video');
+
+// ---- V1.3.17：操作按钮图标化（tooltip 提示） ----
+export const UploadIcon = createIconifyIcon('lucide:upload');
+export const UserPlusIcon = createIconifyIcon('lucide:user-plus');
+export const UserMinusIcon = createIconifyIcon('lucide:user-minus');
+export const ArchiveIcon = createIconifyIcon('lucide:archive');
+export const GitBranchIcon = createIconifyIcon('lucide:git-branch');
+export const PaperclipIcon = createIconifyIcon('lucide:paperclip');
+export const CompareIcon = createIconifyIcon('lucide:git-compare');
+export const HistoryIcon = createIconifyIcon('lucide:history');
+export const HelpIcon = createIconifyIcon('lucide:life-buoy');
+export const CommandIcon = createIconifyIcon('lucide:command');
+export const GraduationCapIcon = createIconifyIcon('lucide:graduation-cap');

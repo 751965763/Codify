@@ -18,15 +18,15 @@ import {
 } from 'naive-ui';
 
 import { helpApi, type HelpApi } from '#/api/codify/help';
-import { courseApi, type CourseApi } from '#/api/codify/course';
+import { useCourseStore } from '#/store';
 
 const router = useRouter();
 const message = useMessage();
 const loading = ref(false);
 const items = ref<HelpApi.HelpRequestDTO[]>([]);
-const courses = ref<CourseApi.CourseDTO[]>([]);
-const filterCourse = ref<number | null>(null);
 const filterStatus = ref<string | null>(null);
+// 课程由框架顶栏的全局选择器提供，本页只读取当前课程
+const courseStore = useCourseStore();
 
 const STATUS_META: Record<string, { label: string; type: 'default' | 'info' | 'primary' | 'success' | 'warning' }> = {
   CLOSED: { label: '已关闭', type: 'default' },
@@ -34,11 +34,6 @@ const STATUS_META: Record<string, { label: string; type: 'default' | 'info' | 'p
   PENDING: { label: '待处理', type: 'warning' },
   RESOLVED: { label: '已解决', type: 'success' },
 };
-
-const courseOptions = computed(() => [
-  { label: '全部课程', value: 0 },
-  ...courses.value.map((c) => ({ label: c.name, value: c.id })),
-]);
 
 const statusOptions = [
   { label: '全部状态', value: 'ALL' },
@@ -48,13 +43,14 @@ const statusOptions = [
   { label: '已关闭', value: 'CLOSED' },
 ];
 
-const filtered = computed(() =>
-  items.value.filter((item) => {
-    const courseOk = !filterCourse.value || item.courseId === filterCourse.value;
+const filtered = computed(() => {
+  const courseId = courseStore.currentCourseId;
+  return items.value.filter((item) => {
+    const courseOk = !courseId || item.courseId === courseId;
     const statusOk = !filterStatus.value || filterStatus.value === 'ALL' || item.status === filterStatus.value;
     return courseOk && statusOk;
-  }),
-);
+  });
+});
 
 /** 高频错误类型 TOP（FR-07-04，P2 简化为列表） */
 const topErrorTags = computed(() => {
@@ -73,12 +69,7 @@ const topErrorTags = computed(() => {
 async function load() {
   loading.value = true;
   try {
-    const [list, courseList] = await Promise.all([
-      helpApi.list(),
-      courseApi.listVisibleCourses(),
-    ]);
-    items.value = list ?? [];
-    courses.value = courseList ?? [];
+    items.value = (await helpApi.list()) ?? [];
   } finally {
     loading.value = false;
   }
@@ -120,23 +111,19 @@ function errorTags(item: HelpApi.HelpRequestDTO) {
   return (item.errorTags ?? '').split(',').filter(Boolean);
 }
 
-onMounted(load);
+onMounted(async () => {
+  await courseStore.loadCourses();
+  await load();
+});
 </script>
 
 <template>
   <div class="p-4">
-    <!-- 课程选择条：工单按课程过滤，课程固定在页面最顶端 -->
+    <!-- 状态筛选条（课程由框架顶栏的全局选择器提供） -->
     <div
       class="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-gray-200 bg-gray-50/60 px-3 py-2 dark:border-gray-700 dark:bg-gray-800/40"
     >
-      <span class="whitespace-nowrap text-sm text-gray-500">课程</span>
-      <NSelect
-        v-model:value="filterCourse"
-        size="small"
-        class="!w-56"
-        :options="courseOptions"
-        placeholder="课程"
-      />
+      <span class="whitespace-nowrap text-sm text-gray-500">状态</span>
       <NSelect
         v-model:value="filterStatus"
         size="small"
@@ -146,8 +133,6 @@ onMounted(load);
       />
       <NButton size="small" @click="load">刷新</NButton>
     </div>
-
-    <div class="mb-3 text-base font-semibold">求助工单</div>
 
     <!-- 高频错误类型 TOP 10（FR-07-04） -->
     <div v-if="topErrorTags.length > 0" class="mb-4 rounded-lg border border-gray-200 bg-white p-3 dark:border-gray-700 dark:bg-gray-800">

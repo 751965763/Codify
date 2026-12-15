@@ -12,7 +12,6 @@ import {
   NEmpty,
   NInput,
   NModal,
-  NSelect,
   NSpin,
   NTag,
   useMessage,
@@ -61,24 +60,30 @@ const selected = computed(() =>
 );
 
 /** 截止状态：ON_TIME / LATE_ALLOWED / CLOSED（与后端 AssignmentService 一致） */
-const deadlineState = computed(() => {
-  const a = selected.value;
+type DeadlineState = 'CLOSED' | 'LATE_ALLOWED' | 'ON_TIME';
+
+function deadlineStateOf(
+  a: AssignmentApi.AssignmentWithCount | null | undefined,
+): DeadlineState {
   if (!a?.deadline) return 'ON_TIME';
   if (dayjs().isBefore(dayjs(a.deadline))) return 'ON_TIME';
   return a.allowLate === 1 ? 'LATE_ALLOWED' : 'CLOSED';
-});
+}
+
+const deadlineState = computed(() => deadlineStateOf(selected.value));
+
+/** 左栏列表项的状态文案与标签色 */
+function deadlineMeta(state: DeadlineState) {
+  if (state === 'ON_TIME') return { label: '进行中', type: 'success' as const };
+  if (state === 'LATE_ALLOWED')
+    return { label: '允许迟交', type: 'warning' as const };
+  return { label: '已截止', type: 'error' as const };
+}
 
 const attemptsLeft = computed(() => {
   const a = selected.value;
   return a ? a.maxAttempts - a.attemptCount : 0;
 });
-
-const selectOptions = computed(() =>
-  assignments.value.map((a) => ({
-    label: `${a.title}（已交 ${a.attemptCount}/${a.maxAttempts}）`,
-    value: a.id,
-  })),
-);
 
 async function load() {
   loading.value = true;
@@ -232,7 +237,7 @@ watch(
     :show="show"
     preset="card"
     title="提交作业"
-    style="width: 560px"
+    style="width: min(980px, 96vw)"
     @update:show="emit('update:show', $event)"
   >
     <NSpin :show="loading">
@@ -240,13 +245,54 @@ watch(
         v-if="assignments.length === 0 && !loading"
         description="本课程暂未发布作业"
       />
+      <div
+        v-if="assignments.length > 0"
+        class="grid grid-cols-1 md:h-[min(72vh,680px)] md:grid-cols-[270px_minmax(0,1fr)]"
+      >
+        <!-- 左栏：作业列表（替代原顶部下拉） -->
+        <aside
+          class="mb-3 max-h-52 overflow-y-auto pr-1 md:mb-0 md:max-h-none md:border-r md:border-gray-200 md:pr-3 md:dark:border-gray-700"
+        >
+          <div class="mb-2 px-1 text-xs font-medium text-gray-400">
+            作业列表 · {{ assignments.length }}
+          </div>
+          <button
+            v-for="a in assignments"
+            :key="a.id"
+            type="button"
+            class="mb-2 block w-full rounded-lg border px-3 py-2 text-left transition-colors last:mb-0"
+            :class="
+              a.id === selectedId
+                ? 'border-primary-400 bg-primary-50 dark:bg-primary-500/10'
+                : 'border-gray-200 hover:border-primary-300 hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-800/60'
+            "
+            @click="selectedId = a.id"
+          >
+            <div
+              class="line-clamp-2 text-sm font-medium"
+              :class="a.id === selectedId ? 'text-primary-700 dark:text-primary-300' : ''"
+            >
+              {{ a.title }}
+            </div>
+            <div class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-500">
+              <NTag
+                size="tiny"
+                :bordered="false"
+                :type="deadlineMeta(deadlineStateOf(a)).type"
+              >
+                {{ deadlineMeta(deadlineStateOf(a)).label }}
+              </NTag>
+              <span>已交 {{ a.attemptCount }}/{{ a.maxAttempts }}</span>
+              <span v-if="a.deadline" class="text-gray-400">
+                截止 {{ dayjs(a.deadline).format('MM-DD HH:mm') }}
+              </span>
+            </div>
+          </button>
+        </aside>
+
+        <!-- 右栏：作业内容 / 提交记录 / 附件 -->
+        <section class="min-w-0 md:overflow-y-auto md:pl-4 md:pr-1">
       <template v-if="selected">
-        <NSelect
-          v-model:value="selectedId"
-          class="mb-3"
-          :options="selectOptions"
-          placeholder="选择要提交的作业"
-        />
         <div class="mb-3 rounded border border-gray-200 p-3 text-sm dark:border-gray-700">
           <div class="mb-1 flex items-center gap-2">
             <span class="font-medium">{{ selected.title }}</span>
@@ -386,7 +432,13 @@ watch(
         </NAlert>
       </template>
 
-      <NEmpty v-if="assignments.length > 0 && !selected && !loading" description="请选择作业查看提交记录" />
+          <NEmpty
+            v-else-if="!loading"
+            description="请选择作业查看提交记录"
+            class="py-10"
+          />
+        </section>
+      </div>
     </NSpin>
 
     <AttachmentPreview

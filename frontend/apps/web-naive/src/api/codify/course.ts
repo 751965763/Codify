@@ -8,6 +8,8 @@ export namespace CourseApi {
   export interface CourseDTO {
     classCount: number;
     code: string;
+    /** 课程封面图片地址；为空时前端按课程名/ID 回退预设封面 */
+    cover?: null | string;
     createdAt: string;
     description: null | string;
     id: number;
@@ -24,6 +26,7 @@ export namespace CourseApi {
 
   export interface CourseCreateRequest {
     code: string;
+    cover?: string;
     description?: string;
     ideMode?: 'CODE_SERVER' | 'MONACO';
     name: string;
@@ -33,6 +36,8 @@ export namespace CourseApi {
 
   export interface CourseUpdateRequest {
     cdnAllowlist?: null | string;
+    /** 空串表示清除封面（回退预设封面），不传表示不更新 */
+    cover?: null | string;
     description?: string;
     ideMode?: 'CODE_SERVER' | 'MONACO';
     name?: string;
@@ -40,6 +45,17 @@ export namespace CourseApi {
     status?: number;
     term?: string;
     templateType?: 'EMPTY' | 'JQUERY' | 'VUE';
+  }
+
+  /** 新建/编辑课程弹窗提交的统一表单载荷（cover 为空串表示清除封面）。 */
+  export interface CourseFormPayload {
+    code: string;
+    cover: string;
+    description: string;
+    ideMode: 'CODE_SERVER' | 'MONACO';
+    name: string;
+    term: string;
+    templateType: 'EMPTY' | 'JQUERY' | 'VUE';
   }
 
   export interface ClassDTO {
@@ -115,6 +131,21 @@ export namespace CourseApi {
     errors: string[];
     failed: number;
     synced: number;
+  }
+
+  /** 管理端课程工作区行 */
+  export interface WorkspaceManageDTO {
+    id: number;
+    userId: number;
+    studentName: null | string;
+    username: null | string;
+    namespace: string;
+    sizeBytes: number;
+    lastActiveAt: null | string;
+    createdAt: null | string;
+    /** 作业提交数（删除工作区不删除提交，仅作风险提示） */
+    submissionCount: number;
+    snapshotCount: number;
   }
 }
 
@@ -223,6 +254,29 @@ export const courseApi = {
   giteaSync(courseId: number) {
     return requestClient.post<CourseApi.GiteaSyncResultDTO>(
       `/v1/courses/${courseId}/gitea/sync`,
+    );
+  },
+
+  // ===================== 课程工作区管理 =====================
+
+  /** 课程下全部工作区（含提交计数） */
+  listWorkspaces(courseId: number) {
+    return requestClient.get<CourseApi.WorkspaceManageDTO[]>(
+      `/v1/courses/${courseId}/workspaces`,
+    );
+  },
+
+  /** 删除单个工作区运行目录与记录（提交/成绩/附件保留） */
+  deleteWorkspace(courseId: number, workspaceId: number) {
+    return requestClient.delete<void>(
+      `/v1/courses/${courseId}/workspaces/${workspaceId}`,
+    );
+  },
+
+  /** 清空课程下全部工作区，返回删除数量 */
+  clearWorkspaces(courseId: number) {
+    return requestClient.delete<number>(
+      `/v1/courses/${courseId}/workspaces`,
     );
   },
 };

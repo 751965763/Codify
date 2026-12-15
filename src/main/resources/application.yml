@@ -20,12 +20,13 @@ spring:
   application:
     name: codify
   # multipart 上传上限：Spring Boot 默认 max-file-size=1MB，题目图片 >1MB 会在
-  # 进入 Controller 前抛 MaxUploadSizeExceededException；10MB 与 UploadController
-  # 内的文件大小检查对齐，15MB 留出整个请求（含表单字段）的余量（nginx 侧 client_max_body_size 同步为 15m）
+  # 进入 Controller 前抛 MaxUploadSizeExceededException；20MB 与导入服务
+  # snapshot.archive-max-bytes（20MB）对齐，21MB 留出整个请求（含表单字段）的余量
+  # （nginx 侧 API 路径 client_max_body_size 同步为 20m；题目图片等单文件业务上限仍由各自服务层控制）
   servlet:
     multipart:
-      max-file-size: 10MB
-      max-request-size: 15MB
+      max-file-size: 20MB
+      max-request-size: 21MB
   # 代码生成专用模板引擎仅做源码字符串渲染，关闭 MVC 视图解析器，避免与现有视图冲突
   thymeleaf:
     enabled: false
@@ -93,6 +94,14 @@ codify:
       - /home
       - /tmp
       - /opt/codify
+  # 部署文件管理：挂载进容器的本机部署目录（DEPLOY_FILE_ROOT 覆盖），
+  # 页面以 / 为该根浏览，仅基础文件操作，与上面的 SFTP 远程主机模式相互独立。
+  deploy:
+    root: ${DEPLOY_FILE_ROOT:/deploy}
+    max-upload-size: 10485760       # 10MB，与 spring.servlet.multipart.max-file-size 对齐
+    max-download-size: 52428800     # 50MB
+    max-delete-entries: 1000
+    max-delete-depth: 20
   # ===== 认证令牌策略（Sprint 1，FR-01-02）=====
   auth:
     # 刷新令牌有效期（小时），默认 7 天

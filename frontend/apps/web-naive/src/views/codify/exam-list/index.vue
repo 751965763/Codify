@@ -9,7 +9,7 @@ import {
   type ExamChapterVO,
 } from '#/api/codify/exam-question';
 import { examRecordApi } from '#/api/codify/exam-record';
-import { courseApi, type CourseApi } from '#/api/codify/course';
+import { useCourseStore } from '#/store';
 import { CodeIcon, LockIcon, CheckCircleIcon } from '../icons';
 
 const router = useRouter();
@@ -17,31 +17,9 @@ const message = useMessage();
 const accessDirective = resolveDirective('access');
 
 // ===================== 练习课程（代码练习工作区按 用户+课程 唯一） =====================
-const COURSE_STORAGE_KEY = 'codify-practice-course-id';
-const courses = ref<CourseApi.CourseDTO[]>([]);
-const courseId = ref<number | undefined>(
-  Number(localStorage.getItem(COURSE_STORAGE_KEY)) || undefined,
-);
-const courseOptions = computed(() =>
-  courses.value.map((c) => ({ label: `${c.name}（${c.code}）`, value: c.id })),
-);
-
-async function loadCourses() {
-  try {
-    courses.value = (await courseApi.listVisibleCourses()) ?? [];
-    if (!courseId.value && courses.value.length > 0) {
-      courseId.value = courses.value[0]!.id;
-      localStorage.setItem(COURSE_STORAGE_KEY, String(courseId.value));
-    }
-  } catch {
-    // 拦截器统一处理
-  }
-}
-
-function onCourseChange(val: number) {
-  courseId.value = val;
-  localStorage.setItem(COURSE_STORAGE_KEY, String(val));
-}
+// 课程由框架顶栏的全局选择器提供，本页只读取当前课程
+const courseStore = useCourseStore();
+const courseId = computed(() => courseStore.currentCourseId ?? undefined);
 
 // 统计卡片主题变量：naive 的 --n-* CSS 变量只挂在组件根元素上，
 // 普通 div 取不到，会回退到硬编码白色；这里用 useThemeVars 显式注入，跟随亮/暗主题。
@@ -100,7 +78,7 @@ const startingQuestionId = ref<number | null>(null);
 
 async function startCodePractice(row: ExamQuestionDTO) {
   if (!courseId.value) {
-    message.warning('请先选择练习课程');
+    message.warning('请先在顶部选择练习课程');
     return;
   }
   if (startingQuestionId.value === row.id) return;
@@ -225,34 +203,12 @@ function buildColumns() {
 }
 
 // 初始化
-loadCourses();
+void courseStore.loadCourses();
 loadData().then(() => initExpandedNames());
 </script>
 
 <template>
   <div class="p-4">
-    <!-- 课程选择条：练习工作区按 用户+课程 唯一，课程固定在页面最顶端 -->
-    <div
-      class="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-gray-200 bg-gray-50/60 px-3 py-2 dark:border-gray-700 dark:bg-gray-800/40"
-    >
-      <span class="whitespace-nowrap text-sm text-gray-500">练习课程</span>
-      <n-select
-        :value="courseId"
-        :options="courseOptions"
-        placeholder="请选择课程"
-        filterable
-        style="width: 260px"
-        @update:value="onCourseChange"
-      />
-    </div>
-
-    <div class="mb-4">
-      <h2 class="text-lg font-medium">上机练习</h2>
-      <p class="text-sm text-gray-500">
-        按章节渐进式解锁：完成前一章节所有题目后自动解锁下一章节
-      </p>
-    </div>
-
     <!-- 顶部统计 Banner -->
     <div class="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4" :style="statCardVars">
       <div class="stat-card">

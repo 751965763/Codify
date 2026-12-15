@@ -27,6 +27,7 @@ import io.github.kevin.codify.service.internal.HostServiceInternal;
 import io.github.kevin.codify.service.PracticeService;
 import io.github.kevin.codify.web.dto.query.ExamRecordQuery;
 import io.github.kevin.codify.workspace.SnapshotService;
+import io.github.kevin.codify.workspace.WorkspaceFileService;
 import io.github.kevin.codify.workspace.WorkspaceService;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeAll;
@@ -42,7 +43,8 @@ class ExamRecordAuthorizationTest {
             examRecordMapper, mock(ExamQuestionMapper.class), userMapper, mock(HostMapper.class),
             mock(PracticeService.class), mock(ExamRecordConvertMapper.class),
             mock(ScoreAdjustLogMapper.class), mock(ExamGradeServiceInternal.class), mock(OrganizationMapper.class),
-            mock(WorkspaceService.class), mock(SnapshotService.class), mock(HostServiceInternal.class));
+            mock(WorkspaceService.class), mock(SnapshotService.class), mock(WorkspaceFileService.class),
+            mock(HostServiceInternal.class));
 
     @BeforeAll
     static void initTableInfo() {

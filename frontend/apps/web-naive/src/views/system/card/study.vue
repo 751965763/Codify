@@ -273,10 +273,6 @@ onMounted(async () => {
     <!-- 标题 -->
     <div class="mb-4">
       <h2 class="text-lg font-medium">学习卡片 · 学习</h2>
-      <p class="text-sm text-gray-500">
-        按章节渐进式解锁：完成前一章节所有卡片后自动解锁下一章节。每张卡片需学满
-        3 分钟，学习期间请保持窗口焦点（失焦将暂停计时）。
-      </p>
     </div>
 
     <!-- 筛选栏 -->

@@ -1,4 +1,4 @@
-import { initPreferences } from '@vben/preferences';
+import { initPreferences, preferences, updatePreferences } from '@vben/preferences';
 import { unmountGlobalLoading } from '@vben/utils';
 
 import { overridesPreferences } from './preferences';
@@ -18,6 +18,15 @@ async function initApplication() {
     namespace,
     overrides: overridesPreferences,
   });
+
+  // 中文单语兜底：浏览器缓存里的偏好优先于 overrides，若历史版本切换过语言（或
+  // 残留了语言切换开关），这里统一回落到中文并关闭语言切换入口。
+  if (preferences.app.locale !== 'zh-CN') {
+    updatePreferences({ app: { locale: 'zh-CN' } });
+  }
+  if (preferences.widget.languageToggle) {
+    updatePreferences({ widget: { languageToggle: false } });
+  }
 
   // 启动应用并挂载
   // vue应用主要逻辑及视图

@@ -16,6 +16,10 @@ public class CourseUpdateRequest {
     @Size(max = 512)
     private String description;
 
+    /** 课程封面图片地址；空串表示清除（回退预设封面），null 表示不更新。 */
+    @Size(max = 512)
+    private String cover;
+
     @Size(max = 32)
     private String term;
 

@@ -3,7 +3,7 @@
 <mapper namespace="io.github.kevin.codify.mapper.EduCourseMapper">
 
     <sql id="courseQuery">
-        SELECT c.id, c.code, c.name, c.description, c.term, c.template_type AS templateType,
+        SELECT c.id, c.code, c.name, c.description, c.cover, c.term, c.template_type AS templateType,
                c.ide_mode AS ideMode, c.status, c.created_at AS createdAt,
                COALESCE(ec.student_count, 0) AS studentCount,
                COALESCE(cl.class_count, 0) AS classCount,

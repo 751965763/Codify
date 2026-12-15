@@ -28,6 +28,7 @@ import {
   ListIcon,
   SearchIcon,
 } from '../icons';
+import PracticeCodeViewer from './components/PracticeCodeViewer.vue';
 import ReviewModal from './review-modal.vue';
 
 const accessDirective = resolveDirective('access');
@@ -51,8 +52,19 @@ function isOwnPractice(record: ExamRecordDTO) {
   return currentUserId.value > 0 && record.userId === currentUserId.value;
 }
 
+// ===================== 提交代码回看（多文件 + 预览，替代直接进入终端工作台） =====================
+const codeVisible = ref(false);
+const codeRecord = ref<ExamRecordDTO | null>(null);
+
 function openSubmittedCode(record: ExamRecordDTO) {
   if (!record.workspaceId) return;
+  codeRecord.value = record;
+  codeVisible.value = true;
+}
+
+/** 保留原入口：进入编程工作台（终端 / IDE）查看工作区当前内容 */
+function openWorkspaceReview(record: ExamRecordDTO | null) {
+  if (!record?.workspaceId) return;
   router.push(
     `/workspace/${record.workspaceId}?recordId=${record.id}&questionId=${record.questionId}&review=1&fullscreen=1`,
   );
@@ -856,6 +868,46 @@ loadData();
         </n-list>
         <n-empty v-else description="暂无改分记录" />
       </n-spin>
+    </n-modal>
+
+    <!-- 提交代码回看：多文件目录 + 只读代码 + HTML 预览 -->
+    <n-modal
+      v-model:show="codeVisible"
+      preset="card"
+      :title="`提交代码 · ${codeRecord?.userRealName || codeRecord?.username || ''}（${codeRecord?.questionName || codeRecord?.questionTitle || '练习'}）`"
+      :style="{ width: 'min(1400px, 96vw)' }"
+    >
+      <n-alert
+        v-if="codeRecord && !codeRecord.snapshotId"
+        type="warning"
+        :show-icon="false"
+        class="mb-2"
+      >
+        该练习尚未提交，下方展示的是练习工作区的当前代码；学生提交后这里显示提交快照。
+      </n-alert>
+      <PracticeCodeViewer
+        v-if="codeRecord"
+        :record-id="codeRecord.id"
+        height="64vh"
+        empty-description="该练习工作区暂无代码文件"
+      />
+      <template #action>
+        <div class="flex w-full items-center justify-between gap-3">
+          <div class="text-xs text-muted-foreground">
+            未提交时展示练习工作区当前代码，提交后展示提交快照；如需在编辑器中查看，可在编程工作台打开。
+          </div>
+          <div class="flex shrink-0 gap-2">
+            <n-button
+              v-if="codeRecord?.workspaceId"
+              quaternary
+              @click="openWorkspaceReview(codeRecord)"
+            >
+              在编程工作台打开
+            </n-button>
+            <n-button type="primary" @click="codeVisible = false">关闭</n-button>
+          </div>
+        </div>
+      </template>
     </n-modal>
   </div>
 </template>

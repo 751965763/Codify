@@ -60,12 +60,6 @@ const greeting = computed(() => {
   return '晚上好';
 });
 
-const todayText = computed(() => {
-  const d = new Date();
-  const week = ['日', '一', '二', '三', '四', '五', '六'][d.getDay()];
-  return `${d.getFullYear()} 年 ${d.getMonth() + 1} 月 ${d.getDate()} 日 · 星期${week}`;
-});
-
 const arrowIcon = createIconifyIcon('lucide:arrow-right');
 
 // ===================== 常用功能（大卡片，一屏直达） =====================
@@ -349,9 +343,6 @@ function open(item: NavItem) {
           <h1 class="m-0 text-2xl font-semibold">
             {{ greeting }}{{ displayName ? `，${displayName}` : '' }}
           </h1>
-          <p class="m-0 mt-1.5 text-sm opacity-70">
-            {{ todayText }} · 从下面的常用入口开始今天的工作
-          </p>
         </div>
         <div class="workspace-page__hero-badge text-xs opacity-80">
           Codify 教学工作台

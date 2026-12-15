@@ -20,6 +20,7 @@ import io.github.kevin.codify.service.PracticeService;
 import io.github.kevin.codify.service.internal.ExamGradeServiceInternal;
 import io.github.kevin.codify.service.internal.HostServiceInternal;
 import io.github.kevin.codify.workspace.SnapshotService;
+import io.github.kevin.codify.workspace.WorkspaceFileService;
 import io.github.kevin.codify.workspace.WorkspaceService;
 import io.github.kevin.codify.web.dto.resp.ExamRecordDTO;
 import io.github.kevin.codify.web.dto.req.FinishPracticeRequest;
@@ -71,12 +72,13 @@ class ExamRecordDraftTest {
     private final OrganizationMapper organizationMapper = mock(OrganizationMapper.class);
     private final WorkspaceService workspaceService = mock(WorkspaceService.class);
     private final SnapshotService snapshotService = mock(SnapshotService.class);
+    private final WorkspaceFileService workspaceFileService = mock(WorkspaceFileService.class);
     private final HostServiceInternal hostServiceInternal = mock(HostServiceInternal.class);
 
     private final ExamRecordServiceImpl service = new ExamRecordServiceImpl(
             examRecordMapper, examQuestionMapper, userMapper, hostMapper, practiceService,
             convertMapper, scoreAdjustLogMapper, examGradeService, organizationMapper,
-            workspaceService, snapshotService, hostServiceInternal);
+            workspaceService, snapshotService, workspaceFileService, hostServiceInternal);
 
     @BeforeAll
     static void initTableInfo() {

@@ -38,6 +38,22 @@ import { courseApi } from '#/api/codify/course';
 import { groupApi, type GroupApi } from '#/api/codify/group';
 import type { SnapshotApi } from '#/api/codify/snapshot';
 import { markdownExcerpt } from '#/utils/markdown';
+import IconButton from '../../../components/IconButton.vue';
+import {
+  CompareIcon,
+  DeleteIcon,
+  DownloadIcon,
+  EditIcon,
+  ExportIcon,
+  EyeIcon,
+  GitBranchIcon,
+  ListIcon,
+  PaperclipIcon,
+  RefreshIcon,
+  RocketIcon,
+  SaveIcon,
+  UnlinkIcon,
+} from '../../../icons';
 import AttachmentPreview from '#/views/codify/components/AttachmentPreview.vue';
 import MarkdownEditor from '#/views/codify/components/MarkdownEditor.vue';
 import MarkdownView from '#/views/codify/components/MarkdownView.vue';
@@ -265,6 +281,9 @@ const previewModal = ref(false);
 const previewUrl = ref('');
 const previewSandbox = ref('');
 const previewRow = ref<AssignmentApi.SubmissionRow | null>(null);
+/** 复现弹窗：全屏开关 + 刷新计数（iframe 重建） */
+const previewFullscreen = ref(false);
+const previewReloadKey = ref(0);
 
 /** 版本对比（同一作业两次提交，FR-05-06） */
 const diffModal = ref(false);
@@ -480,6 +499,8 @@ async function openReproduce(row: AssignmentApi.SubmissionRow) {
   previewRow.value = row;
   previewUrl.value = info.url;
   previewSandbox.value = info.sandbox;
+  previewFullscreen.value = false;
+  previewReloadKey.value += 1;
   previewModal.value = true;
 }
 
@@ -606,32 +627,30 @@ onMounted(load);
               <span>{{ a.status === 1 ? '学生可见' : '学生不可见' }}</span>
             </div>
           </div>
-          <div class="flex shrink-0 flex-wrap items-center gap-2 lg:justify-end">
-            <NButton size="small" type="primary" @click="openSubmissions(a)">
-              提交列表与批改
-            </NButton>
-            <NButton
-              size="small"
-              :type="a.status === 1 ? 'default' : 'primary'"
+          <div class="flex shrink-0 flex-wrap items-center gap-1 lg:justify-end">
+            <IconButton
+              :icon="ListIcon"
+              tooltip="提交列表与批改"
+              type="primary"
+              @click="openSubmissions(a)"
+            />
+            <IconButton
+              :icon="a.status === 1 ? UnlinkIcon : RocketIcon"
+              :tooltip="a.status === 1 ? '下线' : '发布'"
+              :type="a.status === 1 ? 'warning' : 'success'"
               :loading="publishingId === a.id"
               @click="togglePublish(a)"
-            >
-              {{ a.status === 1 ? '下线' : '发布' }}
-            </NButton>
-            <NButton size="small" quaternary @click="openEdit(a)">编辑</NButton>
-            <NButton
-              size="small"
-              quaternary
-              tag="a"
+            />
+            <IconButton :icon="EditIcon" tooltip="编辑作业" @click="openEdit(a)" />
+            <IconButton
+              :icon="ExportIcon"
+              tooltip="导出归档"
               :href="assignmentApi.assignmentArchiveUrl(a.id)"
-              target="_blank"
-            >
-              导出
-            </NButton>
-            <NButton size="small" quaternary @click="openGitea(a)">Gitea</NButton>
+            />
+            <IconButton :icon="GitBranchIcon" tooltip="Gitea 仓库" @click="openGitea(a)" />
             <NPopconfirm @positive-click="confirmRemove(a)">
               <template #trigger>
-                <NButton size="small" type="error" quaternary>删除</NButton>
+                <IconButton :icon="DeleteIcon" tooltip="删除作业" type="error" />
               </template>
               确认删除该作业？
             </NPopconfirm>
@@ -777,9 +796,6 @@ onMounted(load);
       <NDrawerContent :title="`提交列表 · ${activeAssignment?.title ?? ''}`" closable>
         <NTabs v-model:value="drawerTab" type="line" animated>
           <NTabPane name="submissions" :tab="`个人提交（${submissions.length}）`">
-        <div class="mb-2 text-xs text-gray-400">
-          按学生聚合提交记录；学生 ID 即 Gitea 用户名。点击「对比」选择同一学生的两次提交可查看版本差异。
-        </div>
         <div
           v-for="[studentId, rows] in submissionGroups"
           :key="studentId"
@@ -790,12 +806,12 @@ onMounted(load);
             <span class="text-xs text-gray-400">{{ rows[0]?.username }}</span>
             <NTag size="small" :bordered="false" type="info">学生 ID {{ studentId }}</NTag>
             <NTag size="small" :bordered="false">Gitea 用户名 {{ studentId }}</NTag>
-            <NButton
+            <IconButton
               size="tiny"
+              :icon="GitBranchIcon"
+              tooltip="查看分支代码"
               @click="openStudentGitea(studentId)"
-            >
-              查看分支代码
-            </NButton>
+            />
           </div>
           <div v-for="row in rows" :key="row.id" class="mb-3 last:mb-0">
             <div class="mb-1 flex flex-wrap items-center gap-2">
@@ -826,15 +842,15 @@ onMounted(load);
               同步失败原因：{{ row.syncFailReason }}
             </div>
             <div class="flex flex-wrap items-center gap-2">
-              <NButton
+              <IconButton
                 v-if="row.syncStatus === 'FAILED'"
                 size="tiny"
+                :icon="RefreshIcon"
+                tooltip="重试同步"
                 type="warning"
                 :loading="retryingSyncId === row.id"
                 @click="retrySync(row)"
-              >
-                重试同步
-              </NButton>
+              />
               <NInputNumber
                 :value="gradeDraft[row.id]?.score ?? null"
                 size="small"
@@ -851,21 +867,39 @@ onMounted(load);
                 placeholder="评语"
                 @update:value="(value: string) => updateGradeComment(row, value)"
               />
-              <NButton size="tiny" type="primary" @click="saveGrade(row)">保存成绩</NButton>
-              <NButton size="tiny" @click="openReproduce(row)">页面复现</NButton>
-              <NButton
+              <IconButton
                 size="tiny"
+                :icon="SaveIcon"
+                tooltip="保存成绩"
+                type="primary"
+                @click="saveGrade(row)"
+              />
+              <IconButton
+                size="tiny"
+                :icon="EyeIcon"
+                tooltip="页面复现"
+                @click="openReproduce(row)"
+              />
+              <IconButton
+                size="tiny"
+                :icon="PaperclipIcon"
+                :tooltip="`附件${attachmentCounts[row.id] ? `（${attachmentCounts[row.id]}）` : ''}`"
                 :type="attachmentCounts[row.id] ? 'info' : 'default'"
                 @click="openAttachments(row)"
-              >
-                附件{{ attachmentCounts[row.id] ? ` ${attachmentCounts[row.id]}` : '' }}
-              </NButton>
-              <NButton size="tiny" tag="a" :href="assignmentApi.archiveUrl(row.id)" target="_blank">
-                下载归档
-              </NButton>
-              <NButton size="tiny" quaternary @click="pickCompare(row)">
-                {{ comparePick?.id === row.id ? '取消基准' : '对比' }}
-              </NButton>
+              />
+              <IconButton
+                size="tiny"
+                :icon="DownloadIcon"
+                tooltip="下载归档"
+                :href="assignmentApi.archiveUrl(row.id)"
+              />
+              <IconButton
+                size="tiny"
+                :icon="CompareIcon"
+                :tooltip="comparePick?.id === row.id ? '取消对比基准' : '设为对比基准'"
+                :type="comparePick?.id === row.id ? 'warning' : 'default'"
+                @click="pickCompare(row)"
+              />
               <NTag
                 v-if="row.score !== null && row.score !== undefined"
                 size="small"
@@ -1005,22 +1039,54 @@ onMounted(load);
       </NDrawerContent>
     </NDrawer>
 
-    <!-- 只读页面复现（AC-04：独立源沙箱） -->
+    <!-- 只读页面复现（AC-04：独立源沙箱）—— 近全屏布局，便于查看整页效果 -->
     <NModal
       v-model:show="previewModal"
       preset="card"
       :title="`页面复现 · ${previewRow?.username ?? ''} 第 ${previewRow?.attemptNo ?? ''} 次提交`"
-      style="width: 900px"
+      :style="
+        previewFullscreen
+          ? { width: '100vw', height: '100vh', maxWidth: '100vw', margin: '0' }
+          : { width: '96vw', maxWidth: '96vw', height: '94vh' }
+      "
     >
-      <div class="mb-2 text-xs text-gray-400">
-        页面由提交时的快照在独立源沙箱中还原（与当时提交完全一致，不受学生后续修改影响）。
+      <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <div class="text-xs text-gray-500">
+          沙箱隔离只读预览，可直接操作页面验证效果
+        </div>
+        <div class="flex items-center gap-2">
+          <NButton size="tiny" @click="previewReloadKey += 1">刷新</NButton>
+          <NButton
+            size="tiny"
+            tag="a"
+            :href="previewUrl"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            新窗口打开
+          </NButton>
+          <NButton
+            size="tiny"
+            type="primary"
+            ghost
+            @click="previewFullscreen = !previewFullscreen"
+          >
+            {{ previewFullscreen ? '退出全屏' : '全屏' }}
+          </NButton>
+        </div>
       </div>
       <iframe
         v-if="previewModal && previewUrl"
+        :key="previewReloadKey"
         :src="previewUrl"
         :sandbox="previewSandbox || 'allow-scripts allow-forms allow-modals allow-popups'"
         referrerpolicy="no-referrer"
-        class="h-[480px] w-full rounded border border-gray-200 bg-white dark:border-gray-700"
+        class="w-full rounded border border-gray-200 bg-white dark:border-gray-700"
+        :style="{
+          height: previewFullscreen
+            ? 'calc(100vh - 140px)'
+            : 'calc(94vh - 140px)',
+        }"
         title="提交版本页面复现"
       />
     </NModal>

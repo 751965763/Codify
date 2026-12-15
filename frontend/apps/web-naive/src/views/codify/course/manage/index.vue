@@ -5,7 +5,7 @@
  */
 defineOptions({ name: 'CourseManage' });
 
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 
 import {
   NButton,
@@ -37,6 +37,18 @@ import {
   type OrganizationDTO,
 } from '#/api/system/organization';
 
+import CourseFormDialog from '../components/CourseFormDialog.vue';
+import IconButton from '../../components/IconButton.vue';
+import {
+  DeleteIcon,
+  EditIcon,
+  FolderIcon,
+  LinkIcon,
+  SettingIcon,
+  UploadIcon,
+  UserMinusIcon,
+  UserPlusIcon,
+} from '../../icons';
 import CourseRepoPanel from './components/CourseRepoPanel.vue';
 
 const dialog = useDialog();
@@ -46,17 +58,7 @@ const message = useMessage();
 const loading = ref(false);
 const courses = ref<CourseApi.CourseDTO[]>([]);
 
-const TEMPLATE_OPTIONS = [
-  { label: 'Vue 3（CDN 模板）', value: 'VUE' },
-  { label: 'jQuery（CDN 模板）', value: 'JQUERY' },
-  { label: '空白项目', value: 'EMPTY' },
-];
-
-// IDE 模式：容器化 code-server 支持学生自行执行 npm / vite 构建
-const IDE_MODE_OPTIONS = [
-  { label: '内置编辑器（Monaco，轻量）', value: 'MONACO' },
-  { label: '容器化 VS Code（code-server，可构建 Vue）', value: 'CODE_SERVER' },
-];
+// 课程模板 / IDE 模式选项已移入共享弹窗组件 CourseFormDialog
 
 async function loadCourses() {
   loading.value = true;
@@ -78,62 +80,52 @@ async function loadCourses() {
 }
 
 // ===================== 新增 / 编辑课程 =====================
+// 表单与封面选择统一由共享组件 CourseFormDialog 承载（与「我的课程」同一份实现）
 const courseModal = ref(false);
 const editingCourse = ref<CourseApi.CourseDTO | null>(null);
-const courseForm = reactive({
-  code: '',
-  description: '',
-  ideMode: 'MONACO' as 'CODE_SERVER' | 'MONACO',
-  name: '',
-  term: '',
-  templateType: 'VUE' as 'EMPTY' | 'JQUERY' | 'VUE',
-});
+const courseSubmitting = ref(false);
 
 function openCreate() {
   editingCourse.value = null;
-  Object.assign(courseForm, {
-    code: '',
-    description: '',
-    ideMode: 'MONACO',
-    name: '',
-    term: '2026春',
-    templateType: 'VUE',
-  });
   courseModal.value = true;
 }
 
 function openEdit(course: CourseApi.CourseDTO) {
   editingCourse.value = course;
-  Object.assign(courseForm, {
-    code: course.code,
-    description: course.description ?? '',
-    ideMode: course.ideMode ?? 'MONACO',
-    name: course.name,
-    term: course.term ?? '',
-    templateType: course.templateType,
-  });
   courseModal.value = true;
 }
 
-async function submitCourse() {
+async function submitCourse(payload: CourseApi.CourseFormPayload) {
+  courseSubmitting.value = true;
   try {
     if (editingCourse.value) {
       await courseApi.update(editingCourse.value.id, {
-        description: courseForm.description,
-        ideMode: courseForm.ideMode,
-        name: courseForm.name,
-        term: courseForm.term,
-        templateType: courseForm.templateType,
+        cover: payload.cover,
+        description: payload.description,
+        ideMode: payload.ideMode,
+        name: payload.name,
+        term: payload.term,
+        templateType: payload.templateType,
       });
       message.success('课程已更新');
     } else {
-      await courseApi.create({ ...courseForm });
+      await courseApi.create({
+        code: payload.code,
+        cover: payload.cover || undefined,
+        description: payload.description || undefined,
+        ideMode: payload.ideMode,
+        name: payload.name,
+        term: payload.term || undefined,
+        templateType: payload.templateType,
+      });
       message.success('课程已创建，您已自动成为任课教师');
     }
     courseModal.value = false;
     await loadCourses();
   } catch {
     // 错误提示由请求拦截器统一处理
+  } finally {
+    courseSubmitting.value = false;
   }
 }
 
@@ -151,6 +143,103 @@ function confirmDelete(course: CourseApi.CourseDTO) {
       }
       message.success('课程已删除');
       await loadCourses();
+    },
+  });
+}
+
+// ===================== 工作区管理（查看 / 删除 / 清空） =====================
+const wsModal = ref(false);
+const wsCourse = ref<CourseApi.CourseDTO | null>(null);
+const wsList = ref<CourseApi.WorkspaceManageDTO[]>([]);
+const wsLoading = ref(false);
+const wsActing = ref(false);
+
+function formatBytes(bytes?: null | number) {
+  const size = Number(bytes ?? 0);
+  if (size < 1024) return `${size} B`;
+  const units = ['KB', 'MB', 'GB'];
+  let value = size / 1024;
+  let i = 0;
+  while (value >= 1024 && i < units.length - 1) {
+    value /= 1024;
+    i += 1;
+  }
+  return `${value.toFixed(value >= 10 ? 0 : 1)} ${units[i]}`;
+}
+
+function formatDateTime(text?: null | string) {
+  if (!text) return '—';
+  return text.replace('T', ' ').slice(0, 16);
+}
+
+async function openWorkspaces(course: CourseApi.CourseDTO) {
+  wsCourse.value = course;
+  wsList.value = [];
+  wsModal.value = true;
+  await loadWorkspaces();
+}
+
+async function loadWorkspaces() {
+  if (!wsCourse.value) return;
+  wsLoading.value = true;
+  try {
+    wsList.value =
+      (await courseApi.listWorkspaces(wsCourse.value.id)) ?? [];
+  } finally {
+    wsLoading.value = false;
+  }
+}
+
+function removeWorkspace(row: CourseApi.WorkspaceManageDTO) {
+  const course = wsCourse.value;
+  if (!course) return;
+  const displayName = row.studentName || row.username || row.namespace;
+  const submissionHint =
+    row.submissionCount > 0
+      ? `该工作区已有 ${row.submissionCount} 条作业提交，提交记录、成绩与附件会保留在作业管理；`
+      : '';
+  dialog.warning({
+    title: '删除工作区',
+    content: `确定删除「${displayName}」的工作区（${row.namespace}）？将清除其运行文件与编辑记录，${submissionHint}已同步的代码不受影响，学生重新进入时按课程模板重新初始化。`,
+    positiveText: '删除',
+    negativeText: '取消',
+    async onPositiveClick() {
+      wsActing.value = true;
+      try {
+        await courseApi.deleteWorkspace(course.id, row.id);
+        message.success('工作区已删除');
+        await loadWorkspaces();
+      } finally {
+        wsActing.value = false;
+      }
+    },
+  });
+}
+
+function clearWorkspaces() {
+  const course = wsCourse.value;
+  if (!course || wsList.value.length === 0) return;
+  const withSubmissions = wsList.value.filter(
+    (w) => w.submissionCount > 0,
+  ).length;
+  dialog.error({
+    title: '清空全部工作区',
+    content: `将删除本课程 ${wsList.value.length} 个工作区的运行文件与编辑记录。${
+      withSubmissions > 0
+        ? `其中 ${withSubmissions} 个存在作业提交，提交、成绩与附件仍会保留。`
+        : ''
+    }此操作不可恢复，确定继续？`,
+    positiveText: '全部删除',
+    negativeText: '取消',
+    async onPositiveClick() {
+      wsActing.value = true;
+      try {
+        const count = await courseApi.clearWorkspaces(course.id);
+        message.success(`已清空 ${count} 个工作区`);
+        await loadWorkspaces();
+      } finally {
+        wsActing.value = false;
+      }
     },
   });
 }
@@ -515,20 +604,39 @@ onMounted(loadCourses);
             </span>
           </div>
 
-          <div class="flex flex-wrap gap-1">
-            <NButton size="small" type="primary" ghost @click.stop="openDetail(course)">
-              管理
-            </NButton>
-            <NButton size="small" quaternary @click.stop="openEdit(course)">编辑</NButton>
-            <NButton size="small" quaternary @click.stop="openAddClass(course)">
-              新增班级
-            </NButton>
-            <NButton size="small" quaternary @click.stop="openImport(course)">
-              导入名单
-            </NButton>
-            <NButton size="small" type="warning" ghost @click.stop="openOrgLink(course)">
-              关联组织
-            </NButton>
+          <div class="flex flex-wrap items-center gap-1">
+            <IconButton
+              :icon="SettingIcon"
+              tooltip="进入管理"
+              type="primary"
+              @click.stop="openDetail(course)"
+            />
+            <IconButton
+              :icon="EditIcon"
+              tooltip="编辑课程"
+              @click.stop="openEdit(course)"
+            />
+            <IconButton
+              :icon="UserPlusIcon"
+              tooltip="新增班级"
+              @click.stop="openAddClass(course)"
+            />
+            <IconButton
+              :icon="UploadIcon"
+              tooltip="导入名单"
+              @click.stop="openImport(course)"
+            />
+            <IconButton
+              :icon="FolderIcon"
+              tooltip="工作区管理"
+              @click.stop="openWorkspaces(course)"
+            />
+            <IconButton
+              :icon="LinkIcon"
+              tooltip="关联组织"
+              type="warning"
+              @click.stop="openOrgLink(course)"
+            />
           </div>
         </div>
       </div>
@@ -553,16 +661,28 @@ onMounted(loadCourses);
               {{ detailCourse.studentCount }} 名学生 / {{ detailCourse.classCount }} 个班级
             </NTag>
             <NSpace class="ml-auto">
-              <NButton size="small" @click="openEdit(detailCourse)">编辑</NButton>
-              <NButton size="small" type="primary" @click="openAddClass(detailCourse)">
-                新增班级
-              </NButton>
-              <NButton size="small" @click="openImport(detailCourse)">
-                导入选课名单
-              </NButton>
-              <NButton size="small" type="warning" ghost @click="openOrgLink(detailCourse)">
-                关联组织
-              </NButton>
+              <IconButton
+                :icon="EditIcon"
+                tooltip="编辑课程"
+                @click="openEdit(detailCourse)"
+              />
+              <IconButton
+                :icon="UserPlusIcon"
+                tooltip="新增班级"
+                type="primary"
+                @click="openAddClass(detailCourse)"
+              />
+              <IconButton
+                :icon="UploadIcon"
+                tooltip="导入选课名单"
+                @click="openImport(detailCourse)"
+              />
+              <IconButton
+                :icon="LinkIcon"
+                tooltip="关联组织"
+                type="warning"
+                @click="openOrgLink(detailCourse)"
+              />
             </NSpace>
           </div>
 
@@ -628,22 +748,20 @@ onMounted(loadCourses);
                   <td class="px-3 py-2">{{ cls.studentCount }}</td>
                   <td class="px-3 py-2">
                     <div class="flex items-center gap-1">
-                      <NButton
+                      <IconButton
                         size="tiny"
-                        quaternary
+                        :icon="EditIcon"
+                        tooltip="编辑班级"
                         type="primary"
                         @click="openEditClass(detailCourse, cls)"
-                      >
-                        编辑
-                      </NButton>
-                      <NButton
+                      />
+                      <IconButton
                         size="tiny"
-                        quaternary
+                        :icon="DeleteIcon"
+                        tooltip="删除班级"
                         type="error"
                         @click="removeClass(detailCourse, cls)"
-                      >
-                        删除
-                      </NButton>
+                      />
                     </div>
                   </td>
                 </tr>
@@ -682,7 +800,12 @@ onMounted(loadCourses);
                   <td class="px-3 py-2">
                     <NPopconfirm @positive-click="removeEnrollment(detailCourse, row)">
                       <template #trigger>
-                        <NButton size="tiny" type="error" quaternary>移除</NButton>
+                        <IconButton
+                          size="tiny"
+                          :icon="UserMinusIcon"
+                          tooltip="移除选课"
+                          type="error"
+                        />
                       </template>
                       确认移除该学生的选课关系？
                     </NPopconfirm>
@@ -705,48 +828,13 @@ onMounted(loadCourses);
       </NDrawerContent>
     </NDrawer>
 
-    <!-- 新增/编辑课程 -->
-    <NModal
+    <!-- 新增/编辑课程：与「我的课程」共用同一弹窗组件 -->
+    <CourseFormDialog
       v-model:show="courseModal"
-      preset="card"
-      :title="editingCourse ? '编辑课程' : '新增课程'"
-      style="width: 480px"
-    >
-      <NForm label-placement="left" label-width="80">
-        <NFormItem label="课程编号">
-          <NInput
-            v-model:value="courseForm.code"
-            :disabled="!!editingCourse"
-            placeholder="如 C-2026-001（字母/数字/连字符）"
-          />
-        </NFormItem>
-        <NFormItem label="课程名称">
-          <NInput v-model:value="courseForm.name" placeholder="如 Web 前端基础" />
-        </NFormItem>
-        <NFormItem label="学期">
-          <NInput v-model:value="courseForm.term" placeholder="如 2026春" />
-        </NFormItem>
-        <NFormItem label="课程模板">
-          <NSelect v-model:value="courseForm.templateType" :options="TEMPLATE_OPTIONS" />
-        </NFormItem>
-        <NFormItem label="IDE 模式">
-          <NSelect v-model:value="courseForm.ideMode" :options="IDE_MODE_OPTIONS" />
-        </NFormItem>
-        <NFormItem label="课程简介">
-          <NInput
-            v-model:value="courseForm.description"
-            type="textarea"
-            :rows="2"
-          />
-        </NFormItem>
-      </NForm>
-      <template #footer>
-        <NSpace justify="end">
-          <NButton @click="courseModal = false">取消</NButton>
-          <NButton type="primary" @click="submitCourse">保存</NButton>
-        </NSpace>
-      </template>
-    </NModal>
+      :course="editingCourse"
+      :submitting="courseSubmitting"
+      @submit="submitCourse"
+    />
 
     <!-- 新增/编辑班级 -->
     <NModal
@@ -867,6 +955,92 @@ onMounted(loadCourses);
           <NButton @click="orgModal = false">取消</NButton>
           <NButton type="primary" :loading="orgSaving" @click="submitOrgLink">
             保存关联
+          </NButton>
+        </NSpace>
+      </template>
+    </NModal>
+
+    <!-- 工作区管理 -->
+    <NModal
+      v-model:show="wsModal"
+      preset="card"
+      :title="`工作区管理 · ${wsCourse?.name ?? ''}`"
+      style="width: 880px"
+    >
+      <div class="mb-3 flex items-center justify-between">
+        <span class="text-sm text-gray-500">共 {{ wsList.length }} 个工作区</span>
+        <NButton
+          size="small"
+          type="error"
+          ghost
+          :disabled="wsList.length === 0"
+          :loading="wsActing"
+          @click="clearWorkspaces"
+        >
+          全部清空
+        </NButton>
+      </div>
+      <div class="max-h-[60vh] overflow-auto">
+        <table class="w-full border border-gray-200 text-sm dark:border-gray-700">
+          <thead class="bg-gray-50 text-left dark:bg-gray-800">
+            <tr>
+              <th class="border-b border-gray-200 px-3 py-2 dark:border-gray-700">学生</th>
+              <th class="border-b border-gray-200 px-3 py-2 dark:border-gray-700">命名空间</th>
+              <th class="border-b border-gray-200 px-3 py-2 dark:border-gray-700">提交</th>
+              <th class="border-b border-gray-200 px-3 py-2 dark:border-gray-700">大小</th>
+              <th class="border-b border-gray-200 px-3 py-2 dark:border-gray-700">最后活跃</th>
+              <th class="border-b border-gray-200 px-3 py-2 dark:border-gray-700">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="row in wsList"
+              :key="row.id"
+              class="border-b border-gray-100 dark:border-gray-800"
+            >
+              <td class="px-3 py-2">
+                <div>{{ row.studentName || '—' }}</div>
+                <div class="text-xs text-gray-400">{{ row.username || `用户 ${row.userId}` }}</div>
+              </td>
+              <td class="px-3 py-2 font-mono text-xs text-gray-500">{{ row.namespace }}</td>
+              <td class="px-3 py-2">
+                <NTag
+                  size="small"
+                  :type="row.submissionCount > 0 ? 'warning' : 'default'"
+                  :bordered="false"
+                >
+                  {{ row.submissionCount }}
+                </NTag>
+              </td>
+              <td class="px-3 py-2 text-xs">{{ formatBytes(row.sizeBytes) }}</td>
+              <td class="px-3 py-2 text-xs">{{ formatDateTime(row.lastActiveAt) }}</td>
+              <td class="px-3 py-2">
+                <IconButton
+                  size="tiny"
+                  :icon="DeleteIcon"
+                  tooltip="删除工作区"
+                  type="error"
+                  :loading="wsActing"
+                  @click="removeWorkspace(row)"
+                />
+              </td>
+            </tr>
+            <tr v-if="!wsLoading && wsList.length === 0">
+              <td colspan="6" class="px-3 py-6 text-center text-gray-400">
+                该课程暂无工作区
+              </td>
+            </tr>
+            <tr v-if="wsLoading">
+              <td colspan="6" class="px-3 py-6 text-center text-gray-400">加载中…</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <template #footer>
+        <NSpace justify="end">
+          <NButton @click="wsModal = false">关闭</NButton>
+          <NButton type="primary" :loading="wsLoading" @click="loadWorkspaces">
+            刷新
           </NButton>
         </NSpace>
       </template>

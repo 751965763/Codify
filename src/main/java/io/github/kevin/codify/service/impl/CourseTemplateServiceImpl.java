@@ -443,23 +443,20 @@ public class CourseTemplateServiceImpl implements CourseTemplateService {
                     "压缩包超过 " + mb(properties.getMaxTotalBytes()) + " 上限");
         }
         Map<String, byte[]> entries = new LinkedHashMap<>();
-        long total = 0L;
-        try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(archive), StandardCharsets.UTF_8)) {
-            ZipEntry entry;
-            while ((entry = zip.getNextEntry()) != null) {
-                if (entry.isDirectory()) {
-                    continue;
-                }
+        long[] total = {0L};
+        try {
+            // ZipArchives 负责签名校验与条目名编码探测（UTF-8 → GBK → GB18030）：
+            // 中文 Windows 压缩的中文文件名包此前会抛 invalid LOC header (bad entry name)。
+            io.github.kevin.codify.common.ZipArchives.forEachEntry(archive, (rawName, bytes) -> {
                 // Windows 资源管理器打包常用反斜杠分隔，先归一化再判忽略与越界
-                String name = entry.getName().replace('\\', '/');
+                String name = rawName.replace('\\', '/');
                 // 越界路径必须显式拒绝（而不是被忽略规则静默吞掉），否则会在后续解析时被丢弃
                 if (isTraversalEntry(name)) {
                     throw new BusinessException(ApiCode.VALIDATION_ERROR, "文件路径非法：" + name);
                 }
                 if (isIgnoredEntry(name)) {
-                    continue;
+                    return;
                 }
-                byte[] bytes = zip.readAllBytes();
                 if (bytes.length > properties.getMaxFileBytes()) {
                     throw new BusinessException(ApiCode.VALIDATION_ERROR,
                             name + " 超过单文件上限 " + mb(properties.getMaxFileBytes()));
@@ -467,8 +464,8 @@ public class CourseTemplateServiceImpl implements CourseTemplateService {
                 if (entries.putIfAbsent(name, bytes) != null) {
                     throw new BusinessException(ApiCode.VALIDATION_ERROR, "压缩包内存在同名文件：" + name);
                 }
-                total += bytes.length;
-                if (total > properties.getMaxTotalBytes()) {
+                total[0] += bytes.length;
+                if (total[0] > properties.getMaxTotalBytes()) {
                     throw new BusinessException(ApiCode.VALIDATION_ERROR,
                             "解压后总大小超过上限 " + mb(properties.getMaxTotalBytes()));
                 }
@@ -476,7 +473,7 @@ public class CourseTemplateServiceImpl implements CourseTemplateService {
                     throw new BusinessException(ApiCode.VALIDATION_ERROR,
                             "文件数超过上限 " + properties.getMaxFiles() + " 个");
                 }
-            }
+            });
         } catch (IOException e) {
             throw new BusinessException(ApiCode.VALIDATION_ERROR, "压缩包解析失败：" + e.getMessage());
         }

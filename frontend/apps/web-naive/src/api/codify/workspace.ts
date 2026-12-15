@@ -156,12 +156,20 @@ export const workspaceApi = {
     const form = new FormData();
     form.append('path', path);
     form.append('file', file);
-    return requestClient.post<void>(`/v1/workspaces/${id}/files/upload`, form);
+    return requestClient.post<void>(`/v1/workspaces/${id}/files/upload`, form, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
   },
 
   /** 导入项目压缩包（FR-03-08） */
   importZip(id: number, form: FormData, overwrite = false) {
-    return requestClient.post<number>(`/v1/workspaces/${id}/import?overwrite=${overwrite}`, form);
+    // 必须显式覆盖请求客户端默认的 application/json：
+    // axios 在 JSON 头下会把 FormData 序列化成 JSON 字符串，后端 @RequestPart 解析失败。
+    return requestClient.post<number>(
+      `/v1/workspaces/${id}/import?overwrite=${overwrite}`,
+      form,
+      { headers: { 'Content-Type': 'multipart/form-data' } },
+    );
   },
 
   preview(id: number) {

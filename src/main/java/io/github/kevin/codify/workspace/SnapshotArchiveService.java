@@ -166,41 +166,36 @@ public class SnapshotArchiveService {
                     io.github.kevin.codify.common.ApiCode.VALIDATION_ERROR,
                     "压缩包超过 " + mb(snapshotProperties.getArchiveMaxBytes()) + " 上限");
         }
-        int imported = 0;
-        try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(zipBytes), StandardCharsets.UTF_8)) {
-            ZipEntry entry;
-            while ((entry = zip.getNextEntry()) != null) {
-                if (entry.isDirectory()) {
-                    continue;
-                }
-                // Windows 资源管理器 / WinRAR 等生成的 zip 条目名常用反斜杠分隔，
-                // 虽不符合 ZIP 规范但极常见；先归一化为 '/'，否则会被路径校验直接拒绝。
-                String name = entry.getName().replace('\\', '/');
-                if (isIgnored(name)) {
-                    continue;
-                }
-                String path = WorkspacePathUtils.normalizeAndValidate(name);
-                if (path.isEmpty()) {
-                    continue;
-                }
-                byte[] bytes = zip.readAllBytes();
-                if (bytes.length > workspaceProperties.getMaxFileBytes()) {
-                    throw new io.github.kevin.codify.common.BusinessException(
-                            io.github.kevin.codify.common.ApiCode.VALIDATION_ERROR,
-                            "包含超过单文件上限的文件：" + path);
-                }
-                imported++;
-                Path target = WorkspacePathUtils.ensureInside(workTree, workTree.resolve(path));
-                if (Files.exists(target) && !overwrite) {
-                    throw new io.github.kevin.codify.common.BusinessException(
-                            io.github.kevin.codify.common.ApiCode.VALIDATION_ERROR,
-                            "已存在同名文件：" + path + "（可选择覆盖导入）");
-                }
-                Files.createDirectories(target.getParent());
-                Files.write(target, bytes);
+        int[] imported = {0};
+        // ZipArchives 负责 zip 签名校验与条目名编码探测（UTF-8 → GBK → GB18030）：
+        // 中文 Windows 压缩的中文文件名包此前会抛 invalid LOC header (bad entry name)。
+        io.github.kevin.codify.common.ZipArchives.forEachEntry(zipBytes, (rawName, bytes) -> {
+            // Windows 资源管理器 / WinRAR 等生成的 zip 条目名常用反斜杠分隔，
+            // 虽不符合 ZIP 规范但极常见；先归一化为 '/'，否则会被路径校验直接拒绝。
+            String name = rawName.replace('\\', '/');
+            if (isIgnored(name)) {
+                return;
             }
-        }
-        return imported;
+            String path = WorkspacePathUtils.normalizeAndValidate(name);
+            if (path.isEmpty()) {
+                return;
+            }
+            if (bytes.length > workspaceProperties.getMaxFileBytes()) {
+                throw new io.github.kevin.codify.common.BusinessException(
+                        io.github.kevin.codify.common.ApiCode.VALIDATION_ERROR,
+                        "包含超过单文件上限的文件：" + path);
+            }
+            imported[0]++;
+            Path target = WorkspacePathUtils.ensureInside(workTree, workTree.resolve(path));
+            if (Files.exists(target) && !overwrite) {
+                throw new io.github.kevin.codify.common.BusinessException(
+                        io.github.kevin.codify.common.ApiCode.VALIDATION_ERROR,
+                        "已存在同名文件：" + path + "（可选择覆盖导入）");
+            }
+            Files.createDirectories(target.getParent());
+            Files.write(target, bytes);
+        });
+        return imported[0];
     }
 
     // ===================== 内部 =====================

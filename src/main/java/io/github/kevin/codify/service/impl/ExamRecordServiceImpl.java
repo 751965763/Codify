@@ -37,6 +37,7 @@ import io.github.kevin.codify.web.dto.resp.SnapshotDTO;
 import io.github.kevin.codify.web.dto.resp.SnapshotFileContentDTO;
 import io.github.kevin.codify.web.dto.resp.SnapshotFileDTO;
 import io.github.kevin.codify.workspace.SnapshotService;
+import io.github.kevin.codify.workspace.WorkspaceFileService;
 import io.github.kevin.codify.workspace.WorkspaceService;
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -78,6 +79,7 @@ public class ExamRecordServiceImpl implements ExamRecordService {
     // V17 新增：代码练习接入编程工作台（工作区归属校验 + SUBMIT 快照）
     private final WorkspaceService workspaceService;
     private final SnapshotService snapshotService;
+    private final WorkspaceFileService workspaceFileService;
     private final HostServiceInternal hostServiceInternal;
 
     @Override
@@ -997,7 +999,8 @@ public class ExamRecordServiceImpl implements ExamRecordService {
     public List<SnapshotFileDTO> listPracticeCodeFiles(Long recordId) {
         ExamRecord record = loadReplayRecord(recordId);
         if (record.getSnapshotId() == null) {
-            return List.of();
+            // 未提交：兜底展示练习工作区当前代码，教师批阅未提交记录也能看到代码
+            return listCurrentWorkspaceFiles(record);
         }
         try {
             return snapshotService.listFilesAt(record.getSnapshotId()).stream()
@@ -1014,11 +1017,16 @@ public class ExamRecordServiceImpl implements ExamRecordService {
     @Transactional(readOnly = true)
     public SnapshotFileContentDTO readPracticeCodeFile(Long recordId, String path) {
         ExamRecord record = loadReplayRecord(recordId);
-        if (record.getSnapshotId() == null) {
-            throw new BusinessException(ApiCode.NOT_FOUND, "该练习记录没有提交的代码");
-        }
         if (path == null || path.isBlank()) {
             throw new BusinessException(ApiCode.VALIDATION_ERROR, "文件路径不能为空");
+        }
+        if (record.getSnapshotId() == null) {
+            // 未提交：兜底读取练习工作区当前文件
+            if (record.getWorkspaceId() == null) {
+                throw new BusinessException(ApiCode.NOT_FOUND, "该练习记录没有提交的代码");
+            }
+            return new SnapshotFileContentDTO(path,
+                    workspaceFileService.readOfWorkspace(record.getWorkspaceId(), path).content());
         }
         try {
             return new SnapshotFileContentDTO(path,
@@ -1027,6 +1035,42 @@ public class ExamRecordServiceImpl implements ExamRecordService {
             throw e;
         } catch (Exception e) {
             throw new BusinessException(ApiCode.INTERNAL, "读取提交文件失败：" + e.getMessage());
+        }
+    }
+
+    /** 未提交快照时，列出练习工作区当前文件（扁平化文件树；工作区不可读时返回空）。 */
+    private List<SnapshotFileDTO> listCurrentWorkspaceFiles(ExamRecord record) {
+        if (record.getWorkspaceId() == null) {
+            return List.of();
+        }
+        try {
+            List<SnapshotFileDTO> files = new ArrayList<>();
+            collectWorkspaceFiles(
+                    workspaceFileService.treeOfWorkspace(record.getWorkspaceId()), files);
+            return files;
+        } catch (BusinessException e) {
+            log.warn("练习工作区文件树读取失败：record={}, workspace={}, err={}",
+                    record.getId(), record.getWorkspaceId(), e.getMessage());
+            return List.of();
+        }
+    }
+
+    private void collectWorkspaceFiles(WorkspaceFileService.TreeNode node,
+                                       List<SnapshotFileDTO> out) {
+        if (node == null) {
+            return;
+        }
+        if (!node.dir()) {
+            if (node.path() != null && !node.path().isEmpty()) {
+                out.add(new SnapshotFileDTO(node.path(), node.size()));
+            }
+            return;
+        }
+        if (node.children() == null) {
+            return;
+        }
+        for (WorkspaceFileService.TreeNode child : node.children()) {
+            collectWorkspaceFiles(child, out);
         }
     }
 

@@ -173,10 +173,7 @@ onMounted(loadRank);
 
 <template>
   <div class="p-4">
-    <div class="mb-4 flex items-center justify-between">
-      <span class="text-gray-500">
-        按练习真实得分（含教师改分）降序排列，并列名次相同（稠密排名）。
-      </span>
+    <div class="mb-4 flex items-center justify-end">
       <n-space>
         <n-button v-access="'rank:refresh'" :loading="loading" @click="loadRank">
           刷新

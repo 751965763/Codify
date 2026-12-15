@@ -17,6 +17,7 @@ public final class CourseProjection {
         private String code;
         private String name;
         private String description;
+        private String cover;
         private String term;
         private String templateType;
         private String ideMode;

@@ -7,13 +7,16 @@ import io.github.kevin.codify.entity.EduCourse;
 import io.github.kevin.codify.entity.Workspace;
 import io.github.kevin.codify.mapper.EduCourseMapper;
 import io.github.kevin.codify.mapper.WorkspaceMapper;
+import io.github.kevin.codify.mapper.projection.WorkspaceManageRow;
 import io.github.kevin.codify.service.CourseTemplateService;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.LocalDateTime;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -82,6 +85,75 @@ public class WorkspaceService {
                 .stream()
                 .map(ws -> new WorkspaceRef(ws.getId(), ws.getUserId(), ws.getCourseId(), ws.getNamespace()))
                 .toList();
+    }
+
+    /**
+     * 管理端：课程下工作区列表（含学生与提交计数）。调用方须先完成课程管理权限校验。
+     */
+    @Transactional(readOnly = true)
+    public List<WorkspaceManageRow> listForManage(Long courseId) {
+        return workspaceMapper.selectManageRows(courseId);
+    }
+
+    /**
+     * 管理端：删除单个工作区的运行目录与工作区记录。
+     *
+     * <p>仅清理工作区运行态：磁盘目录、浏览器错误采集、编辑会话与 ws_workspace 行。
+     * 作业提交、代码快照、附件与成绩作为教学档案保留（提交按 student_id/assignment 关联，
+     * 不依赖工作区行）；已同步到课程 Git 裸仓的分支与提交不受影响。学生再次进入时会
+     * 按课程模板重新初始化工作区。
+     *
+     * @return 删除前该工作区的作业提交数（供审计日志）
+     */
+    @Transactional
+    public long deleteForManage(Long courseId, Long workspaceId) {
+        Workspace ws = workspaceMapper.selectById(workspaceId);
+        if (ws == null || !courseId.equals(ws.getCourseId())) {
+            throw new BusinessException(ApiCode.NOT_FOUND, "工作区不存在或不属于该课程");
+        }
+        long submissionCount = workspaceMapper.countSubmissions(workspaceId);
+        deleteWorkspaceDirectory(ws);
+        workspaceMapper.deleteBrowserErrors(workspaceId);
+        workspaceMapper.deleteSessions(workspaceId);
+        workspaceMapper.deleteById(workspaceId);
+        log.info("管理端删除工作区 course={} workspace={} namespace={} submissions={}",
+                courseId, workspaceId, ws.getNamespace(), submissionCount);
+        return submissionCount;
+    }
+
+    /**
+     * 管理端：清空课程下全部工作区，返回删除数量。调用方须先完成课程管理权限校验。
+     */
+    @Transactional
+    public int clearForManage(Long courseId) {
+        List<Workspace> all = workspaceMapper.selectList(
+                new QueryWrapper<Workspace>().eq("course_id", courseId));
+        for (Workspace ws : all) {
+            deleteForManage(courseId, ws.getId());
+        }
+        return all.size();
+    }
+
+    /** 递归删除工作区目录；命名空间与真实路径均须位于工作区根内，删除符号链接不跟随目标。 */
+    private void deleteWorkspaceDirectory(Workspace ws) {
+        String namespace = WorkspacePathUtils.validateNamespace(ws.getNamespace());
+        Path base = workspaceRoot();
+        Path root = WorkspacePathUtils.ensureInside(base, base.resolve(namespace));
+        if (!Files.exists(root)) {
+            return;
+        }
+        try (var walk = Files.walk(root)) {
+            walk.sorted(Comparator.reverseOrder()).forEach(path -> {
+                try {
+                    Files.deleteIfExists(path);
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+            });
+        } catch (IOException | UncheckedIOException e) {
+            throw new BusinessException(ApiCode.INTERNAL,
+                    "删除工作区文件失败：" + e.getMessage());
+        }
     }
 
     /**

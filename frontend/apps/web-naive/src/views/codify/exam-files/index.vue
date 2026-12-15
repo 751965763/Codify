@@ -5,33 +5,22 @@ import type { VNode } from 'vue';
 import type { DataTableColumns } from 'naive-ui';
 import { NButton, NSpace, NTag, useDialog, useMessage } from 'naive-ui';
 
-import type { HostDTO } from '#/api/codify/host';
 import {
-  deleteEntry,
-  downloadFile,
-  listFileHosts,
-  listFiles,
-  mkdirFolder,
-  renameEntry,
-  uploadFile,
+  deleteDeployEntry,
+  downloadDeployFile,
+  listDeployFiles,
+  mkdirDeployFolder,
+  renameDeployEntry,
+  uploadDeployFile,
   type FileEntry,
-} from '#/api/codify/file-manager';
+} from '#/api/codify/deploy-files';
 
 const message = useMessage();
 const dialog = useDialog();
 // resolveDirective 必须在 setup 顶层调用，供列 render 内绑定权限
 const accessDirective = resolveDirective('access');
 
-// ===================== 主机 / 列表状态 =====================
-const hosts = ref<HostDTO[]>([]);
-const hostId = ref<number | null>(null);
-const hostOptions = computed(() =>
-  hosts.value.map((h) => ({
-    label: `${h.name ?? h.ip} (${h.username}@${h.ip}:${h.port})`,
-    value: h.id,
-  })),
-);
-
+// ===================== 列表状态 =====================
 const currentPath = ref('/');
 const rows = ref<FileEntry[]>([]);
 const total = ref(0);
@@ -59,30 +48,10 @@ const pagination = computed(() => ({
 }));
 
 // ===================== 加载 =====================
-async function loadHosts() {
-  try {
-    const list = await listFileHosts();
-    // 只展示启用的主机
-    hosts.value = (list ?? []).filter((h) => h.enabled);
-    if (hosts.value.length > 0 && hostId.value == null) {
-      hostId.value = hosts.value[0]!.id;
-      void loadFiles();
-    }
-  } catch {
-    // 拦截器统一处理
-  }
-}
-
 async function loadFiles() {
-  if (hostId.value == null) {
-    rows.value = [];
-    total.value = 0;
-    return;
-  }
   loading.value = true;
   try {
-    const res = await listFiles({
-      hostId: hostId.value,
+    const res = await listDeployFiles({
       path: currentPath.value,
       page: current.value,
       size: pageSize.value,
@@ -106,12 +75,6 @@ function handlePageChange(page: number, size: number) {
 
 function handlePageSizeChange(size: number) {
   handlePageChange(1, size);
-}
-
-function onHostChange() {
-  current.value = 1;
-  currentPath.value = '/';
-  void loadFiles();
 }
 
 function changeSort() {
@@ -169,14 +132,10 @@ async function onFileChange(e: Event) {
   try {
     const files = input.files;
     if (!files || files.length === 0) return;
-    if (hostId.value == null) {
-      message.warning('请先选择 SSH 主机');
-      return;
-    }
     uploading.value = true;
     // 后端一次接收一个 file，这里只取第一个
     const file = files[0]!;
-    await uploadFile(hostId.value, currentPath.value, file);
+    await uploadDeployFile(currentPath.value, file);
     message.success('上传成功');
     void loadFiles();
   } catch {
@@ -224,17 +183,13 @@ async function submitForm() {
     message.warning('名称不合法');
     return false;
   }
-  if (hostId.value == null) {
-    message.warning('请先选择 SSH 主机');
-    return false;
-  }
   submitting.value = true;
   try {
     if (formMode.value === 'mkdir') {
-      await mkdirFolder({ hostId: hostId.value, path: currentPath.value, name });
+      await mkdirDeployFolder({ path: currentPath.value, name });
     } else {
       if (!formTarget.value) return false;
-      await renameEntry({ hostId: hostId.value, path: formTarget.value.path, name });
+      await renameDeployEntry({ path: formTarget.value.path, name });
     }
     formVisible.value = false;
     message.success(formMode.value === 'mkdir' ? '已新建文件夹' : '已重命名');
@@ -249,8 +204,6 @@ async function submitForm() {
 
 // ===================== 删除 / 下载 =====================
 function handleDelete(row: FileEntry) {
-  const hid = hostId.value;
-  if (hid == null) return;
   dialog.warning({
     title: '确认删除',
     content:
@@ -260,7 +213,7 @@ function handleDelete(row: FileEntry) {
     positiveText: '删除',
     negativeText: '取消',
     onPositiveClick: async () => {
-      await deleteEntry({ hostId: hid, path: row.path });
+      await deleteDeployEntry({ path: row.path });
       message.success('已删除');
       void loadFiles();
     },
@@ -268,9 +221,9 @@ function handleDelete(row: FileEntry) {
 }
 
 async function handleDownload(row: FileEntry) {
-  if (row.type === 'DIR' || hostId.value == null) return;
+  if (row.type === 'DIR') return;
   try {
-    await downloadFile(hostId.value, row.path, row.name);
+    await downloadDeployFile(row.path, row.name);
   } catch (error: any) {
     message.error(error?.message ?? '下载失败');
   }
@@ -402,26 +355,15 @@ const columns: DataTableColumns<FileEntry> = [
 ];
 
 // 数据加载放在 setup 顶层，避免 KeepAlive 首挂时机坑
-void loadHosts();
+void loadFiles();
 </script>
 
 <template>
   <div class="p-4">
     <!-- 顶部工具卡：主机 / 路径 / 排序 / 操作 -->
     <div class="mb-4 rounded-md border border-gray-200 p-3 dark:border-gray-700">
-      <div class="flex flex-wrap items-center gap-3">
-        <h2 class="text-lg font-medium">远程文件管理</h2>
-        <n-select
-          v-model:value="hostId"
-          :options="hostOptions"
-          placeholder="请选择SSH主机"
-          style="width: 300px"
-          @update:value="onHostChange"
-        />
-      </div>
-
       <!-- 面包屑 + 返回上一级 -->
-      <div class="mt-3 flex flex-wrap items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
         <n-button
           size="small"
           quaternary
@@ -477,10 +419,6 @@ void loadHosts();
           style="display: none"
           @change="onFileChange"
         />
-      </div>
-
-      <div class="mt-3 text-xs text-gray-500">
-        写操作仅允许在服务器配置的允许目录（默认 /home、/tmp、/opt/codify）下进行；浏览与下载不受此限制。
       </div>
     </div>
 

@@ -103,6 +103,7 @@ public class CourseServiceImpl implements CourseService {
         course.setCode(request.getCode());
         course.setName(request.getName());
         course.setDescription(request.getDescription());
+        course.setCover(normalizeCover(request.getCover()));
         course.setTerm(request.getTerm());
         course.setTemplateType(request.getTemplateType() == null
                 ? EduCourse.TEMPLATE_VUE : request.getTemplateType());
@@ -135,6 +136,9 @@ public class CourseServiceImpl implements CourseService {
         }
         if (request.getDescription() != null) {
             course.setDescription(request.getDescription());
+        }
+        if (request.getCover() != null) {
+            course.setCover(normalizeCover(request.getCover()));
         }
         if (request.getTerm() != null) {
             course.setTerm(request.getTerm());
@@ -449,12 +453,22 @@ public class CourseServiceImpl implements CourseService {
         return false;
     }
 
+    /** 封面地址去空白；空串视为清除（NULL 由前端按课程名/ID 回退预设封面）。 */
+    private String normalizeCover(String cover) {
+        if (cover == null) {
+            return null;
+        }
+        String trimmed = cover.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
     private CourseDTO toDto(CourseRow row) {
         CourseDTO dto = new CourseDTO();
         dto.setId(row.getId());
         dto.setCode(row.getCode());
         dto.setName(row.getName());
         dto.setDescription(row.getDescription());
+        dto.setCover(row.getCover());
         dto.setTerm(row.getTerm());
         dto.setTemplateType(row.getTemplateType());
         dto.setIdeMode(row.getIdeMode() == null

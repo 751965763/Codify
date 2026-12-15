@@ -42,6 +42,10 @@ public class EduCourse implements HasAudit {
     @TableField("description")
     private String description;
 
+    /** 课程封面图片地址（预设图或上传图片 URL）；NULL 由前端按课程名/ID 回退预设封面。 */
+    @TableField("cover")
+    private String cover;
+
     @TableField("term")
     private String term;
 

@@ -44,7 +44,6 @@ import {
 import { useAccessStore } from '@vben/stores';
 
 import { assignmentApi, type AssignmentApi } from '#/api/codify/assignment';
-import { courseApi, type CourseApi } from '#/api/codify/course';
 import { courseTemplateApi } from '#/api/codify/course-template';
 import {
   taskTemplateApi,
@@ -56,12 +55,12 @@ import {
   setupMonaco,
   type Monaco,
 } from '#/codify/editor/monaco';
+import { useCourseStore } from '#/store';
 import {
   AddIcon,
   DeleteIcon,
   DownloadIcon,
   FileIcon,
-  RefreshIcon,
   SaveIcon,
 } from '../icons';
 
@@ -115,16 +114,11 @@ interface TemplateAdapter {
   uploadFiles(files: File[], overwrite: boolean): Promise<void>;
 }
 
-const ownerTypeOptions = [
-  { label: '课程', value: 'COURSE' as const },
-  { label: '作业', value: 'ASSIGNMENT' as const },
-  { label: '练习', value: 'QUESTION' as const },
-];
 const ownerType = ref<TemplateOwnerType>('COURSE');
 
-const courses = ref<CourseApi.CourseDTO[]>([]);
-const coursesLoading = ref(false);
-const selectedCourseId = ref<number | null>(null);
+// 课程由框架顶栏的全局选择器提供，本页只读取当前课程
+const courseStore = useCourseStore();
+const selectedCourseId = computed(() => courseStore.currentCourseId);
 
 const assignments = ref<AssignmentApi.AssignmentWithCount[]>([]);
 const assignmentsLoading = ref(false);
@@ -158,12 +152,6 @@ const uploadLoading = ref(false);
 const archiveLoading = ref(false);
 const archiveInput = ref<HTMLInputElement | null>(null);
 
-const courseOptions = computed(() =>
-  courses.value.map((course) => ({
-    label: `${course.name}（${course.code}）`,
-    value: course.id,
-  })),
-);
 const assignmentOptions = computed(() =>
   assignments.value.map((assignment) => ({
     label: assignment.title,
@@ -187,6 +175,28 @@ const currentTargetId = computed(() => {
 const ownerKey = computed(() =>
   currentTargetId.value ? `${ownerType.value}:${currentTargetId.value}` : '',
 );
+
+/** 课程标签页只读展示顶栏全局选中的课程（课程选择统一收归框架顶栏） */
+const currentCourseName = computed(() => {
+  const course = courseStore.currentCourse;
+  return course ? `${course.name}（${course.code}）` : '';
+});
+
+/** 未选中关联对象 / 详情不可用时的空状态引导文案 */
+const emptyHint = computed(() => {
+  if (!currentTargetId.value) {
+    if (ownerType.value === 'COURSE') {
+      return '请先在页面顶部的全局课程选择器中选择课程';
+    }
+    if (ownerType.value === 'ASSIGNMENT') {
+      return selectedCourseId.value
+        ? '请选择作业以管理其模板'
+        : '请先在页面顶部的全局课程选择器中选择课程';
+    }
+    return '请选择练习题目以管理其模板';
+  }
+  return '模板详情加载失败，或当前账号无该对象的管理权限';
+});
 
 /** 按当前对象类型返回对应后端实现 */
 const api = computed<TemplateAdapter>(() => {
@@ -301,22 +311,6 @@ onBeforeUnmount(() => {
 });
 
 // ===================== 数据加载 =====================
-async function loadCourses() {
-  coursesLoading.value = true;
-  try {
-    courses.value = await courseApi.listVisibleCourses();
-    const queryCourseId = Number(route.query.courseId) || 0;
-    const preferred =
-      courses.value.find((course) => course.id === queryCourseId) ??
-      courses.value[0];
-    if (preferred) selectedCourseId.value = preferred.id;
-  } catch {
-    // 拦截器统一提示
-  } finally {
-    coursesLoading.value = false;
-  }
-}
-
 /** 作业下拉：依赖课程，切换课程时重新拉取并重置选择 */
 async function loadAssignments() {
   const courseId = selectedCourseId.value;
@@ -885,71 +879,89 @@ const TemplateTreeNodeItem = defineComponent({
   },
 });
 
-onMounted(loadCourses);
+onMounted(async () => {
+  await courseStore.loadCourses();
+  // 从课程 / 作业页跳转带 courseId 时，把顶栏课程切到该课程
+  const queryCourseId = Number(route.query.courseId) || 0;
+  if (
+    queryCourseId &&
+    queryCourseId !== courseStore.currentCourseId &&
+    courseStore.courses.some((course) => course.id === queryCourseId)
+  ) {
+    courseStore.setCourse(queryCourseId);
+  }
+  // 课程未变化时 watch 不会触发，这里补一次首屏加载
+  await nextTick();
+  if (!detail.value && !detailLoading.value) {
+    if (ownerType.value === 'ASSIGNMENT' && !assignments.value.length) {
+      await loadAssignments();
+    }
+    await loadDetail();
+  }
+});
 </script>
 
 <template>
   <div class="p-4">
-    <!-- 课程选择条：模板挂在课程下，课程固定在页面最顶端 -->
+    <!-- 模板归属：课程 / 作业 / 练习 三个主标签页，页内关联具体对象 -->
     <div
-      class="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-gray-200 bg-gray-50/60 px-3 py-2 dark:border-gray-700 dark:bg-gray-800/40"
+      class="mb-3 rounded-lg border border-gray-200 px-3 dark:border-gray-700"
     >
-      <span class="whitespace-nowrap text-xs text-gray-500">课程</span>
-      <n-select
-        v-if="ownerType !== 'QUESTION'"
-        v-model:value="selectedCourseId"
-        :options="courseOptions"
-        :loading="coursesLoading"
-        size="small"
-        placeholder="请选择课程"
-        style="width: 260px"
-      />
-      <span v-else class="text-xs text-gray-400">
-        练习题目模板按题库维护，不随课程切换
-      </span>
-      <n-button size="small" :loading="detailLoading" @click="loadDetail()">
-        <template #icon><n-icon><RefreshIcon /></n-icon></template>
-        刷新
-      </n-button>
-    </div>
-
-    <div class="mb-3">
-      <h2 class="text-lg font-medium">案例模板管理</h2>
-      <p class="mt-0.5 text-xs text-gray-500">
-        课程 / 作业 / 练习题目分别维护一套模板；启用后学生首次进入工作区按此模板播种。
-      </p>
-    </div>
-
-    <!-- 模板对象：一行内联，不再占用整块卡片 -->
-    <div
-      class="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-700"
-    >
-      <span class="whitespace-nowrap text-xs text-gray-500">模板对象</span>
-      <n-select
+      <n-tabs
         v-model:value="ownerType"
-        :options="ownerTypeOptions"
-        size="small"
-        style="width: 120px"
-      />
-      <n-select
-        v-if="ownerType === 'ASSIGNMENT'"
-        v-model:value="selectedAssignmentId"
-        :options="assignmentOptions"
-        :loading="assignmentsLoading"
-        size="small"
-        placeholder="请选择作业"
-        style="width: 260px"
-      />
-      <n-select
-        v-if="ownerType === 'QUESTION'"
-        v-model:value="selectedQuestionId"
-        :options="questionOptions"
-        :loading="questionsLoading"
-        size="small"
-        placeholder="请选择练习题目"
-        style="width: 300px"
-      />
-      <span class="text-xs text-gray-400">无管理权的对象会在加载详情时被后端拒绝</span>
+        type="line"
+        :animated="false"
+        class="template-owner-tabs"
+      >
+        <n-tab-pane name="COURSE" tab="课程">
+          <div class="flex flex-wrap items-center gap-2 pb-3 pt-1">
+            <span class="whitespace-nowrap text-xs text-gray-500">关联课程</span>
+            <n-tag
+              v-if="currentCourseName"
+              size="small"
+              type="primary"
+              :bordered="false"
+            >
+              {{ currentCourseName }}
+            </n-tag>
+            <span v-else class="text-xs text-amber-500">
+              未选择课程，请使用页面顶部的全局课程选择器
+            </span>
+          </div>
+        </n-tab-pane>
+
+        <n-tab-pane name="ASSIGNMENT" tab="作业">
+          <div class="flex flex-wrap items-center gap-2 pb-3 pt-1">
+            <span class="whitespace-nowrap text-xs text-gray-500">关联作业</span>
+            <n-select
+              v-model:value="selectedAssignmentId"
+              :options="assignmentOptions"
+              :loading="assignmentsLoading"
+              :disabled="!selectedCourseId"
+              size="small"
+              placeholder="请选择作业"
+              style="width: 300px"
+            />
+            <span v-if="!selectedCourseId" class="text-xs text-amber-500">
+              请先在页面顶部选择课程
+            </span>
+          </div>
+        </n-tab-pane>
+
+        <n-tab-pane name="QUESTION" tab="练习">
+          <div class="flex flex-wrap items-center gap-2 pb-3 pt-1">
+            <span class="whitespace-nowrap text-xs text-gray-500">关联练习</span>
+            <n-select
+              v-model:value="selectedQuestionId"
+              :options="questionOptions"
+              :loading="questionsLoading"
+              size="small"
+              placeholder="请选择练习题目"
+              style="width: 320px"
+            />
+          </div>
+        </n-tab-pane>
+      </n-tabs>
     </div>
 
     <n-spin :show="detailLoading">
@@ -1107,7 +1119,7 @@ onMounted(loadCourses);
 
       <n-empty
         v-else-if="!detailLoading"
-        description="请选择对象以查看案例模板"
+        :description="emptyHint"
         class="py-10"
       />
     </n-spin>

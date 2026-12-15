@@ -4,7 +4,9 @@ import cn.dev33.satoken.annotation.SaCheckPermission;
 import io.github.kevin.codify.common.R;
 import io.github.kevin.codify.common.annotation.OperationLog;
 import io.github.kevin.codify.common.enums.OperTypeEnum;
+import io.github.kevin.codify.mapper.projection.WorkspaceManageRow;
 import io.github.kevin.codify.service.CourseService;
+import io.github.kevin.codify.workspace.WorkspaceService;
 import io.github.kevin.codify.web.dto.req.ClassCreateRequest;
 import io.github.kevin.codify.web.dto.req.ClassUpdateRequest;
 import io.github.kevin.codify.web.dto.resp.ClassDTO;
@@ -40,6 +42,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class CourseController {
 
     private final CourseService courseService;
+    private final WorkspaceService workspaceService;
 
     /** 当前用户可见课程与班级（SRS：GET /api/v1/courses）。 */
     @SaCheckPermission("edu:course:mine")
@@ -141,5 +144,34 @@ public class CourseController {
     public R<Integer> setCourseOrgs(
             @PathVariable Long id, @Valid @RequestBody CourseOrgsRequest request) {
         return R.ok(courseService.setCourseOrgs(id, request));
+    }
+
+    // ===================== 课程工作区管理 =====================
+
+    /** 课程下全部学生工作区（含提交计数），供教师查看与清理。 */
+    @SaCheckPermission("edu:course:list")
+    @GetMapping("/{id}/workspaces")
+    public R<List<WorkspaceManageRow>> listWorkspaces(@PathVariable Long id) {
+        courseService.assertCourseManageable(id);
+        return R.ok(workspaceService.listForManage(id));
+    }
+
+    /** 删除单个工作区的运行目录与记录（提交、成绩、附件保留）。 */
+    @SaCheckPermission("edu:course:remove")
+    @OperationLog(type = OperTypeEnum.DELETE, value = "删除课程工作区", menuName = "课程管理")
+    @DeleteMapping("/{id}/workspaces/{workspaceId}")
+    public R<Void> deleteWorkspace(@PathVariable Long id, @PathVariable Long workspaceId) {
+        courseService.assertCourseManageable(id);
+        workspaceService.deleteForManage(id, workspaceId);
+        return R.ok();
+    }
+
+    /** 清空课程下全部工作区（删除课程前的清理入口）。 */
+    @SaCheckPermission("edu:course:remove")
+    @OperationLog(type = OperTypeEnum.DELETE, value = "清空课程全部工作区", menuName = "课程管理")
+    @DeleteMapping("/{id}/workspaces")
+    public R<Integer> clearWorkspaces(@PathVariable Long id) {
+        courseService.assertCourseManageable(id);
+        return R.ok(workspaceService.clearForManage(id));
     }
 }

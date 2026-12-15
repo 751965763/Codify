@@ -1,7 +1,7 @@
 <script setup lang="ts">
 defineOptions({ name: 'TeacherStats' });
 
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 
 import {
   NAlert,
@@ -15,31 +15,25 @@ import {
   NTag,
 } from 'naive-ui';
 
-import { courseApi, type CourseApi } from '#/api/codify/course';
 import {
   teacherStatsApi,
   type TeacherStatsApi,
 } from '#/api/codify/teacher-stats';
+import { useCourseStore } from '#/store';
 
 import BarChart from './components/BarChart.vue';
 import LineChart from './components/LineChart.vue';
 
-const courses = ref<CourseApi.CourseDTO[]>([]);
+// 课程由框架顶栏的全局选择器提供，本页只读取当前课程
+const courseStore = useCourseStore();
+const courseId = computed(() => courseStore.currentCourseId);
 const classes = ref<TeacherStatsApi.ClassOption[]>([]);
-const courseId = ref<null | number>(null);
 const classId = ref<null | number>(null);
 const range = ref('30d');
 const loading = ref(false);
 const summary = ref<TeacherStatsApi.Summary | null>(null);
 const loadError = ref('');
 let summaryRequestId = 0;
-
-const courseOptions = computed(() =>
-  courses.value.map((course) => ({
-    label: course.name,
-    value: course.id,
-  })),
-);
 
 const classOptions = computed(() => [
   { label: '全部班级', value: 0 as const },
@@ -168,24 +162,19 @@ async function loadSummary(requestId = ++summaryRequestId) {
   }
 }
 
-async function loadClasses(course: number | null) {
-  classes.value = course == null ? [] : await teacherStatsApi.classes(course);
-  classId.value = null;
-}
-
-async function handleCourseChange(value: null | number) {
+/** 课程切换后重置班级与统计，并按新课程重新拉取 */
+async function reloadForCourse() {
   const requestId = ++summaryRequestId;
-  courseId.value = value;
   classes.value = [];
   classId.value = null;
   summary.value = null;
   loadError.value = '';
-  if (value == null) {
+  if (courseId.value == null) {
     return;
   }
   loading.value = true;
   try {
-    const result = await teacherStatsApi.classes(value);
+    const result = await teacherStatsApi.classes(courseId.value);
     if (requestId === summaryRequestId) {
       classes.value = result;
     }
@@ -204,6 +193,11 @@ async function handleCourseChange(value: null | number) {
   }
 }
 
+// 顶栏切换课程后同步刷新本页数据
+watch(courseId, () => {
+  void reloadForCourse();
+});
+
 async function handleClassChange(value: null | number) {
   classId.value = value === 0 ? null : value;
   await loadSummary();
@@ -214,35 +208,15 @@ async function handleRangeChange(value: string | number) {
   await loadSummary();
 }
 
-async function loadCourses() {
-  const visible = await courseApi.listVisibleCourses();
-  courses.value = visible.filter((course) => course.teaching !== false);
-  courseId.value = courses.value[0]?.id ?? null;
-  await loadClasses(courseId.value);
-  await loadSummary();
-}
-
-onMounted(loadCourses);
+onMounted(async () => {
+  await courseStore.loadCourses();
+  await reloadForCourse();
+});
 </script>
 
 <template>
   <div class="h-full bg-[hsl(var(--codify-page))] p-6 text-[hsl(var(--codify-foreground))]">
     <div class="mx-auto max-w-[1400px]">
-      <!-- 课程选择条：统计口径以课程为根，课程固定在页面最顶端 -->
-      <section
-        class="mb-4 rounded-2xl border border-[hsl(var(--codify-border))] bg-[hsl(var(--codify-surface))] px-5 py-3"
-      >
-        <div class="flex flex-wrap items-center gap-3">
-          <span class="text-sm text-[hsl(var(--codify-muted))]">课程</span>
-          <NSelect
-            :value="courseId"
-            :options="courseOptions"
-            placeholder="选择课程"
-            class="w-[260px]"
-            @update:value="handleCourseChange"
-          />
-        </div>
-      </section>
 
       <!-- 顶部：标题 + 筛选器（同一张卡片内对齐，避免右栏堆叠错位） -->
       <section
@@ -251,9 +225,6 @@ onMounted(loadCourses);
         <div class="flex flex-wrap items-start justify-between gap-5">
           <div class="min-w-[260px]">
             <h1 class="text-2xl font-semibold tracking-tight">教学统计</h1>
-            <p class="mt-1 text-sm text-[hsl(var(--codify-muted))]">
-              从班级活跃、学习进度、考试表现和作业提交四个维度了解教学情况。
-            </p>
           </div>
           <div class="flex flex-wrap items-end gap-4">
             <div class="flex flex-col gap-1">
@@ -415,10 +386,6 @@ onMounted(loadCourses);
               unit=" 次"
               :height="250"
             />
-            <p class="mt-3 text-xs leading-6 text-[hsl(var(--codify-muted))]">
-              统计口径：作业提交按课程与班级学生范围汇总；近 7/30 天按日、本学期与全部时间按月聚合。
-              考试成绩使用教师改分后的最终成绩，练习记录不计入正式考试。
-            </p>
           </NCard>
         </template>
       </NSpin>

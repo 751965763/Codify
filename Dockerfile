@@ -19,7 +19,9 @@ ARG JAVA_VERSION=26
 FROM eclipse-temurin:${JAVA_VERSION}-jre AS runtime
 WORKDIR /app
 COPY --chown=10001:0 target/*.jar app.jar
-RUN mkdir -p /srv/workspaces /srv/git /srv/published /srv/archives /app/target/upload \
+# /srv/attachments 必须在镜像内预建并 chown：命名卷首次挂载到不存在的挂载点时，
+# Docker 会以 root:root 创建目录，而应用以 10001 运行，导致作业附件上传不可写。
+RUN mkdir -p /srv/workspaces /srv/git /srv/published /srv/archives /srv/attachments /app/target/upload \
     && chown -R 10001:0 /srv /app/target/upload \
     && chmod -R g=u /srv /app/target/upload
 USER 10001:0

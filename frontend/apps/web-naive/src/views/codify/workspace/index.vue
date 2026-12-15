@@ -32,9 +32,9 @@ import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
 
 import {
   NButton,
-  NDropdown,
   NDrawer,
   NEmpty,
+  NIcon,
   NInput,
   NModal,
   NPopover,
@@ -42,6 +42,7 @@ import {
   NSplit,
   NSpin,
   NTag,
+  NTooltip,
   useDialog,
   useMessage,
 } from 'naive-ui';
@@ -49,6 +50,18 @@ import {
 import type * as Monaco from 'monaco-editor';
 
 import { useAccessStore } from '@vben/stores';
+
+import {
+  CommandIcon,
+  ExportIcon,
+  HelpIcon,
+  HistoryIcon,
+  MessageIcon,
+  RocketIcon,
+  SaveIcon,
+  SendIcon,
+  UploadIcon,
+} from '../icons';
 
 import { workspaceApi, type WorkspaceApi } from '#/api/codify/workspace';
 import { examRecordApi } from '#/api/codify/exam-record';
@@ -1369,39 +1382,105 @@ watch(
         <NTag v-else size="small" :bordered="false">提交代码回看</NTag>
       </template>
       <template v-else>
-        <NButton size="small" @click="openPalette">
-          ⌘ 命令栏 (Ctrl+K)
-        </NButton>
-        <NButton size="small" type="primary" ghost @click="snapshotPanelShow = true">
-          快照
-        </NButton>
-        <NButton
-          size="small"
-          type="success"
-          ghost
-          :loading="publishLoading"
-          @click="handlePublish"
-        >
+        <!-- 左侧操作图标组（原「操作」下拉）：图标 + hover 文字提示 -->
+        <NTooltip trigger="hover">
+          <template #trigger>
+            <NButton size="small" circle quaternary @click="runCommand('snapshot')">
+              <NIcon :size="16"><SaveIcon /></NIcon>
+            </NButton>
+          </template>
+          保存命名快照
+        </NTooltip>
+        <NTooltip trigger="hover">
+          <template #trigger>
+            <NButton size="small" circle quaternary @click="runCommand('export')">
+              <NIcon :size="16"><ExportIcon /></NIcon>
+            </NButton>
+          </template>
+          导出项目 zip
+        </NTooltip>
+        <NTooltip trigger="hover">
+          <template #trigger>
+            <NButton size="small" circle quaternary @click="runCommand('import')">
+              <NIcon :size="16"><UploadIcon /></NIcon>
+            </NButton>
+          </template>
+          导入项目 zip
+        </NTooltip>
+        <NTooltip trigger="hover">
+          <template #trigger>
+            <NButton size="small" circle quaternary @click="runCommand('comments')">
+              <NIcon :size="16"><MessageIcon /></NIcon>
+            </NButton>
+          </template>
+          查看批注
+        </NTooltip>
+        <NTooltip trigger="hover">
+          <template #trigger>
+            <NButton size="small" circle quaternary @click="openPalette">
+              <NIcon :size="16"><CommandIcon /></NIcon>
+            </NButton>
+          </template>
+          命令栏 (Ctrl+K)
+        </NTooltip>
+        <!-- 主操作图标 -->
+        <NTooltip trigger="hover">
+          <template #trigger>
+            <NButton
+              size="small"
+              circle
+              quaternary
+              type="primary"
+              @click="snapshotPanelShow = true"
+            >
+              <NIcon :size="16"><HistoryIcon /></NIcon>
+            </NButton>
+          </template>
+          快照时间轴
+        </NTooltip>
+        <NTooltip trigger="hover">
+          <template #trigger>
+            <NButton
+              size="small"
+              circle
+              quaternary
+              type="success"
+              :loading="publishLoading"
+              @click="handlePublish"
+            >
+              <NIcon :size="16"><RocketIcon /></NIcon>
+            </NButton>
+          </template>
           发布
-        </NButton>
-        <NButton size="small" type="primary" ghost @click="submitDialogShow = true">
+        </NTooltip>
+        <NTooltip trigger="hover">
+          <template #trigger>
+            <NButton
+              size="small"
+              circle
+              quaternary
+              type="primary"
+              @click="submitDialogShow = true"
+            >
+              <NIcon :size="16"><SendIcon /></NIcon>
+            </NButton>
+          </template>
           提交作业
-        </NButton>
-        <NButton size="small" type="primary" ghost @click="helpDialogShow = true">
+        </NTooltip>
+        <NTooltip trigger="hover">
+          <template #trigger>
+            <NButton
+              size="small"
+              circle
+              quaternary
+              type="primary"
+              @click="helpDialogShow = true"
+            >
+              <NIcon :size="16"><HelpIcon /></NIcon>
+            </NButton>
+          </template>
           一键求助
-        </NButton>
-        <NDropdown
-          :options="[
-            { key: 'snapshot', label: '保存命名快照' },
-            { key: 'export', label: '导出项目 zip' },
-            { key: 'import', label: '导入项目 zip' },
-            { key: 'help', label: '一键求助' },
-            { key: 'comments', label: '查看批注' },
-          ]"
-          @select="runCommand"
-        >
-          <NButton size="small" quaternary>操作 ▾</NButton>
-        </NDropdown>
+        </NTooltip>
       </template>
       <NSelect
         v-if="workspace && !isPracticeReview"

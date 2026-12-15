@@ -3,6 +3,7 @@ package io.github.kevin.codify.workspace;
 import io.github.kevin.codify.common.ApiCode;
 import io.github.kevin.codify.common.BusinessException;
 import java.io.IOException;
+import java.nio.file.AccessDeniedException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.eclipse.jgit.api.errors.GitAPIException;
@@ -61,6 +62,12 @@ public class SubmissionSyncService {
     }
 
     private String failureReason(String stage, Exception error) {
+        if (isStoragePermissionError(error)) {
+            // 挂载卷属主/权限错误（如旧卷由 root 初始化，而应用以非 root 运行）时，
+            // JGit 只会在外层抛 TransportException，若按“网络/配置”提示会误导排查方向。
+            return stage + "同步失败：服务器仓库或工作区目录不可写（Permission denied），"
+                    + "请管理员检查 /srv/git、/srv/workspaces 挂载卷属主与读写权限后重试";
+        }
         String message = error.getMessage();
         if (message != null && message.matches("Gitea API [0-9]{3}.*")) {
             String reason = stage + "同步失败：" + message;
@@ -68,5 +75,36 @@ public class SubmissionSyncService {
         }
         return stage + "同步失败，请检查服务配置或网络后重试（"
                 + error.getClass().getSimpleName() + "）";
+    }
+
+    /**
+     * 沿异常链识别本地文件系统权限/只读类故障。
+     *
+     * <p>典型形态：JGit 推送时服务端解包写 objects 失败，外层是
+     * {@code TransportException}，根因是 {@code IOException: Permission denied}
+     * 或 {@link AccessDeniedException}；JGit 全局配置锁失败则表现为
+     * {@code config.lock} / {@code Cannot lock}。
+     */
+    static boolean isStoragePermissionError(Throwable error) {
+        for (Throwable current = error; current != null; current = current.getCause()) {
+            if (current instanceof AccessDeniedException) {
+                return true;
+            }
+            String message = current.getMessage();
+            if (message != null) {
+                String lower = message.toLowerCase();
+                if (lower.contains("permission denied")
+                        || lower.contains("accessdenied")
+                        || lower.contains("read-only file system")
+                        || lower.contains("config.lock")
+                        || lower.contains("cannot lock")) {
+                    return true;
+                }
+            }
+            if (current.getCause() == current) {
+                break;
+            }
+        }
+        return false;
     }
 }
