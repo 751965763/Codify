@@ -98,13 +98,6 @@ function coverFor(course: CourseApi.CourseDTO) {
   return covers[Math.abs(course.id) % covers.length] ?? covers[0];
 }
 
-function teacherLabel(course: CourseApi.CourseDTO) {
-  if (course.teaching && course.learning) {
-    return '教 / 学';
-  }
-  return activeTab.value === 'teaching' ? '教' : '学';
-}
-
 async function loadCourses() {
   loading.value = true;
   try {
@@ -257,9 +250,6 @@ onMounted(async () => {
                 :alt="`${course.name}课程封面`"
                 loading="lazy"
               />
-              <span class="codify-course-badge">
-                {{ teacherLabel(course) }}
-              </span>
               <span
                 v-if="activeTab === 'teaching' && course.id === firstCourseId"
                 class="codify-course-pin"

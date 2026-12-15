@@ -154,24 +154,6 @@
   pointer-events: none;
 }
 
-.codify-course-badge {
-  position: absolute;
-  top: 14px;
-  left: 14px;
-  z-index: 1;
-  display: inline-flex;
-  align-items: center;
-  height: 26px;
-  padding: 0 10px;
-  border-radius: 7px;
-  color: white;
-  background: hsl(var(--codify-primary));
-  box-shadow: 0 6px 16px hsl(var(--codify-primary) / 0.28);
-  font-size: 12px;
-  font-weight: 650;
-  letter-spacing: 0.04em;
-}
-
 .codify-course-pin {
   position: absolute;
   top: 14px;
